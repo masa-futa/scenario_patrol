@@ -3,3 +3,4 @@ build/
 pubspec_overrides.yaml
 .DS_Store
 pubspec.lock
+.scenario_patrol/

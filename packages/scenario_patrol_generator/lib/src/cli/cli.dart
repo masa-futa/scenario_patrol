@@ -4,6 +4,8 @@ import 'package:args/command_runner.dart';
 
 import '../emitter/test_emitter.dart';
 import '../generator.dart';
+import '../schema/schema.dart';
+import '../steps/registry.dart';
 import '../validator/diagnostic.dart';
 import '../version.dart';
 import 'init.dart';
@@ -27,6 +29,8 @@ Future<int> runCli(
   runner
     ..addCommand(_GenerateCommand(context))
     ..addCommand(_ValidateCommand(context))
+    ..addCommand(_SchemaCommand(context))
+    ..addCommand(_StepsCommand(context))
     ..addCommand(InitCommand(context.root, context.out));
   try {
     return await runner.run(args) ?? 0;
@@ -112,6 +116,8 @@ class _GenerateCommand extends Command<int> {
       File(config.abs(stale)).deleteSync();
     }
     _writeFile(config.abs(config.idsDart), result.ids!);
+    // Derived from the catalog, custom steps and patrol, for completion.
+    _writeFile(config.abs(schemaPath), result.schema!);
     context.out.writeln(
       result.messages.generated(result.tests.length, config.idsDart),
     );
@@ -181,6 +187,100 @@ class _ValidateCommand extends Command<int> {
     final result = runPipeline(context.root);
     if (!context.report(result)) return 1;
     context.out.writeln(result.messages.validated(result.files));
+    return 0;
+  }
+}
+
+class _SchemaCommand extends Command<int> {
+  _SchemaCommand(this.context);
+  final _CliContext context;
+
+  @override
+  String get name => 'schema';
+  @override
+  String get description =>
+      'Write the JSON Schema for editor completion to $schemaPath.';
+
+  @override
+  Future<int> run() async {
+    final project = loadProjectSteps(context.root);
+    final msg = project.messages;
+    for (final d in project.diags.sorted) {
+      context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
+    }
+    final schema = project.schema;
+    if (schema == null) return 1;
+    final file = File(project.config.abs(schemaPath));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(encodeSchema(schema));
+    if (project.patrol == null) {
+      context.err.writeln(msg.patrolNotFoundForSchema);
+    }
+    context.out.writeln(msg.schemaWritten(schemaPath));
+    return 0;
+  }
+}
+
+class _StepsCommand extends Command<int> {
+  _StepsCommand(this.context);
+  final _CliContext context;
+
+  @override
+  String get name => 'steps';
+  @override
+  String get description =>
+      'List the steps a scenario can use, with their descriptions.';
+
+  @override
+  Future<int> run() async {
+    final project = loadProjectSteps(context.root);
+    final msg = project.messages;
+    for (final d in project.diags.sorted) {
+      context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
+    }
+    if (project.dart == null) return 1;
+    final out = context.out;
+    void row(String name, String? description) =>
+        out.writeln('  ${name.padRight(28)} ${description ?? ''}'.trimRight());
+
+    out.writeln(msg.stepsBuiltIn);
+    for (final step in builtInSteps.values) {
+      row(step.name, msg.stepDescription(step.name));
+    }
+    final custom = project.dart!.steps.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    if (custom.isNotEmpty) {
+      out.writeln();
+      out.writeln(msg.stepsCustom);
+      for (final s in custom) {
+        final params = s.parameters
+            .map((p) => '${p.name}${p.required ? '' : '?'}: ${p.type}')
+            .join(', ');
+        row(params.isEmpty ? s.name : '${s.name} ($params)', s.description);
+      }
+    }
+    final api = project.patrol;
+    if (api != null) {
+      out.writeln();
+      out.writeln(msg.stepsPlatform(api.version));
+      final names = api.allMethods.toList()..sort();
+      for (final n in names) {
+        final only = api.mobile.containsKey(n)
+            ? null
+            : [
+                if (api.android.containsKey(n)) 'android',
+                if (api.ios.containsKey(n)) 'ios',
+              ].join(' / ');
+        final m = api.mobile[n] ?? api.android[n] ?? api.ios[n]!;
+        final d = m.description;
+        row(
+          n,
+          only == null
+              ? d
+              : '${msg.schemaPlatformOnly(only)}${d == null ? '' : ' $d'}',
+        );
+      }
+    }
     return 0;
   }
 }

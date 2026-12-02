@@ -10,13 +10,21 @@ import 'resolver/dart_discovery.dart';
 import 'resolver/id_catalog.dart';
 import 'resolver/patrol_api.dart';
 import 'resolver/scenario_resolver.dart';
+import 'schema/schema.dart';
 import 'steps/registry.dart';
 import 'validator/diagnostic.dart';
 import 'validator/messages.dart';
 
 /// The result of running the pipeline on a project.
 class GenerationResult {
-  GenerationResult(this.config, this.diags, this.tests, this.ids, this.files);
+  GenerationResult(
+    this.config,
+    this.diags,
+    this.tests,
+    this.ids,
+    this.files, {
+    this.schema,
+  });
 
   final ScenarioPatrolConfig config;
   final Diagnostics diags;
@@ -30,6 +38,9 @@ class GenerationResult {
 
   /// Number of scenario files read.
   final int files;
+
+  /// Content of [schemaPath], or null when there were errors.
+  final String? schema;
 
   Messages get messages => config.messages;
   bool get ok => !diags.hasErrors;
@@ -55,13 +66,14 @@ GenerationResult runPipeline(String root) {
     needLaunch: config.launch == LaunchMode.function,
   );
 
+  final patrol = PatrolApiSource.forProject(root);
   final resolver = ScenarioResolver(
     config: config,
     catalog: catalog,
     dart: dart,
     diags: diags,
     msg: msg,
-    patrol: PatrolApiSource.forProject(root),
+    patrol: patrol,
   );
   // A mistyped directory must not look like "no scenarios", which would let
   // `generate` delete every generated test.
@@ -125,7 +137,56 @@ GenerationResult runPipeline(String root) {
     tests,
     emitTestIds(catalog),
     paths.length,
+    schema: encodeSchema(
+      SchemaBuilder(
+        catalog: catalog,
+        dart: dart,
+        patrol: patrol.api,
+        msg: msg,
+      ).build(),
+    ),
   );
+}
+
+/// What the `schema` and `steps` commands need: the catalog, custom steps
+/// and the patrol API, without reading any scenario.
+class ProjectSteps {
+  ProjectSteps(this.config, this.diags, this.catalog, this.dart, this.patrol);
+  final ScenarioPatrolConfig config;
+  final Diagnostics diags;
+  final IdCatalog? catalog;
+  final DartDiscovery? dart;
+  final PatrolApi? patrol;
+
+  Messages get messages => config.messages;
+
+  /// Null when the config file is unusable.
+  Json? get schema => catalog == null || dart == null
+      ? null
+      : SchemaBuilder(
+          catalog: catalog!,
+          dart: dart!,
+          patrol: patrol,
+          msg: messages,
+        ).build();
+}
+
+/// Loads what the schema is made of. Problems in the catalog or in custom
+/// steps are reported but do not stop it: completion helps fix them.
+ProjectSteps loadProjectSteps(String root) {
+  final diags = Diagnostics();
+  final config = ScenarioPatrolConfig.load(root, diags);
+  if (!config.usable) return ProjectSteps(config, diags, null, null, null);
+  final msg = config.messages;
+  final catalog = IdCatalog.load(config, diags, msg);
+  final dart = discoverDart(
+    config,
+    diags,
+    msg,
+    builtInSteps: reservedStepNames,
+    needLaunch: config.launch == LaunchMode.function,
+  );
+  return ProjectSteps(config, diags, catalog, dart, locatePatrolApi(root));
 }
 
 List<String> _scenarioFiles(ScenarioPatrolConfig config) {

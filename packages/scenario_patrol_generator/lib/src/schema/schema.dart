@@ -1,0 +1,527 @@
+import 'dart:convert';
+
+import '../config/config.dart';
+import '../model/model.dart';
+import '../resolver/dart_discovery.dart';
+import '../resolver/id_catalog.dart';
+import '../resolver/patrol_api.dart';
+import '../steps/registry.dart';
+import '../validator/messages.dart';
+
+/// Where `generate` and `schema` write the JSON Schema, relative to the
+/// project root. It depends on the project's catalog, custom steps and
+/// patrol version, so it is not committed.
+const schemaPath = '.scenario_patrol/schema.json';
+
+typedef Json = Map<String, Object?>;
+
+/// Builds the JSON Schema that gives editors completion and inline errors
+/// for scenario files: built-in steps, the identifier catalog, custom steps
+/// and the `$.platform` methods of the resolved patrol package.
+///
+/// It is a guide for writing, not the validator: anything it accepts is
+/// still checked by `validate`, which reports what a schema cannot (unknown
+/// variables, platform rules, ...).
+class SchemaBuilder {
+  SchemaBuilder({
+    required this.catalog,
+    required this.dart,
+    required this.patrol,
+    required this.msg,
+  });
+
+  final IdCatalog catalog;
+  final DartDiscovery dart;
+
+  /// Null when the project's patrol package was not found: `platform:` is
+  /// then offered without its method list.
+  final PatrolApi? patrol;
+  final Messages msg;
+
+  static const _ref = r'$ref';
+
+  Json ref(String name) => {_ref: '#/definitions/$name'};
+
+  /// [schema] with a description that editors show; `$ref` siblings are
+  /// ignored in draft-07, so a reference is wrapped in `allOf`.
+  Json described(Json schema, String? description) {
+    if (description == null) return schema;
+    if (schema.containsKey(_ref)) {
+      return {
+        'description': description,
+        'allOf': [schema],
+      };
+    }
+    return {...schema, 'description': description};
+  }
+
+  Json get duration => ref('duration');
+
+  static Json _const(String value, String? description) => {
+    'const': value,
+    if (description != null && description.isNotEmpty)
+      'description': description,
+  };
+
+  /// A step value that is either the element alone or a map with `target`
+  /// and named parameters. With [required] parameters only the map works.
+  Json targetWith(
+    Map<String, Json> params, {
+    List<String> required = const [],
+    String target = 'target',
+  }) {
+    final map = {
+      'type': 'object',
+      'properties': {'target': ref(target), ...params},
+      'required': ['target', ...required],
+      'additionalProperties': false,
+    };
+    if (required.isNotEmpty) return map;
+    if (params.isEmpty) return ref(target);
+    return {
+      'anyOf': [ref(target), map],
+    };
+  }
+
+  /// Patrol's named parameters, by the names the steps accept.
+  Json patrolParam(String name) => switch (name) {
+    'settlePolicy' => {
+      'enum': settlePolicies,
+      'description': msg.schemaSettlePolicy,
+    },
+    'hideKeyboard' => {'type': 'boolean'},
+    'maxScrolls' => {'type': 'integer', 'minimum': 0},
+    'step' => {'type': 'number'},
+    'scrollDirection' => {
+      'enum': const ['up', 'down', 'left', 'right'],
+    },
+    'view' => ref('target'),
+    _ => duration,
+  };
+
+  Map<String, Json> patrolParams(List<String> names) => {
+    for (final n in names) n: patrolParam(n),
+  };
+
+  /// The value schema of each built-in step.
+  Json stepValue(String step) => switch (step) {
+    'tap' || 'longPress' => targetWith(
+      patrolParams(const ['settlePolicy', 'visibleTimeout', 'settleTimeout']),
+    ),
+    'enterText' => targetWith(
+      {
+        'text': {'type': 'string'},
+        ...patrolParams(const [
+          'hideKeyboard',
+          'settlePolicy',
+          'visibleTimeout',
+          'settleTimeout',
+        ]),
+      },
+      required: const ['text'],
+    ),
+    'clear' => targetWith(
+      patrolParams(const [
+        'hideKeyboard',
+        'settlePolicy',
+        'visibleTimeout',
+        'settleTimeout',
+      ]),
+    ),
+    'scrollTo' => targetWith(
+      patrolParams(const [
+        'view',
+        'scrollDirection',
+        'maxScrolls',
+        'step',
+        'settlePolicy',
+        'dragDuration',
+        'settleBetweenScrollsTimeout',
+      ]),
+    ),
+    'swipe' => targetWith(
+      {
+        'direction': {
+          'enum': const ['up', 'down', 'left', 'right'],
+        },
+        'distance': {'type': 'number', 'exclusiveMinimum': 0},
+      },
+      required: const ['direction'],
+    ),
+    'pullToRefresh' || 'notSee' => ref('target'),
+    'see' ||
+    'waitUntilVisible' ||
+    'waitUntilExists' ||
+    'waitGone' => targetWith(patrolParams(const ['timeout'])),
+    'seeCount' => targetWith(
+      {
+        'count': {'type': 'integer', 'minimum': 0},
+      },
+      required: const ['count'],
+    ),
+    'seeText' => targetWith(
+      {
+        'text': {'type': 'string'},
+        ...patrolParams(const ['timeout']),
+      },
+      required: const ['text'],
+    ),
+    'pump' => duration,
+    'permission' => {
+      'anyOf': [
+        {
+          'enum': const ['allow', 'allowOnce', 'deny'],
+        },
+        {
+          'type': 'object',
+          'properties': {
+            'location': {
+              'enum': const ['fine', 'coarse'],
+            },
+          },
+          'required': const ['location'],
+          'additionalProperties': false,
+        },
+      ],
+    },
+    'screenshot' || 'log' || 'openUrl' => {'type': 'string'},
+    'nativeTap' => targetWith(
+      patrolParams(const ['timeout']),
+      target: 'nativeTarget',
+    ),
+    'nativeEnterText' => targetWith(
+      {
+        'text': {'type': 'string'},
+        ...patrolParams(const ['timeout']),
+      },
+      required: const ['text'],
+      target: 'nativeTarget',
+    ),
+    'platform' => _platform(),
+    'step' => _customStep(),
+    _ => throw ArgumentError.value(step, 'step', 'has no schema'),
+  };
+
+  Json build() {
+    final bare = <Json>[];
+    final valued = <String, Json>{};
+    for (final step in builtInSteps.values) {
+      final description = msg.stepDescription(step.name);
+      if (step.takesValue) {
+        valued[step.name] = described(stepValue(step.name), description);
+      } else {
+        bare.add(_const(step.name, description));
+      }
+    }
+
+    final config = {
+      'type': 'object',
+      'properties': {
+        for (final key in TesterConfig.keys) key: patrolParam(key),
+      },
+      'additionalProperties': false,
+    };
+    final platforms = {
+      'type': 'array',
+      'items': {
+        'enum': [for (final p in Platform.values) p.name],
+      },
+      'uniqueItems': true,
+    };
+    final tags = {
+      'type': 'array',
+      'items': {'type': 'string'},
+    };
+
+    return {
+      r'$schema': 'http://json-schema.org/draft-07/schema#',
+      'title': 'scenario_patrol scenario',
+      'type': 'object',
+      'properties': {
+        'feature': {'type': 'string', 'description': msg.schemaFeature},
+        'tags': described(tags, msg.schemaTags),
+        'platforms': described(platforms, msg.schemaPlatforms),
+        'vars': {
+          'type': 'object',
+          'additionalProperties': {'type': 'string'},
+          'description': msg.schemaVars,
+        },
+        'config': described(config, msg.schemaConfig),
+        'background': described(ref('steps'), msg.schemaBackground),
+        'teardown': described(ref('steps'), msg.schemaTeardown),
+        'scenarios': {
+          'type': 'array',
+          'items': ref('scenario'),
+          'description': msg.schemaScenarios,
+        },
+      },
+      'required': const ['feature', 'scenarios'],
+      'additionalProperties': false,
+      'definitions': {
+        'scenario': {
+          'type': 'object',
+          'properties': {
+            'name': {'type': 'string', 'description': msg.schemaScenarioName},
+            'steps': ref('steps'),
+            'tags': described(tags, msg.schemaTags),
+            'platforms': described(platforms, msg.schemaPlatforms),
+            'skip': {
+              'type': ['boolean', 'string'],
+              'description': msg.schemaSkip,
+            },
+          },
+          'required': const ['name', 'steps'],
+          'additionalProperties': false,
+        },
+        'steps': {'type': 'array', 'items': ref('step')},
+        // A string is a step without a value, anything else a one-key map.
+        // if/then/else (not anyOf) keeps editors from reporting a misspelled
+        // map key as "must be one of the bare steps".
+        'step': {
+          'if': {'type': 'string'},
+          'then': {'anyOf': bare},
+          'else': {
+            'type': 'object',
+            'properties': valued,
+            'minProperties': 1,
+            'maxProperties': 1,
+            'additionalProperties': false,
+          },
+        },
+        'duration': {
+          'type': 'string',
+          'pattern': r'^\d+(\.\d+)?\s*(ms|s|m)$',
+          'description': msg.schemaDuration,
+        },
+        'identifier': _identifiers(),
+        'target': _target(),
+        'nativeTarget': _nativeTarget(),
+      },
+    };
+  }
+
+  /// Every identifier in the catalog, with its description.
+  Json _identifiers() {
+    final ids = [
+      for (final e in catalog.entries)
+        _const(
+          e.name,
+          e.category.isEmpty
+              ? e.description
+              : '${e.description} (${e.category})',
+        ),
+    ];
+    // An empty `anyOf` is invalid; with no identifier nothing can match.
+    return ids.isEmpty ? {'not': <String, Object?>{}} : {'anyOf': ids};
+  }
+
+  /// A Flutter element: an identifier, visible text, or the detailed form.
+  Json _target() => {
+    'anyOf': [
+      ref('identifier'),
+      {
+        'type': 'string',
+        // Snake_case strings are identifiers (ADR 0003), so they must be in
+        // the catalog; anything else is visible text.
+        'not': {'pattern': r'^[a-z][a-z0-9_]*$'},
+        'description': msg.schemaVisibleText,
+      },
+      {
+        'type': 'object',
+        'properties': {
+          'id': ref('identifier'),
+          'key': ref('identifier'),
+          'text': {'type': 'string', 'description': msg.schemaText},
+          'textContains': {
+            'type': 'string',
+            'description': msg.schemaTextContains,
+          },
+          'within': ref('target'),
+          'containing': ref('target'),
+          'index': {'type': 'integer', 'minimum': 0},
+        },
+        'minProperties': 1,
+        'additionalProperties': false,
+      },
+    ],
+  };
+
+  /// An element of OS UI. The short form is always visible text.
+  Json _nativeTarget() {
+    Json fields(Map<String, NativeParamKind>? known) => known == null
+        ? {'type': 'object'}
+        : {
+            'type': 'object',
+            'properties': {
+              for (final e in known.entries) e.key: _kind(e.value),
+            },
+            'additionalProperties': false,
+          };
+    return {
+      'anyOf': [
+        {'type': 'string', 'description': msg.schemaNativeText},
+        {
+          'type': 'object',
+          'properties': {
+            'text': {'type': 'string', 'description': msg.schemaText},
+            'textContains': {
+              'type': 'string',
+              'description': msg.schemaTextContains,
+            },
+            'id': {'type': 'string', 'description': msg.schemaNativeId},
+            'index': {'type': 'integer', 'minimum': 0},
+            'android': fields(patrol?.androidSelectorFields),
+            'ios': fields(patrol?.iosSelectorFields),
+          },
+          'minProperties': 1,
+          'additionalProperties': false,
+        },
+      ],
+    };
+  }
+
+  Json _kind(NativeParamKind kind) => switch (kind) {
+    NativeParamKind.string => {'type': 'string'},
+    NativeParamKind.integer => {'type': 'integer'},
+    NativeParamKind.decimal => {'type': 'number'},
+    NativeParamKind.boolean => {'type': 'boolean'},
+    NativeParamKind.duration => duration,
+    NativeParamKind.mobileSelector ||
+    NativeParamKind.androidSelector ||
+    NativeParamKind.iosSelector => ref('nativeTarget'),
+  };
+
+  /// `platform:`: a method name, or `{ method: arguments }`.
+  Json _platform() {
+    final api = patrol;
+    if (api == null) {
+      return {
+        'anyOf': [
+          {'type': 'string'},
+          {'type': 'object', 'minProperties': 1, 'maxProperties': 1},
+        ],
+      };
+    }
+    final methods = <String, (NativeMethod, String?)>{};
+    for (final m in api.mobile.values) {
+      methods[m.name] = (m, null);
+    }
+    for (final (platform, map) in [
+      ('android', api.android),
+      ('ios', api.ios),
+    ]) {
+      for (final m in map.values) {
+        if (api.mobile.containsKey(m.name)) continue;
+        final other = methods[m.name];
+        // In both but not in $.platform.mobile: one platform at a time.
+        methods[m.name] = (m, other == null ? platform : 'android / ios');
+      }
+    }
+    final names = methods.keys.toList()..sort();
+    String? describe(NativeMethod m, String? only) {
+      final text = m.description;
+      if (only == null) return text;
+      final prefix = msg.schemaPlatformOnly(only);
+      return text == null ? prefix : '$prefix $text';
+    }
+
+    Json args(NativeMethod m) {
+      final map = {
+        'type': 'object',
+        'properties': {for (final p in m.params) p.name: _kind(p.kind)},
+        'required': [
+          for (final p in m.params)
+            if (p.required) p.name,
+        ],
+        'additionalProperties': false,
+      };
+      final positional = m.positional;
+      if (positional.length != 1) return map;
+      return {
+        'anyOf': [_kind(positional.single.kind), map],
+      };
+    }
+
+    return {
+      'anyOf': [
+        for (final n in names)
+          if (!methods[n]!.$1.params.any((p) => p.required))
+            _const(n, describe(methods[n]!.$1, methods[n]!.$2)),
+        {
+          'type': 'object',
+          'properties': {
+            for (final n in names)
+              if (methods[n]!.$1.params.isNotEmpty)
+                n: described(
+                  args(methods[n]!.$1),
+                  describe(methods[n]!.$1, methods[n]!.$2),
+                ),
+          },
+          'minProperties': 1,
+          'maxProperties': 1,
+          'additionalProperties': false,
+        },
+      ],
+    };
+  }
+
+  /// `step:`: a custom step name, or `{ name, ...arguments }`.
+  Json _customStep() {
+    final steps = dart.steps.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    if (steps.isEmpty) return {'type': 'string'};
+    return {
+      'anyOf': [
+        for (final s in steps)
+          if (!s.parameters.any((p) => p.required))
+            _const(s.name, s.description),
+        for (final s in steps)
+          {
+            'type': 'object',
+            'properties': {
+              'name': _const(s.name, s.description),
+              for (final p in s.parameters) p.name: _dartType(p.type),
+            },
+            'required': [
+              'name',
+              for (final p in s.parameters)
+                if (p.required) p.name,
+            ],
+            'additionalProperties': false,
+          },
+      ],
+    };
+  }
+
+  Json _dartType(String type) {
+    final list = RegExp(r'^List<(.+)>$').firstMatch(type);
+    if (list != null) {
+      return {'type': 'array', 'items': _dartType(list.group(1)!)};
+    }
+    return switch (type) {
+      'String' => {'type': 'string'},
+      'int' => {'type': 'integer'},
+      'double' || 'num' => {'type': 'number'},
+      'bool' => {'type': 'boolean'},
+      'Duration' => duration,
+      _ => <String, Object?>{},
+    };
+  }
+}
+
+/// The schema as written to [schemaPath]: stable key order, two-space
+/// indentation and a trailing newline, so the file only changes when its
+/// content does.
+String encodeSchema(Json schema) =>
+    '${const JsonEncoder.withIndent('  ').convert(schema)}\n';
+
+/// `.vscode/settings.json` content that associates the schema with the
+/// scenario files of [config].
+Json vscodeSettings(ScenarioPatrolConfig config) => {
+  'yaml.schemas': {
+    schemaPath: [
+      '${config.scenarios}/**/*.yaml',
+      '${config.scenarios}/**/*.yml',
+    ],
+  },
+};

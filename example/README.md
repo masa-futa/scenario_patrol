@@ -10,6 +10,7 @@ A small login app whose Patrol tests are generated from YAML.
 | [patrol_test/launch.dart](patrol_test/launch.dart) | Launch function (`@ScenarioLaunch`) |
 | [patrol_test/steps/auth_steps.dart](patrol_test/steps/auth_steps.dart) | Custom step (`@ScenarioStep`) |
 | [patrol_test/generated/login_test.dart](patrol_test/generated/login_test.dart) | Generated test (committed here so it can be read; apps usually do not commit it) |
+| [.vscode/settings.json](.vscode/settings.json) | Associates the JSON Schema with the scenarios, for completion in VS Code (with the YAML extension by Red Hat). `dart run scenario_patrol generate` writes the schema to `.scenario_patrol/schema.json` |
 
 ```bash
 dart run scenario_patrol generate

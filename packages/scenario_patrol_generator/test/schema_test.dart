@@ -1,0 +1,149 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:json_schema/json_schema.dart';
+import 'package:path/path.dart' as p;
+import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
+import 'package:scenario_patrol_generator/src/generator.dart';
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+/// The schema is a writing aid, so it must accept every scenario that
+/// validates, and reject the mistakes completion is meant to catch.
+void main() {
+  JsonSchema schemaFor(String root) {
+    final project = loadProjectSteps(root);
+    expect(project.diags.hasErrors, isFalse, reason: '$root has errors');
+    return JsonSchema.create(project.schema!);
+  }
+
+  Object? yamlToJson(String text) => jsonDecode(jsonEncode(loadYaml(text)));
+
+  List<String> errorsOf(JsonSchema schema, String yaml) => [
+    for (final e in schema.validate(yamlToJson(yaml)).errors) e.toString(),
+  ];
+
+  final roots = [
+    for (final name in ['all_steps', 'login', 'launch_main', 'launch_widget'])
+      p.join('test', 'fixtures', name),
+    p.join('..', '..', 'example'),
+  ];
+  for (final root in roots) {
+    test('accepts every scenario in $root', () {
+      final schema = schemaFor(root);
+      final dir = Directory(p.join(root, 'e2e', 'scenarios'));
+      final files = dir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => RegExp(r'\.ya?ml$').hasMatch(f.path));
+      expect(files, isNotEmpty);
+      for (final file in files) {
+        expect(
+          errorsOf(schema, file.readAsStringSync()),
+          isEmpty,
+          reason: file.path,
+        );
+      }
+    });
+  }
+
+  group('rejects', () {
+    late JsonSchema schema;
+    setUpAll(() => schema = schemaFor(p.join('test', 'fixtures', 'all_steps')));
+
+    String scenario(String step) =>
+        'feature: F\nscenarios:\n  - name: s\n    steps:\n      - $step\n';
+
+    final cases = {
+      'an identifier missing from the catalog': 'tap: chekout',
+      'an unknown step': 'taps: checkout',
+      'a bare step that takes a value': 'tap',
+      'two steps in one item': '{ tap: checkout, see: Thanks }',
+      'enterText without text': 'enterText: { target: search_field }',
+      'an unknown parameter': 'tap: { target: checkout, timeot: 1s }',
+      'a duration without a unit': 'pump: 500',
+      'a wrong permission answer': 'permission: maybe',
+      'a swipe direction': 'swipe: { target: checkout, direction: diagonal }',
+      'an unknown custom step': 'step: add_to_kart',
+      'a missing custom step argument': 'step: { name: add_to_cart }',
+      'a wrong custom step argument type':
+          'step: { name: add_to_cart, product: A, quantity: two }',
+      'an unknown platform method': 'platform: enableWiFi',
+      'a platform method without its argument':
+          'platform: { setMockLocation: { latitude: 1 } }',
+      'an unknown native selector field':
+          'nativeTap: { android: { resourceNam: x } }',
+    };
+    for (final MapEntry(:key, :value) in cases.entries) {
+      test(key, () {
+        expect(errorsOf(schema, scenario(value)), isNotEmpty);
+      });
+    }
+
+    test('unknown top-level and scenario keys', () {
+      expect(errorsOf(schema, 'feature: F\nscenario: []\n'), isNotEmpty);
+      expect(
+        errorsOf(schema, 'feature: F\nscenarios:\n  - name: s\n    step: []\n'),
+        isNotEmpty,
+      );
+    });
+  });
+
+  test('carries descriptions for completion', () {
+    final schema = loadProjectSteps(
+      p.join('test', 'fixtures', 'all_steps'),
+    ).schema!;
+    final defs = schema['definitions']! as Map<String, Object?>;
+    final ids = (defs['identifier']! as Map)['anyOf'] as List;
+    expect(
+      ids,
+      contains(
+        equals({'const': 'checkout', 'description': 'Checkout button (shop)'}),
+      ),
+    );
+    final step = (defs['step']! as Map)['else'] as Map;
+    final valued = step['properties'] as Map;
+    expect((valued['tap'] as Map)['description'], contains('タップ'));
+  });
+
+  test('steps lists built-in, custom and platform steps', () async {
+    final out = _Capture();
+    final code = await runCli(
+      ['steps'],
+      root: p.join('test', 'fixtures', 'all_steps'),
+      out: out.sink,
+      err: out.sink,
+    );
+    expect(code, 0);
+    final text = await out.text;
+    expect(text, contains('tap '));
+    expect(text, contains('add_to_cart (product: String'));
+    expect(text, contains('enableWifi'));
+    expect(text, contains('pressBack'));
+  });
+}
+
+class _Capture {
+  final _bytes = <int>[];
+  late final IOSink sink = IOSink(_BytesConsumer(_bytes));
+  Future<String> get text async {
+    await sink.flush();
+    return utf8.decode(_bytes);
+  }
+}
+
+class _BytesConsumer implements StreamConsumer<List<int>> {
+  _BytesConsumer(this.bytes);
+  final List<int> bytes;
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {
+    await for (final chunk in stream) {
+      bytes.addAll(chunk);
+    }
+  }
+
+  @override
+  Future<void> close() async {}
+}

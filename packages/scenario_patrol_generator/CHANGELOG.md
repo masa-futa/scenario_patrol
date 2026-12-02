@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Add the JSON Schema for editor completion: `generate` and the new `schema` command write `.scenario_patrol/schema.json` (built-in steps, identifiers, custom steps, `platform:` methods), and `init` sets up VS Code to use it.
+- Add the `steps` command, which lists the steps a scenario can use.
 - Add native steps: `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, `permission: allowOnce`, `permission: { location: fine | coarse }`, and `platform:` for any `$.platform` method of the resolved patrol package, read from its source.
 - Add native selectors (`text`, `textContains`, `id`, `index`, or per-platform `android` / `ios` fields).
 - Generated groups call `setUp(ignoreSemanticsEnabledChanges)`, closing a race that occasionally failed the first test on Android.

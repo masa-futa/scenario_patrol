@@ -43,11 +43,14 @@ dev_dependencies:
 ```
 
 ```bash
-dart run scenario_patrol init       # config, sample scenario, launch function template
+dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings
 dart run scenario_patrol validate   # check the YAML (for PR CI)
-dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart and lib/test_ids.g.dart
+dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart, lib/test_ids.g.dart and the JSON Schema
+dart run scenario_patrol steps      # list the steps a scenario can use
 patrol test
 ```
+
+In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario files get completion and inline errors for steps, identifiers and custom steps from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
 See [example/](example/) for a small app with its scenarios and the generated tests.
 
