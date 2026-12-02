@@ -133,8 +133,13 @@ class _GenerateCommand extends Command<int> {
 
     if (config.commitTests) {
       result.tests.forEach(compare);
-      for (final stale in staleTests(result)) {
-        diags.error(msg.checkStale(stale), path: stale, hint: msg.checkHint);
+      // With no scenario, `generate` keeps old tests on purpose, but a
+      // committed test without its YAML must not pass the check.
+      final stale = result.files == 0
+          ? generatedTests(config)
+          : staleTests(result);
+      for (final path in stale) {
+        diags.error(msg.checkStale(path), path: path, hint: msg.checkHint);
       }
     }
     if (config.commitIds) compare(config.idsDart, result.ids!);

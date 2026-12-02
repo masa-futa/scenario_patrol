@@ -74,7 +74,7 @@ GenerationResult runPipeline(String root) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
     // Kept on purpose (see staleTests), but say so: `generate --check` would
     // otherwise pass while they are still run.
-    final leftover = _generatedTests(config);
+    final leftover = generatedTests(config);
     if (leftover.isNotEmpty) {
       diags.warning(
         msg.leftoverTests(leftover.length, config.output),
@@ -144,14 +144,14 @@ List<String> _scenarioFiles(ScenarioPatrolConfig config) {
 List<String> staleTests(GenerationResult result) {
   if (result.files == 0) return const [];
   return [
-    for (final path in _generatedTests(result.config))
+    for (final path in generatedTests(result.config))
       if (!result.tests.containsKey(path)) path,
   ];
 }
 
 /// Generated `_test.dart` files under the output directory, except the
 /// identifier constants, which are never a test even if named like one.
-List<String> _generatedTests(ScenarioPatrolConfig config) {
+List<String> generatedTests(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.output));
   if (!dir.existsSync()) return const [];
   final found = <String>[];

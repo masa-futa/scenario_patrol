@@ -104,6 +104,18 @@ void main() {
       expect(check("feature: it's \"fine\"\nnext: '案内:　確認'\n"), isEmpty);
     });
 
+    test('uses the parser to find strings in flow maps', () {
+      expect(
+        check(
+          'feature: Login\n'
+          'scenarios:\n'
+          '  - {"name":"一行目\n'
+          '      案内:　確認", "steps":[launch]}\n',
+        ),
+        isEmpty,
+      );
+    });
+
     test('checks lines again after a multi-line string ends', () {
       expect(check('feature: "一行目\n  二行目"\nsteps：\n'), [
         const JaMessages().fullWidthColon,
@@ -263,6 +275,48 @@ void main() {
         contains(const JaMessages().leftoverTests(1, 'patrol_test/generated')),
       );
     });
+
+    test(
+      'check fails when the last scenario is gone but its test is committed',
+      () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect(
+          await runCli(['generate'], root: dir.path, out: out, err: out),
+          0,
+        );
+        expect(
+          await runCli(
+            ['generate', '--check'],
+            root: dir.path,
+            out: out,
+            err: out,
+          ),
+          0,
+        );
+
+        file('e2e/scenarios/sample.yaml').deleteSync();
+        expect(
+          await runCli(
+            ['generate', '--check'],
+            root: dir.path,
+            out: out,
+            err: out,
+          ),
+          1,
+        );
+        // generate itself still deletes nothing.
+        expect(
+          await runCli(['generate'], root: dir.path, out: out, err: out),
+          0,
+        );
+        expect(
+          file('patrol_test/generated/sample_test.dart').existsSync(),
+          isTrue,
+        );
+      },
+    );
 
     test('identifier constants named like a test are never stale', () async {
       file('scenario_patrol.yaml').writeAsStringSync(
