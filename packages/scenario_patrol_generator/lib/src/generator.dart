@@ -72,6 +72,15 @@ GenerationResult runPipeline(String root) {
   final paths = _scenarioFiles(config);
   if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
+    // Kept on purpose (see staleTests), but say so: `generate --check` would
+    // otherwise pass while they are still run.
+    final leftover = _generatedTests(config);
+    if (leftover.isNotEmpty) {
+      diags.warning(
+        msg.leftoverTests(leftover.length, config.output),
+        path: config.output,
+      );
+    }
   }
   // `login.yaml` and `login.yml` would both become `login_test.dart`.
   final outputs = <String, String>{};
@@ -134,19 +143,27 @@ List<String> _scenarioFiles(ScenarioPatrolConfig config) {
 /// test should take an explicit action, not an empty directory.
 List<String> staleTests(GenerationResult result) {
   if (result.files == 0) return const [];
-  final config = result.config;
+  return [
+    for (final path in _generatedTests(result.config))
+      if (!result.tests.containsKey(path)) path,
+  ];
+}
+
+/// Generated `_test.dart` files under the output directory, except the
+/// identifier constants, which are never a test even if named like one.
+List<String> _generatedTests(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.output));
   if (!dir.existsSync()) return const [];
-  final stale = <String>[];
+  final found = <String>[];
   for (final entity in dir.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('_test.dart')) continue;
     final relative = p
         .relative(entity.path, from: config.root)
         .replaceAll(r'\', '/');
-    if (result.tests.containsKey(relative)) continue;
+    if (relative == config.idsDart) continue;
     if (entity.readAsStringSync().startsWith(generatedMarker)) {
-      stale.add(relative);
+      found.add(relative);
     }
   }
-  return stale..sort();
+  return found..sort();
 }

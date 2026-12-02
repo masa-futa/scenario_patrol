@@ -84,6 +84,18 @@ void main() {
       expect(check('text: |\n  一行目：　全角\n  \${env.NAME}\nnext: ok\n'), isEmpty);
     });
 
+    test('accepts strings that continue onto the next line', () {
+      expect(check('feature: "一行目\n  案内:　確認"\nnext: ok\n'), isEmpty);
+      expect(check("feature: '一行目\n  案内:　確認'\nnext: ok\n"), isEmpty);
+      expect(check('feature: "一行目\n# 本文の続き：　です"\n'), isEmpty);
+    });
+
+    test('checks lines again after a multi-line string ends', () {
+      expect(check('feature: "一行目\n  二行目"\nsteps：\n'), [
+        const JaMessages().fullWidthColon,
+      ]);
+    });
+
     test('reports structural full-width characters', () {
       expect(check('steps：\n  - launch\n'), [
         const JaMessages().fullWidthColon,
@@ -222,6 +234,29 @@ void main() {
       file('e2e/scenarios/sample.yaml').deleteSync();
       expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
       expect(generated.existsSync(), isTrue);
+      expect(
+        runPipeline(dir.path).diags.all.map((d) => d.message),
+        contains(const JaMessages().leftoverTests(1, 'patrol_test/generated')),
+      );
+    });
+
+    test('identifier constants named like a test are never stale', () async {
+      file('scenario_patrol.yaml').writeAsStringSync(
+        'paths:\n  ids_dart: patrol_test/generated/ids_test.dart\n'
+        'commit:\n  tests: true\n',
+      );
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(file('patrol_test/generated/ids_test.dart').existsSync(), isTrue);
+      expect(
+        await runCli(
+          ['generate', '--check'],
+          root: dir.path,
+          out: out,
+          err: out,
+        ),
+        0,
+      );
     });
 
     test('a removed scenario deletes its generated test', () async {

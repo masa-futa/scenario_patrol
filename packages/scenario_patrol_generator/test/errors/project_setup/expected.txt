@@ -1,5 +1,5 @@
-e2e/scenarios/home.yaml:7:9 error
-  permission は android / ios でしか使えませんが、platforms に web が含まれています。
+e2e/scenarios/home.yaml:7:9 warning
+  permission は android / ios でだけ動きます。platforms にある web では何もしません。
 
   6 |       - launch
   7 |       - permission: allow
@@ -90,4 +90,4 @@ scenario_patrol.yaml:8:1 error
   8 | defaults:
     | ^^^^^^^^
 
-エラー 13 件、警告 0 件
+エラー 12 件、警告 1 件

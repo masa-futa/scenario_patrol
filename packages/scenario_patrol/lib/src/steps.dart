@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
 
+import 'platform.dart';
+
 /// Waits until [finder] is visible, then asserts that it is.
 ///
 /// Generated for the `see` step.
@@ -17,11 +19,14 @@ enum PermissionAnswer { allow, deny }
 
 /// Answers a permission dialog if one is visible, and does nothing otherwise.
 ///
-/// Generated for the `permission` step.
+/// Generated for the `permission` step. Web and macOS have no OS permission
+/// dialog of this kind, so the step does nothing there too, as when no
+/// dialog is shown.
 Future<void> handlePermission(
   PatrolIntegrationTester $,
   PermissionAnswer answer,
 ) async {
+  if (!hasPermissionDialogs()) return;
   if (!await $.platform.mobile.isPermissionDialogVisible()) return;
   switch (answer) {
     case PermissionAnswer.allow:

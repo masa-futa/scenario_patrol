@@ -1,5 +1,5 @@
-e2e/scenarios/login.yaml:6:5 error
-  permission は android / ios でしか使えませんが、platforms に web が含まれています。
+e2e/scenarios/login.yaml:6:5 warning
+  permission は android / ios でだけ動きます。platforms にある web では何もしません。
 
   5 |   - launch
   6 |   - permission: allow
@@ -29,4 +29,4 @@ patrol_test/steps/private_steps.dart:5:14 error
   5 | Future<void> _privateStep(PatrolIntegrationTester $) async {}
     |              ^^^^^^^^^^^^
 
-エラー 5 件、警告 0 件
+エラー 4 件、警告 1 件

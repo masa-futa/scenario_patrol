@@ -28,7 +28,7 @@ jobs:
       - name: Runtime platform checks (as Patrol's build-time discovery runs them)
         working-directory: packages/scenario_patrol
         run: |
-          for platform in android ios; do
+          for platform in android ios web macos; do
             flutter test test/platform_test.dart \
               --dart-define=PATROL_TEST_DISCOVERY=true \
               --dart-define=PATROL_TEST_DISCOVERY_PLATFORM=$platform

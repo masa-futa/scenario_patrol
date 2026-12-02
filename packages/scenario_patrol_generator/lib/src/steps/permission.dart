@@ -36,12 +36,13 @@ class PermissionDefinition extends StepDefinition {
         for (final p in platforms)
           if (p == Platform.web || p == Platform.macos) p.name,
       ];
+      // The runtime helper does nothing there (no OS permission dialog), so
+      // this is only a hint that the step has no effect on those platforms.
       if (desktop.isNotEmpty) {
-        ctx.diags.error(
+        ctx.diags.warning(
           ctx.msg.permissionNotOnPlatform(desktop.join(' / ')),
           span: spanOf(stepNode),
         );
-        return null;
       }
     }
     return PermissionStep(answer);

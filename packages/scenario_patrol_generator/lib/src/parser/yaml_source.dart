@@ -69,6 +69,8 @@ final _blockScalarStart = RegExp(r'(?:^|[\s:-])[|>][-+0-9]*\s*(?:#.*)?$');
 
 void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
   int? blockIndent;
+  // The quote of a string that continues onto the next line, if any.
+  String? openQuote;
   for (var line = 0; line < file.lines; line++) {
     final start = file.getOffset(line);
     final end = line + 1 < file.lines ? file.getOffset(line + 1) : file.length;
@@ -80,10 +82,11 @@ void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
       if (text.trim().isEmpty || indent > blockIndent) continue;
       blockIndent = null;
     }
-    if (text.trimLeft().startsWith('#')) continue;
+    if (openQuote == null && text.trimLeft().startsWith('#')) continue;
 
     // Quoted strings and comments are text: blank them out, keeping offsets.
-    final masked = _maskTextParts(text);
+    final (masked, quoteAtEnd) = _maskTextParts(text, openQuote);
+    openQuote = quoteAtEnd;
     if (_blockScalarStart.hasMatch(masked.trimRight())) blockIndent = indent;
 
     // A full-width space in the indentation, right after "-", or right after
@@ -119,9 +122,12 @@ void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
 ///
 /// A quote only opens a string where a YAML scalar can start (line start,
 /// after whitespace or `[ { , :`), so the apostrophe in `it's` is not one.
-String _maskTextParts(String line) {
+///
+/// [openQuote] is the quote of a string that started on an earlier line; the
+/// quote still open at the end of [line] is returned with the result.
+(String, String?) _maskTextParts(String line, String? openQuote) {
   final out = StringBuffer();
-  String? quote;
+  var quote = openQuote;
   for (var i = 0; i < line.length; i++) {
     final c = line[i];
     final prev = i == 0 ? '' : line[i - 1];
@@ -151,5 +157,5 @@ String _maskTextParts(String line) {
       out.write(c);
     }
   }
-  return out.toString();
+  return (out.toString(), quote);
 }

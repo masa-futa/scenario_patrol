@@ -21,6 +21,13 @@ void main() {
     expect(currentScenarioPlatform().name, _discoveryPlatform.toLowerCase());
   }, skip: _skip);
 
+  test('permission dialogs only on Android and iOS', () {
+    expect(
+      hasPermissionDialogs(),
+      _discoveryPlatform == 'android' || _discoveryPlatform == 'ios',
+    );
+  }, skip: _skip);
+
   test('isOnPlatform matches only the target', () {
     final target = currentScenarioPlatform();
     expect(isOnPlatform({target}), isTrue);

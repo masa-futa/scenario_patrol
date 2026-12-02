@@ -101,6 +101,7 @@ abstract class Messages {
 
   // Commands
   String noScenarios(String dir);
+  String leftoverTests(int count, String dir);
   String checkOutdated(String path);
   String checkMissing(String path);
   String checkStale(String path);
@@ -188,7 +189,7 @@ class JaMessages implements Messages {
   String missingTarget(String step) => '"$step" の対象の要素を target に書いてください。';
   @override
   String permissionNotOnPlatform(String platforms) =>
-      'permission は android / ios でしか使えませんが、platforms に $platforms が含まれています。';
+      'permission は android / ios でだけ動きます。platforms にある $platforms では何もしません。';
 
   @override
   String unknownIdentifier(String id, String catalog) =>
@@ -334,6 +335,9 @@ class JaMessages implements Messages {
 
   @override
   String noScenarios(String dir) => '$dir にシナリオ（.yaml）がありません。';
+  @override
+  String leftoverTests(int count, String dir) =>
+      'シナリオが無いため、$dir に残っている生成済みのテスト $count 件は削除しません。不要なら手で削除してください。';
   @override
   String checkOutdated(String path) => '$path が YAML から生成される内容と一致しません。';
   @override

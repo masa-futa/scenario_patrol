@@ -23,6 +23,11 @@ ScenarioPlatform currentScenarioPlatform() {
   throw UnsupportedError('scenario_patrol does not support $name');
 }
 
+/// Whether the target platform shows OS permission dialogs that the
+/// `permission` step answers (Android and iOS).
+bool hasPermissionDialogs() =>
+    isOnPlatform({ScenarioPlatform.android, ScenarioPlatform.ios});
+
 /// Whether the test run targets one of [platforms].
 ///
 /// Generated code passes the result to `patrolTest(skip: ...)`.
