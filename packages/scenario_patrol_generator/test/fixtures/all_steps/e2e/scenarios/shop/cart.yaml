@@ -51,6 +51,40 @@ scenarios:
       - pumpAndSettle
       - permission: deny
 
+  - name: more Flutter steps and recording
+    steps:
+      - longPress: item_card
+      - longPress: { target: item_card, settlePolicy: settle, settleTimeout: 3s }
+      - clear: search_field
+      - clear: { target: search_field, hideKeyboard: false }
+      - swipe:
+          target: product_list
+          direction: left
+      - swipe:
+          target: { id: item_card, index: 0 }
+          direction: up
+          distance: 120.5
+      - pullToRefresh: product_list
+      - seeCount:
+          target: item_card
+          count: 3
+      - seeCount:
+          target: { id: item_card, containing: Sale }
+          count: 0
+      - seeText:
+          target: checkout
+          text: "Pay ${env.PRODUCT}"
+      - seeText: { target: checkout, text: Pay, timeout: 5s }
+      - waitUntilExists: product_list
+      - waitUntilExists: { target: product_list, timeout: 2s }
+      - waitGone: Loading
+      - waitGone: { target: Loading, timeout: 30s }
+      - pump: 500ms
+      - pump: 2s
+      - screenshot: cart_filled
+      - screenshot: "after ${env.PRODUCT}"
+      - log: "Checked out: it's done"
+
   - name: custom steps
     platforms: [ios]
     steps:

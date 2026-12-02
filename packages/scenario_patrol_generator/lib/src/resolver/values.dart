@@ -72,6 +72,15 @@ class ValueReader {
     return null;
   }
 
+  /// A number above zero.
+  num? positiveNumber(YamlNode node, String what) {
+    if (node is YamlScalar && node.value is num && (node.value as num) > 0) {
+      return node.value as num;
+    }
+    diags.error(msg.expectedPositiveNumber(what), span: _span(node));
+    return null;
+  }
+
   static final _duration = RegExp(r'^(\d+(?:\.\d+)?)\s*(ms|s|m)$');
 
   DurationValue? duration(YamlNode node) {

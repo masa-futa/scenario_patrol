@@ -34,3 +34,28 @@ scenarios:
     steps:
       - tap: login_submit
       - see: { textContains: email }
+
+  - name: メールアドレスを打ち直してログインできる
+    steps:
+      - enterText:
+          target: login_email
+          text: typo@example.com
+      - clear: login_email
+      - enterText:
+          target: login_email
+          text: "${env.EMAIL}"
+      - seeText:
+          target: login_email
+          text: "${env.EMAIL}"
+      - enterText:
+          target: login_password
+          text: "${env.PASSWORD}"
+      - tap: login_submit
+      - waitGone: login_submit
+      - seeText:
+          target: home_greeting
+          text: "Welcome, ${env.EMAIL}"
+      - seeCount:
+          target: home_greeting
+          count: 1
+      - log: ログインできた

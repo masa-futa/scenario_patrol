@@ -1,0 +1,14 @@
+feature: Gestures
+platforms: [android, ios]
+scenarios:
+  - name: wrong arguments
+    steps:
+      - launch
+      - swipe: login_submit
+      - swipe: { target: login_submit, direction: diagonal }
+      - swipe: { target: login_submit, direction: up, distance: -10 }
+      - seeCount: login_submit
+      - seeCount: { target: login_submit, count: many }
+      - seeText: { target: login_submit }
+      - pump: soon
+      - screenshot: home

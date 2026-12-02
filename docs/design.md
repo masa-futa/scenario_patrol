@@ -347,12 +347,12 @@ There are three kinds of steps. Flutter actions use Patrol's method names; asser
 | --- | --- | --- | --- |
 | `launch` | Start the app (our own name; Patrol has no equivalent) | `await launch.launchApp($, ctx)` (launch function, imported with its file name as prefix; `$.pumpWidgetAndSettle(<widget>)` with the `widget` method) | MVP |
 | `tap: T` | Tap (waits until visible) | `await T.tap()` | MVP |
-| `longPress: T` | Long press | `await T.longPress()` | v0.2 |
+| `longPress: T` | Long press (waits until visible) | `await T.longPress()` | v0.2 |
 | `enterText: { target, text, hideKeyboard }` | Type text; `hideKeyboard: true` closes the keyboard afterwards | `await T.enterText(text)` | MVP |
 | `clear: T` | Clear a text field (our own name) | `await T.enterText('')` | v0.2 |
 | `scrollTo: T` | Scroll until visible | `await T.scrollTo()` | MVP |
-| `swipe: { target, direction, distance }` | Swipe on a Flutter element (our own name) | `await $.tester.drag(T, Offset(...))` → `$.pumpAndSettle()` | v0.2 |
-| `pullToRefresh: T` | Pull to refresh (our own name) | `await $.tester.fling(T, const Offset(0, 300), 1000)` → `$.pumpAndSettle()` | v0.2 |
+| `swipe: { target, direction, distance }` | Swipe on a Flutter element (our own name). `direction` is the way the finger moves (`up` / `down` / `left` / `right`); `distance` is in logical pixels (default 300) | `await swipeOn(T, SwipeDirection.left)` (runtime helper: waits until visible, `tester.drag`, then `pumpAndTrySettle`) | v0.2 |
+| `pullToRefresh: T` | Pull to refresh (our own name) | `await pullToRefreshOn(T)` (runtime helper: waits until visible, `tester.fling(T, const Offset(0, 300), 1000)`, then `pumpAndTrySettle`) | v0.2 |
 
 ### Assertions and waits
 
@@ -360,11 +360,11 @@ There are three kinds of steps. Flutter actions use Patrol's method names; asser
 | --- | --- | --- | --- |
 | `see: T` | Is visible (waits until visible, then asserts) | `await expectVisible(T)` (runtime helper) | MVP |
 | `notSee: T` | Does not exist | `expect(T, findsNothing)` | MVP |
-| `seeCount: { target, count }` | Exactly this many | `expect(T, findsNWidgets(count))` | v0.2 |
-| `seeText: { target, text }` | Element's text matches | `expect(T.text, text)` | v0.2 |
+| `seeCount: { target, count }` | Exactly this many now (does not wait) | `expect(T, findsNWidgets(count))`; with `containing`, `distinctMatches(T)` so that an element holding several matches counts once | v0.2 |
+| `seeText: { target, text }` | Element's text matches (waits until visible). The text is read from the first match: a `Text`, `RichText` or text field, or else the first of those inside it, such as a button's label | `await expectText(T, text)` (runtime helper) | v0.2 |
 | `waitUntilVisible: T` | Wait until visible (for engineers) | `await T.waitUntilVisible(timeout: ...)` | MVP |
 | `waitUntilExists: T` | Wait until present, even off screen (for engineers) | `await T.waitUntilExists(timeout: ...)` | v0.2 |
-| `waitGone: T` | Wait until gone (our own name) | Runtime helper that pumps until `findsNothing` | v0.2 |
+| `waitGone: T` | Wait until gone (our own name); fails after `timeout`, `existsTimeout` by default | `await waitUntilGone(T)` (runtime helper that pumps until `findsNothing`) | v0.2 |
 | `pumpAndSettle` | Wait until the screen settles (for engineers) | `await $.pumpAndSettle()` | MVP |
 | `pump: 500ms` | Advance a fixed time, for never-ending animations (for engineers) | `await $.pump(const Duration(milliseconds: 500))` | v0.2 |
 
@@ -415,8 +415,8 @@ Native actions without an alias are called by writing the `$.platform` method na
 
 | YAML | Description | Generated code | Stage |
 | --- | --- | --- | --- |
-| `screenshot: name` | Screenshot | `await $.takeNativeScreenshot('name')` (iOS needs patrol 5.0+) | v0.2 |
-| `log: message` | Log a message | `$.log(...)` or `debugPrint(...)` (to be confirmed) | v0.2 |
+| `screenshot: name` | Screenshot. patrol 4.x takes it on Android (4.10+) and web (4.12+) and does nothing on iOS and macOS, so validation warns when `platforms` names them | `await $.takeNativeScreenshot('name')` | v0.2 |
+| `log: message` | Write a line to the Patrol log | `$.log('message')` | v0.2 |
 | `include: { flow, ...args }` | Call a sub-flow | Call to the generated function | v0.3 |
 | `step: name` / `step: { name, ...args }` | Call a custom step | Call to the engineer's Dart function | MVP |
 | `repeat: { times, steps }` | Repeat | `for` loop | v0.3 |
@@ -640,7 +640,7 @@ Because non-engineers write the scenarios, mistakes are caught at two points: wh
 | Variables | Undefined `${...}`, columns missing from `examples` |
 | Sub-flows | Unknown flows, missing arguments, circular includes |
 | Platforms | Android-only steps in a `platforms: [ios]` scenario. `background` and `teardown` are checked against every platform a scenario runs on, after scenario-level overrides |
-| Versions | Steps not available in the resolved patrol version (for example iOS screenshots before patrol 5.0, macOS before 4.11) |
+| Versions | Steps not available in the resolved patrol version (for example macOS before 4.11). `screenshot` on iOS before patrol 5.0 is a warning rather than an error, because Patrol skips it there without failing |
 
 ### Error message format
 

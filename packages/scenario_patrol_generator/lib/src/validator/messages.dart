@@ -20,6 +20,7 @@ abstract class Messages {
   String expectedBool(String what);
   String expectedInt(String what);
   String expectedNumber(String what);
+  String expectedPositiveNumber(String what);
   String missingKey(String key, String where);
   String unknownKey(String key, String where);
   String notYetSupported(String what, String stage);
@@ -40,6 +41,7 @@ abstract class Messages {
   String get scenarioWhere;
   String missingTarget(String step);
   String permissionNotOnPlatform(String platforms);
+  String screenshotNotOnPlatform(String platforms);
 
   // Selectors and values
   String unknownIdentifier(String id, String catalog);
@@ -147,6 +149,8 @@ class JaMessages implements Messages {
   @override
   String expectedNumber(String what) => '$what は数値で書いてください。';
   @override
+  String expectedPositiveNumber(String what) => '$what は 0 より大きい数値で書いてください。';
+  @override
   String missingKey(String key, String where) => '$where に必須のキー "$key" がありません。';
   @override
   String unknownKey(String key, String where) => '$where に "$key" というキーはありません。';
@@ -190,6 +194,9 @@ class JaMessages implements Messages {
   @override
   String permissionNotOnPlatform(String platforms) =>
       'permission は android / ios でだけ動きます。platforms にある $platforms では何もしません。';
+  @override
+  String screenshotNotOnPlatform(String platforms) =>
+      'screenshot は patrol 4.x では android と web でだけ撮れます。platforms にある $platforms では何もしません（iOS は patrol 5.0 から対応）。';
 
   @override
   String unknownIdentifier(String id, String catalog) =>

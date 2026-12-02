@@ -1,3 +1,61 @@
+e2e/scenarios/gestures.yaml:7:16 error
+  "swipe" は「キー: 値」の形で書いてください。
+  例: swipe: { target: photo_carousel, direction: left }
+
+  6 |       - launch
+  7 |       - swipe: login_submit
+    |                ^^^^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:8:51 error
+  "diagonal" は使えません。up / down / left / right のいずれかを書いてください。
+
+  7 |       - swipe: login_submit
+  8 |       - swipe: { target: login_submit, direction: diagonal }
+    |                                                   ^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:9:65 error
+  distance は 0 より大きい数値で書いてください。
+
+  8 |       - swipe: { target: login_submit, direction: diagonal }
+  9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
+    |                                                                 ^^^^
+
+e2e/scenarios/gestures.yaml:10:19 error
+  "seeCount" は「キー: 値」の形で書いてください。
+  例: seeCount: { target: cart_item, count: 2 }
+
+   9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
+  10 |       - seeCount: login_submit
+     |                   ^^^^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:11:50 error
+  count は 0 以上の整数で書いてください。
+
+  10 |       - seeCount: login_submit
+  11 |       - seeCount: { target: login_submit, count: many }
+     |                                                  ^^^^^
+
+e2e/scenarios/gestures.yaml:12:18 error
+  "seeText" に必須のキー "text" がありません。
+
+  11 |       - seeCount: { target: login_submit, count: many }
+  12 |       - seeText: { target: login_submit }
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:13:15 error
+  "soon" は時間として読めません。500ms / 10s / 2m のように単位を付けて書いてください。
+
+  12 |       - seeText: { target: login_submit }
+  13 |       - pump: soon
+     |               ^^^^
+
+e2e/scenarios/gestures.yaml:14:9 warning
+  screenshot は patrol 4.x では android と web でだけ撮れます。platforms にある ios では何もしません（iOS は patrol 5.0 から対応）。
+
+  13 |       - pump: soon
+  14 |       - screenshot: home
+     |         ^^^^^^^^^^^^^^^^
+
 e2e/scenarios/login.yaml:2:22 error
   "iso" は platforms に書けません。android / ios / web / macos のいずれかを書いてください。
 
@@ -38,16 +96,16 @@ e2e/scenarios/login.yaml:12:9 error
      |         ^^^^
 
 e2e/scenarios/login.yaml:13:9 error
-  "longPress" は v0.2 で対応予定のステップで、このバージョンではまだ使えません。
+  "include" は v0.3 で対応予定のステップで、このバージョンではまだ使えません。
 
   12 |       - taps: Log in
-  13 |       - longPress: login_submit
-     |         ^^^^^^^^^
+  13 |       - include: login_flow
+     |         ^^^^^^^
 
 e2e/scenarios/login.yaml:14:15 error
   変数 "greting" は定義されていません。vars に追加するか、名前を確認してください。
 
-  13 |       - longPress: login_submit
+  13 |       - include: login_flow
   14 |       - see: "${greting}"
      |               ^^^^^^^^^^
 
@@ -137,4 +195,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-エラー 19 件、警告 0 件
+エラー 26 件、警告 1 件
