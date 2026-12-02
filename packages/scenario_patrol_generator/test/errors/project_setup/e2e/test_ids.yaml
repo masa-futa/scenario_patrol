@@ -1,0 +1,6 @@
+auth:
+  login_submit: ログインボタン
+  LoginEmail: メールアドレス欄
+cart:
+  login_submit: 重複
+broken: just a string

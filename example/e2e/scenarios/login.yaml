@@ -1,0 +1,36 @@
+feature: ログイン
+tags: [smoke]
+platforms: [android, ios]
+
+vars:
+  wrong_password: Incorrect password
+
+background:
+  - launch
+
+scenarios:
+  - name: 正しいパスワードでログインできる
+    steps:
+      - enterText:
+          target: login_email
+          text: "${env.EMAIL}"
+      - enterText:
+          target: login_password
+          text: "${env.PASSWORD}"
+      - tap: login_submit
+      - see: home_greeting
+      - notSee: "${wrong_password}"
+
+  - name: 間違ったパスワードではエラーになる
+    steps:
+      - step:
+          name: log_in
+          email: user@example.com
+          password: wrong
+      - see: "${wrong_password}"
+      - notSee: home_greeting
+
+  - name: メールアドレスが空だとエラーになる
+    steps:
+      - tap: login_submit
+      - see: { textContains: email }

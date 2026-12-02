@@ -1,0 +1,8 @@
+shop:
+  product_list: Product list
+  item_card: A product card
+  checkout: Checkout button
+  search_field: Search field
+settings:
+  switch: Settings switch (a Dart keyword)
+  step_2_next: Next button on step 2

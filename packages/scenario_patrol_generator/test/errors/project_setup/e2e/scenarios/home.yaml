@@ -1,0 +1,12 @@
+feature: ホーム
+platforms: [web]
+scenarios:
+  - name: 起動する
+    steps:
+      - launch
+      - permission: allow
+      - see: { type: ElevatedButton }
+      - tap
+      - enterText: { target: login_submit }
+  - steps:
+      - launch

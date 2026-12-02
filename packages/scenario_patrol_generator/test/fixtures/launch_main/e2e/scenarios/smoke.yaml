@@ -1,0 +1,7 @@
+feature: Smoke
+scenarios:
+  - name: starts
+    platforms: [web, macos]
+    steps:
+      - launch
+      - see: Hello

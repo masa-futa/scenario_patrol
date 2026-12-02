@@ -1,0 +1,13 @@
+name: scenario_patrol_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+workspace:
+  - packages/scenario_patrol
+  - packages/scenario_patrol_generator
+  - example
+
+dev_dependencies:
+  lints: ^6.0.0

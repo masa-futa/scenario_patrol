@@ -1,0 +1,13 @@
+paths:
+  scenarios: e2e/scenarios
+  ids: e2e/test_ids.yaml
+  steps: patrol_test/steps
+  output: patrol_test/generated
+  ids_dart: lib/test_ids.g.dart
+
+commit:
+  tests: true
+
+config:
+  visibleTimeout: 15s
+  settlePolicy: trySettle

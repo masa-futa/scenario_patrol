@@ -1,0 +1,140 @@
+e2e/scenarios/login.yaml:2:22 error
+  "iso" は platforms に書けません。android / ios / web / macos のいずれかを書いてください。
+
+  1 | feature: Login
+  2 | platforms: [android, iso]
+    |                      ^^^
+
+e2e/scenarios/login.yaml:3:1 error
+  "given" は v0.3 で対応予定で、このバージョンではまだ使えません。
+
+  2 | platforms: [android, iso]
+  3 | given: [logged_in_user]
+    | ^^^^^
+
+e2e/scenarios/login.yaml:10:14 error
+  識別子 "login_sumbit" は e2e/test_ids.yaml にありません。
+  もしかして: login_submit
+  小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "login_sumbit" を指定する場合は { text: login_sumbit } と書いてください。
+
+   9 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
+  10 |       - tap: login_sumbit
+     |              ^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:11:14 error
+  識別子 "ok" は e2e/test_ids.yaml にありません。
+  小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "ok" を指定する場合は { text: ok } と書いてください。
+
+  10 |       - tap: login_sumbit
+  11 |       - tap: ok
+     |              ^^
+
+e2e/scenarios/login.yaml:12:9 error
+  "taps" というステップはありません。
+  もしかして: tap
+
+  11 |       - tap: ok
+  12 |       - taps: Log in
+     |         ^^^^
+
+e2e/scenarios/login.yaml:13:9 error
+  "longPress" は v0.2 で対応予定のステップで、このバージョンではまだ使えません。
+
+  12 |       - taps: Log in
+  13 |       - longPress: login_submit
+     |         ^^^^^^^^^
+
+e2e/scenarios/login.yaml:14:15 error
+  変数 "greting" は定義されていません。vars に追加するか、名前を確認してください。
+
+  13 |       - longPress: login_submit
+  14 |       - see: "${greting}"
+     |               ^^^^^^^^^^
+
+e2e/scenarios/login.yaml:15:20 error
+  "enterText" は「キー: 値」の形で書いてください。
+  例: enterText: { target: login_email, text: user@example.com }
+
+  14 |       - see: "${greting}"
+  15 |       - enterText: login_email
+     |                    ^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:16:23 error
+  カスタムステップ "add_to_kart" が見つかりません。@ScenarioStep('add_to_kart') を付けた関数が patrol_test にあるか確認してください。
+  もしかして: add_to_cart
+
+  15 |       - enterText: login_email
+  16 |       - step: { name: add_to_kart, product: Limited set }
+     |                       ^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:17:23 error
+  カスタムステップ "add_to_cart" には引数 "product" が必要です。
+
+  16 |       - step: { name: add_to_kart, product: Limited set }
+  17 |       - step: { name: add_to_cart, quantity: two }
+     |                       ^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:17:46 error
+  引数 "quantity" には整数を書いてください。
+
+  16 |       - step: { name: add_to_kart, product: Limited set }
+  17 |       - step: { name: add_to_cart, quantity: two }
+     |                                              ^^^^
+
+e2e/scenarios/login.yaml:18:21 error
+  "maybe" は使えません。allow / deny のいずれかを書いてください。
+
+  17 |       - step: { name: add_to_cart, quantity: two }
+  18 |       - permission: maybe
+     |                     ^^^^^
+
+e2e/scenarios/login.yaml:19:14 error
+  id と text は同時に書けません。どれか 1 つにしてください。
+
+  18 |       - permission: maybe
+  19 |       - tap: { text: Delete, id: login_submit }
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:20:52 error
+  maxScrolls は 0 以上の整数で書いてください。
+
+  19 |       - tap: { text: Delete, id: login_submit }
+  20 |       - scrollTo: { target: cart_list, maxScrolls: many }
+     |                                                    ^^^^^
+
+e2e/scenarios/login.yaml:21:17 error
+  "launch" には値を書かないでください。
+
+  20 |       - scrollTo: { target: cart_list, maxScrolls: many }
+  21 |       - launch: now
+     |                 ^^^
+
+e2e/scenarios/login.yaml:24:5 error
+  "examples" は v0.3 で対応予定で、このバージョンではまだ使えません。
+
+  23 |   - name: typos
+  24 |     examples:
+     |     ^^^^^^^^
+
+e2e/scenarios/syntax.yaml:4:10 error
+  全角のコロン「：」が使われています。半角の「:」に直してください。
+
+  3 |   - name: full-width colon
+  4 |     steps：
+    |          ^^
+
+patrol_test/steps/cart_steps.dart:12:1 error
+  ステップ名 "BadName" は小文字の snake_case（例: add_to_cart）にしてください。
+
+  11 | 
+  12 | @ScenarioStep('BadName')
+     | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+patrol_test/steps/cart_steps.dart:13:50 error
+  引数 "anything" の型 Object は YAML から渡せません。String / int / double / bool / Duration と、それらの List が使えます。
+
+  12 | @ScenarioStep('BadName')
+  13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
+     |                                                  ^^^^^^^^^^^^^^^^
+
+エラー 19 件、警告 0 件

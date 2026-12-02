@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../.scenario_patrol/schema.json
+feature: Login                  # file-level name (becomes the group name)
+tags: [smoke, auth]             # tags added to every scenario in the file
+platforms: [android, ios]       # target platforms (all if omitted)
+
+vars:                           # variables used in this file
+  greeting: Welcome
+
+background:                     # steps run at the start of every scenario
+  - launch
+
+scenarios:
+  - name: logs in with valid credentials
+    tags: [critical]
+    steps:
+      - enterText: { target: login_email, text: "${env.EMAIL}" }
+      - enterText: { target: login_password, text: "${env.PASSWORD}" }
+      - tap: login_submit
+      - see: "${greeting}"
+
+  - name: shows an error for a wrong password
+    steps:
+      - enterText: { target: login_email, text: user@example.com }
+      - enterText: { target: login_password, text: wrong }
+      - tap: login_submit
+      - see: Incorrect password

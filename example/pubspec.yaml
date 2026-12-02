@@ -1,0 +1,31 @@
+name: scenario_patrol_example
+description: A small login app whose Patrol tests are generated from YAML by scenario_patrol.
+publish_to: none
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  patrol: ">=4.10.0 <6.0.0"
+  scenario_patrol:
+    path: ../packages/scenario_patrol
+
+flutter:
+  uses-material-design: true
+
+patrol:
+  app_name: Scenario Patrol Example
+  test_directory: patrol_test
+  android:
+    package_name: dev.scenariopatrol.scenario_patrol_example
+  ios:
+    bundle_id: dev.scenariopatrol.scenarioPatrolExample

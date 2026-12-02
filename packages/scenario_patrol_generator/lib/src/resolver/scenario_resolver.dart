@@ -1,0 +1,331 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
+
+import '../config/config.dart';
+import '../model/model.dart';
+import '../parser/yaml_source.dart';
+import '../steps/registry.dart';
+import '../steps/step_definition.dart';
+import '../validator/diagnostic.dart';
+import '../validator/messages.dart';
+import 'dart_discovery.dart';
+import 'id_catalog.dart';
+import 'values.dart';
+
+/// Resolves and validates one scenario file: variables, identifiers and
+/// steps. Reports every problem it finds; returns null if there were errors.
+class ScenarioResolver {
+  ScenarioResolver({
+    required this.config,
+    required this.catalog,
+    required this.dart,
+    required this.diags,
+    required this.msg,
+  });
+
+  final ScenarioPatrolConfig config;
+  final IdCatalog catalog;
+  final DartDiscovery dart;
+  final Diagnostics diags;
+  final Messages msg;
+
+  static const _fileKeys = [
+    'feature',
+    'scenarios',
+    'tags',
+    'platforms',
+    'vars',
+    'background',
+    'teardown',
+    'config',
+  ];
+  static const _scenarioKeys = ['name', 'steps', 'tags', 'platforms', 'skip'];
+  static const _planned = {'given': 'v0.3', 'examples': 'v0.3', 'app': 'v0.3'};
+
+  ScenarioFile? resolve(YamlSource source) {
+    final root = source.root;
+    if (root == null) return null;
+    final errorsBefore = diags.errorCount;
+    final base = ValueReader(diags, msg);
+    final top = base.map(root, source.path);
+    if (top == null) return null;
+    checkKeys(
+      top,
+      diags,
+      msg,
+      where: msg.fileWhere,
+      allowed: _fileKeys,
+      required: const ['feature', 'scenarios'],
+      planned: _planned,
+    );
+
+    final vars = <String, String>{};
+    if (top.nodes['vars'] case final n?) {
+      final m = base.map(n, 'vars');
+      if (m != null) {
+        for (final MapEntry(:key, :value) in m.nodes.entries) {
+          final name = (key as YamlNode).value.toString();
+          if (value is YamlScalar &&
+              value.value != null &&
+              value.value is! bool) {
+            vars[name] = base.string(value, name)!;
+          } else {
+            diags.error(msg.varValue, span: spanOf(value));
+          }
+        }
+      }
+    }
+    final read = ValueReader(diags, msg, vars: vars);
+
+    String? feature;
+    if (top.nodes['feature'] case final n?) {
+      feature = read.string(n, 'feature');
+    }
+    final tags = <String>[];
+    if (top.nodes['tags'] case final n?) {
+      tags.addAll(read.stringList(n, 'tags') ?? const []);
+    }
+    final filePlatforms = _platforms(top.nodes['platforms'], read);
+
+    var testerConfig = config.testerConfig;
+    if (top.nodes['config'] case final n?) {
+      final c = readTesterConfig(n, read, diags, msg);
+      if (c != null) testerConfig = testerConfig.merge(c);
+    }
+
+    final fileCtx = _context(read, filePlatforms);
+    final background = top.nodes['background'] == null
+        ? <StepCall>[]
+        : _steps(top.nodes['background']!, 'background', fileCtx, source);
+    final teardown = top.nodes['teardown'] == null
+        ? <StepCall>[]
+        : _steps(top.nodes['teardown']!, 'teardown', fileCtx, source);
+
+    final scenarios = <Scenario>[];
+    final names = <String>{};
+    if (top.nodes['scenarios'] case final n?) {
+      final list = read.list(n, 'scenarios');
+      for (final item in list?.nodes ?? const <YamlNode>[]) {
+        final scenario = _scenario(item, read, tags, filePlatforms, source);
+        if (scenario == null) continue;
+        if (!names.add(scenario.name)) {
+          diags.error(
+            msg.duplicateScenario(scenario.name),
+            span: spanOf((item as YamlMap).nodes['name']!),
+          );
+        }
+        scenarios.add(scenario);
+      }
+    }
+
+    if (diags.errorCount > errorsBefore || feature == null) return null;
+    return ScenarioFile(
+      path: source.path,
+      sourceHash: sha256
+          .convert(utf8.encode(source.content))
+          .toString()
+          .substring(0, 12),
+      feature: feature,
+      tags: tags,
+      platforms: filePlatforms,
+      config: testerConfig,
+      background: background,
+      teardown: teardown,
+      scenarios: scenarios,
+    );
+  }
+
+  Scenario? _scenario(
+    YamlNode node,
+    ValueReader read,
+    List<String> fileTags,
+    Set<Platform>? filePlatforms,
+    YamlSource source,
+  ) {
+    final map = read.map(node, msg.scenarioWhere);
+    if (map == null) return null;
+    final keysOk = checkKeys(
+      map,
+      diags,
+      msg,
+      where: msg.scenarioWhere,
+      allowed: _scenarioKeys,
+      required: const ['name', 'steps'],
+      planned: _planned,
+    );
+    final name = map.nodes['name'] == null
+        ? null
+        : read.string(map.nodes['name']!, 'name');
+    final tags = [...fileTags];
+    if (map.nodes['tags'] case final n?) {
+      for (final t in read.stringList(n, 'tags') ?? const <String>[]) {
+        if (!tags.contains(t)) tags.add(t);
+      }
+    }
+    final platforms = map.nodes['platforms'] == null
+        ? filePlatforms
+        : _platforms(map.nodes['platforms'], read);
+
+    var skip = false;
+    String? skipReason;
+    if (map.nodes['skip'] case final n?) {
+      final v = n is YamlScalar ? n.value : null;
+      if (v is bool) {
+        skip = v;
+      } else if (v is String && v.isNotEmpty) {
+        skip = true;
+        skipReason = v;
+      } else {
+        diags.error(msg.skipValue, span: spanOf(n));
+      }
+    }
+
+    final steps = map.nodes['steps'] == null
+        ? <StepCall>[]
+        : _steps(
+            map.nodes['steps']!,
+            'steps',
+            _context(read, platforms),
+            source,
+          );
+    if (!keysOk || name == null) return null;
+    return Scenario(
+      name: name,
+      tags: tags,
+      platforms: platforms,
+      skip: skip,
+      skipReason: skipReason,
+      steps: steps,
+    );
+  }
+
+  StepContext _context(ValueReader read, Set<Platform>? platforms) =>
+      StepContext(
+        read: read,
+        catalog: catalog,
+        dart: dart,
+        config: config,
+        platforms: platforms,
+      );
+
+  Set<Platform>? _platforms(YamlNode? node, ValueReader read) {
+    if (node == null) return null;
+    final values = read.stringList(node, 'platforms');
+    if (values == null) return null;
+    final result = <Platform>{};
+    final list = node as YamlList;
+    for (var i = 0; i < values.length; i++) {
+      final platform = Platform.tryParse(values[i]);
+      if (platform == null) {
+        diags.error(
+          msg.invalidPlatform(values[i]),
+          span: spanOf(list.nodes[i]),
+          suggestions: suggest(values[i], [
+            for (final p in Platform.values) p.name,
+          ]),
+        );
+      } else {
+        result.add(platform);
+      }
+    }
+    return result;
+  }
+
+  List<StepCall> _steps(
+    YamlNode node,
+    String what,
+    StepContext ctx,
+    YamlSource source,
+  ) {
+    final list = ctx.read.list(node, what);
+    if (list == null) return const [];
+    final calls = <StepCall>[];
+    for (final item in list.nodes) {
+      final call = _step(item, ctx, source);
+      if (call != null) calls.add(call);
+    }
+    return calls;
+  }
+
+  StepCall? _step(YamlNode node, StepContext ctx, YamlSource source) {
+    final String name;
+    final YamlNode nameNode;
+    YamlNode? value;
+    if (node is YamlScalar && node.value is String) {
+      name = node.value as String;
+      nameNode = node;
+    } else if (node is YamlMap && node.length == 1) {
+      final key = node.nodes.keys.single as YamlNode;
+      name = key.value.toString();
+      nameNode = key;
+      final v = node.nodes.values.single;
+      value = v is YamlScalar && v.value == null ? null : v;
+    } else {
+      diags.error(msg.stepShape, span: spanOf(node), hint: msg.stepShapeHint);
+      return null;
+    }
+
+    final definition = builtInSteps[name];
+    if (definition == null) {
+      final stage = plannedSteps[name];
+      if (stage != null) {
+        diags.error(msg.plannedStep(name, stage), span: spanOf(nameNode));
+      } else {
+        diags.error(
+          msg.unknownStep(name),
+          span: spanOf(nameNode),
+          suggestions: suggest(name, builtInSteps.keys),
+        );
+      }
+      return null;
+    }
+    if (definition.takesValue && value == null) {
+      diags.error(
+        msg.stepNeedsValue(name, definition.example),
+        span: spanOf(nameNode),
+      );
+      return null;
+    }
+    if (!definition.takesValue && value != null) {
+      diags.error(msg.stepTakesNoValue(name), span: spanOf(value));
+      return null;
+    }
+    final step = definition.resolve(value, node, ctx);
+    if (step == null) return null;
+    return StepCall(
+      line: node.span.start.line + 1,
+      source:
+          '${p.posix.basename(source.path)}:${node.span.start.line + 1}'
+          '  ${_oneLine(node)}',
+      step: step,
+      env: step.env,
+    );
+  }
+
+  /// The step's YAML on one line. Block-style maps and lists are shown in
+  /// flow style (`{ target: a, text: b }`); scalars keep their quoting.
+  static String _oneLine(YamlNode node) {
+    final text = _flow(node, top: true);
+    return text.length > 120 ? '${text.substring(0, 117)}...' : text;
+  }
+
+  static String _flow(YamlNode node, {bool top = false}) {
+    if (node is YamlMap) {
+      final entries = [
+        for (final MapEntry(:key, :value) in node.nodes.entries)
+          value is YamlScalar && value.value == null
+              ? _flow(key as YamlNode)
+              : '${_flow(key as YamlNode)}: ${_flow(value)}',
+      ];
+      // The step itself is a one-key map: `tap: x`, not `{ tap: x }`.
+      return top && entries.length == 1
+          ? entries.single
+          : '{ ${entries.join(', ')} }';
+    }
+    if (node is YamlList) return '[${node.nodes.map(_flow).join(', ')}]';
+    return node.span.text.replaceAll(RegExp(r'\s*\n\s*'), ' ');
+  }
+}

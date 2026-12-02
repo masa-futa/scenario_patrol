@@ -1,0 +1,240 @@
+import 'package:source_span/source_span.dart';
+import 'package:yaml/yaml.dart';
+
+import '../model/values.dart';
+import '../validator/diagnostic.dart';
+import '../validator/messages.dart';
+
+/// Reads typed values from YAML nodes, reporting what is wrong with them.
+///
+/// Every method returns null after reporting an error, so callers can keep
+/// going and report the next mistake too.
+class ValueReader {
+  ValueReader(this.diags, this.msg, {this.vars = const {}});
+
+  final Diagnostics diags;
+  final Messages msg;
+
+  /// File variables (`vars`), expanded at generation time.
+  final Map<String, String> vars;
+
+  YamlMap? map(YamlNode node, String what) {
+    if (node is YamlMap) return node;
+    diags.error(msg.expectedMap(what), span: _span(node));
+    return null;
+  }
+
+  YamlList? list(YamlNode node, String what) {
+    if (node is YamlList) return node;
+    diags.error(msg.expectedList(what), span: _span(node));
+    return null;
+  }
+
+  /// A plain string. Numbers and booleans are read as written (`0123` stays
+  /// `0123`), because YAML users rarely mean them as numbers here.
+  String? string(YamlNode node, String what) {
+    if (node is YamlScalar && node.value != null) {
+      final v = node.value;
+      return v is String ? v : node.span.text;
+    }
+    diags.error(msg.expectedString(what), span: _span(node));
+    return null;
+  }
+
+  List<String>? stringList(YamlNode node, String what) {
+    final l = list(node, what);
+    if (l == null) return null;
+    final result = <String>[];
+    for (final item in l.nodes) {
+      final s = string(item, what);
+      if (s != null) result.add(s);
+    }
+    return result;
+  }
+
+  bool? boolean(YamlNode node, String what) {
+    if (node is YamlScalar && node.value is bool) return node.value as bool;
+    diags.error(msg.expectedBool(what), span: _span(node));
+    return null;
+  }
+
+  int? nonNegativeInt(YamlNode node, String what) {
+    if (node is YamlScalar && node.value is int && (node.value as int) >= 0) {
+      return node.value as int;
+    }
+    diags.error(msg.expectedInt(what), span: _span(node));
+    return null;
+  }
+
+  num? number(YamlNode node, String what) {
+    if (node is YamlScalar && node.value is num) return node.value as num;
+    diags.error(msg.expectedNumber(what), span: _span(node));
+    return null;
+  }
+
+  static final _duration = RegExp(r'^(\d+(?:\.\d+)?)\s*(ms|s|m)$');
+
+  DurationValue? duration(YamlNode node) {
+    final raw = node is YamlScalar ? node.span.text.trim() : '';
+    final text = node is YamlScalar && node.value is String
+        ? (node.value as String).trim()
+        : raw;
+    final m = _duration.firstMatch(text);
+    if (m == null) {
+      diags.error(msg.invalidDuration(text), span: _span(node));
+      return null;
+    }
+    final amount = double.parse(m.group(1)!);
+    final factor = switch (m.group(2)) {
+      'ms' => 1,
+      's' => 1000,
+      _ => 60000,
+    };
+    return DurationValue((amount * factor).round());
+  }
+
+  /// One of [options], written as is.
+  String? choice(YamlNode node, List<String> options) {
+    final value = node is YamlScalar ? node.value : null;
+    if (value is String && options.contains(value)) return value;
+    final text = value?.toString() ?? (node is YamlScalar ? '' : '');
+    diags.error(
+      msg.invalidChoice(text, options),
+      span: _span(node),
+      suggestions: value is String ? suggest(value, options) : const [],
+    );
+    return null;
+  }
+
+  static final _variable = RegExp(r'\$\{([^}]*)\}');
+  static final _envName = RegExp(r'^env\.([A-Za-z_][A-Za-z0-9_]*)$');
+  static final _varName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+  /// Text that may contain `${name}` (file variables) and `${env.NAME}`.
+  DartText? text(YamlNode node, String what) {
+    final raw = string(node, what);
+    if (raw == null) return null;
+    final parts = <TextPart>[];
+    var ok = true;
+    var last = 0;
+    void literal(String s) {
+      if (s.isEmpty) return;
+      if (parts.isNotEmpty && parts.last is LiteralPart) {
+        parts.add(LiteralPart((parts.removeLast() as LiteralPart).text + s));
+      } else {
+        parts.add(LiteralPart(s));
+      }
+    }
+
+    for (final m in _variable.allMatches(raw)) {
+      literal(raw.substring(last, m.start));
+      last = m.end;
+      final expression = m.group(1)!.trim();
+      final env = _envName.firstMatch(expression);
+      if (env != null) {
+        parts.add(EnvPart(env.group(1)!));
+      } else if (_varName.hasMatch(expression)) {
+        final value = vars[expression];
+        if (value == null) {
+          ok = false;
+          diags.error(
+            msg.undefinedVariable(expression),
+            span: _subSpan(node, m.group(0)!),
+            suggestions: suggest(expression, vars.keys),
+          );
+        } else {
+          literal(value);
+        }
+      } else {
+        ok = false;
+        diags.error(
+          msg.invalidVariable(expression),
+          span: _subSpan(node, m.group(0)!),
+        );
+      }
+    }
+    final rest = raw.substring(last);
+    if (rest.contains(r'${')) {
+      ok = false;
+      diags.error(msg.unclosedVariable, span: _subSpan(node, r'${'));
+    }
+    literal(rest);
+    if (!ok) return null;
+    if (parts.isEmpty) parts.add(LiteralPart(''));
+    return DartText(parts);
+  }
+
+  FileSpan? _span(YamlNode node) =>
+      node.span is FileSpan ? node.span as FileSpan : null;
+
+  /// The span of [needle] inside [node], or the whole node if not found.
+  FileSpan? _subSpan(YamlNode node, String needle) {
+    final span = _span(node);
+    if (span == null) return null;
+    final at = span.text.indexOf(needle);
+    if (at < 0) return span;
+    return span.file.span(
+      span.start.offset + at,
+      span.start.offset + at + needle.length,
+    );
+  }
+}
+
+/// The span of [node], for diagnostics.
+FileSpan? spanOf(YamlNode node) =>
+    node.span is FileSpan ? node.span as FileSpan : null;
+
+/// Checks a map's keys: reports unknown keys (with close matches), keys that
+/// arrive in a later version, and missing required keys.
+///
+/// Returns false if anything was reported.
+bool checkKeys(
+  YamlMap map,
+  Diagnostics diags,
+  Messages msg, {
+  required String where,
+  required Iterable<String> allowed,
+  Iterable<String> required = const [],
+  Map<String, String> planned = const {},
+}) {
+  var ok = true;
+  for (final keyNode in map.nodes.keys) {
+    final key = (keyNode as YamlNode).value?.toString() ?? '';
+    if (allowed.contains(key)) continue;
+    ok = false;
+    final stage = planned[key];
+    if (stage != null) {
+      diags.error(msg.notYetSupported('"$key"', stage), span: spanOf(keyNode));
+    } else {
+      diags.error(
+        msg.unknownKey(key, where),
+        span: spanOf(keyNode),
+        suggestions: suggest(key, allowed),
+      );
+    }
+  }
+  for (final key in required) {
+    if (!map.containsKey(key)) {
+      ok = false;
+      diags.error(msg.missingKey(key, where), span: _keySpan(map));
+    }
+  }
+  return ok;
+}
+
+/// The node for [key] in [map], if present.
+YamlNode? nodeFor(YamlMap map, String key) => map.nodes[key];
+
+FileSpan? _keySpan(YamlMap map) {
+  final span = spanOf(map);
+  if (span == null) return null;
+  // Point at the first line of the map rather than the whole block.
+  final line = span.start.line;
+  final end = line + 1 < span.file.lines
+      ? span.file.getOffset(line + 1) - 1
+      : span.file.length;
+  return span.file.span(
+    span.start.offset,
+    end.clamp(span.start.offset, span.end.offset),
+  );
+}

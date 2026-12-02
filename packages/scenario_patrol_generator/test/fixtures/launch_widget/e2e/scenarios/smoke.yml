@@ -1,0 +1,6 @@
+feature: Smoke
+scenarios:
+  - name: starts
+    steps:
+      - launch
+      - see: Hello

@@ -1,0 +1,6 @@
+auth:
+  login_email: ログイン画面のメールアドレス欄
+  login_password: ログイン画面のパスワード欄
+  login_submit: ログインボタン
+home:
+  home_greeting: ホーム画面のあいさつ文

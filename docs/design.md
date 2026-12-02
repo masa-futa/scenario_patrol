@@ -61,7 +61,7 @@ We align with Patrol layer by layer: fully on semantics such as waiting, on name
 | Layer | Policy | Example |
 | --- | --- | --- |
 | Waiting and settling | Delegate entirely to Patrol; add no waiting of our own | `tap` keeps Patrol's defaults (waits until visible, `trySettle`). Timeouts use `PatrolTesterConfig`'s `existsTimeout` / `visibleTimeout` / `settleTimeout` under the same names in `config` |
-| Test structure | Follow `patrolTest` and package:test concepts | `feature` → `group`, scenario → `patrolTest`, `tags` / `skip` map to the same arguments, `teardown` → `patrolTearDown` |
+| Test structure | Follow `patrolTest` and package:test concepts | `feature` → `group`, scenario → `patrolTest`, `tags` / `skip` map to the same arguments, `teardown` → `try` / `finally` in the test body |
 | Flutter action names | Use Patrol's method names | `tap`, `longPress`, `enterText`, `scrollTo`, `waitUntilVisible`, `waitUntilExists` |
 | Assertion names | Patrol has none, so we name them | `see`, `notSee` |
 | Native actions | Imported from the resolved patrol package (below) | `- platform: enableWifi` |
@@ -179,6 +179,7 @@ scenarios:
 ### Variables
 
 - `${name}`: expands `vars` and sub-flow parameters
+- `vars` values are plain text or numbers, expanded at generation time; they cannot contain `${...}` themselves
 - `${env.NAME}`: reads `--dart-define=NAME=value` at run time (generated as `String.fromEnvironment`). The generator collects every env value a scenario uses; if one is empty at run time, the scenario fails first with a message naming the missing values
 - `${example.column}`: a value from the current `examples` row
 - When a sub-flow parameter has the same name as a file variable, the parameter wins and validation warns
@@ -271,8 +272,8 @@ Because the catalog's contents are not consulted, a typo in an identifier always
 | --- | --- | --- |
 | `id` | Identifier (Key) | `$(#login_submit)` |
 | `text` | Exact visible text | `$('Log in')` |
-| `textContains` | Partial visible text | `$(RegExp('Log'))` (to be confirmed) |
-| `type` | Widget type (for engineers) | `$(ElevatedButton)` |
+| `textContains` | Partial visible text | `$(RegExp(RegExp.escape('Log')))` (Patrol treats a `Pattern` as `find.textContaining`) |
+| `type` | Widget type (for engineers; after v0.1, because generated code must import the widget) | `$(ElevatedButton)` |
 | `within` | Search inside another element | `$(#cart_list).$('Limited set')` |
 | `containing` | Element that contains another element | `$(ListTile).containing('Alice')` |
 | `index` | Which match, when several match (0-based) | `.at(1)` |
@@ -467,7 +468,8 @@ Future<void> addToCart(
 
 ### Discovery
 
-- At generation time, Dart files in the configured directory are analyzed with `package:analyzer` to list functions annotated with `@ScenarioStep`
+- At generation time, Dart files under `paths.steps` and the directory that holds `paths.output` (`patrol_test/`, excluding generated files) are parsed with `package:analyzer` to list functions annotated with `@ScenarioStep`
+- Only the syntax tree is used, without type resolution, so discovery is fast, needs no Flutter SDK and works across analyzer versions. Annotations are matched by name
 - The list drives YAML validation (unknown names, missing required arguments, type mismatches) and JSON Schema completion
 - `description` and parameter docs (Dart doc comments) are shown in editor completion and the `steps` command
 
@@ -549,7 +551,7 @@ Future<void> main() async {
 ```
 
 - `LaunchContext` carries the wrappers registered by presets (`wrap`), the locale (`locale`) and scenario arguments (`args`)
-- A project has exactly one launch function, discovered like custom steps (`package:analyzer`). None, or more than one, is a validation error
+- A project has exactly one launch function, discovered like custom steps (`package:analyzer`, in the same directories). None, or more than one, is a validation error
 - Flavors and backends are switched inside the launch function by reading `--dart-define` values
 
 ### Committing generated files and CI
@@ -576,7 +578,7 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 
 | Command | Description |
 | --- | --- |
-| `init` | Create the config file, directories, a sample scenario and VS Code settings |
+| `init` | Create the config file, directories, a sample scenario, the identifier catalog and the launch function template (VS Code settings arrive with the JSON Schema in v0.2) |
 | `generate` | Validate the YAML and generate test code and identifier constants (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
 | `validate` | Validate only, without generating (for PR CI; exits 1 on errors) |
 | `steps` | List available steps (built-in and custom) with descriptions |
@@ -771,18 +773,18 @@ bool isOnPlatform(Set<ScenarioPlatform> platforms) =>
     platforms.contains(currentScenarioPlatform());
 ```
 
-`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})`, evaluated at run time (the example shares one value because every scenario in the file has the same platforms). Scenarios without `platforms` get no `skip`. `teardown` becomes `patrolTearDown`, so it runs even when a step fails.
+`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})`, evaluated at run time (the example shares one value because every scenario in the file has the same platforms). Scenarios without `platforms` get no `skip`. `teardown` becomes a `finally` block in each test, so it runs even when a step fails. `patrolTearDown` is not used because its callback receives no `PatrolIntegrationTester`, which teardown steps need.
 
 ## Packages, quality and publishing
 
-The runtime part (depends on Flutter and Patrol) and the generator (pure Dart) are separate packages, like `freezed` and `freezed_annotation`. This keeps Flutter out of the generator so the CLI runs quickly with `dart run`.
+The runtime part (depends on Flutter and Patrol) and the generator (pure Dart) are separate packages, like `freezed` and `freezed_annotation`. This keeps Flutter out of the generator so the CLI runs quickly with `dart run`. Apps add only `scenario_patrol`: it depends on the generator and forwards `dart run scenario_patrol <command>` to it.
 
 ### Packages
 
 | Package | Contents | Main dependencies | Added to |
 | --- | --- | --- | --- |
-| `scenario_patrol` | `@ScenarioStep` / `@ScenarioPreset` / `@ScenarioLaunch` annotations, `LaunchContext`, runtime helpers | `patrol`, `flutter_test` | `dev_dependencies` |
-| `scenario_patrol_generator` | Parsing, validation, code generation, JSON Schema, CLI, Builder | `yaml`, `analyzer`, `dart_style`, `args`, `build` | `dev_dependencies` |
+| `scenario_patrol` | `@ScenarioStep` / `@ScenarioPreset` / `@ScenarioLaunch` annotations, `LaunchContext`, runtime helpers, and the `scenario_patrol` executable that forwards to the generator | `patrol`, `flutter_test`, `scenario_patrol_generator` | `dev_dependencies` |
+| `scenario_patrol_generator` | Parsing, validation, code generation, JSON Schema, CLI, Builder | `yaml`, `analyzer`, `dart_style`, `args`, `build` | Pulled in by `scenario_patrol` |
 
 ### Repository layout
 
@@ -790,10 +792,15 @@ The runtime part (depends on Flutter and Patrol) and the generator (pure Dart) a
 scenario_patrol/                       # a Dart pub workspace
 ├── packages/
 │   ├── scenario_patrol/
+│   │   ├── bin/scenario_patrol.dart   # `dart run scenario_patrol`, forwards to the generator
 │   │   └── lib/ (annotations.dart, runtime.dart)
 │   └── scenario_patrol_generator/
 │       ├── bin/scenario_patrol.dart   # CLI entry point
+│       ├── test/fixtures/             # snapshot projects: YAML and the expected Dart side by side
+│       ├── test/errors/               # projects with mistakes and their expected error output
 │       └── lib/src/
+│           ├── cli/                   # commands (init, generate, validate)
+│           ├── generator.dart         # the pipeline: parse, resolve, validate, emit
 │           ├── config/                # config file loading
 │           ├── parser/                # YAML → syntax tree with source spans
 │           ├── model/                 # scenario, step and selector models

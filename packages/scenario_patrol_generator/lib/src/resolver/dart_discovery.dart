@@ -1,0 +1,359 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:path/path.dart' as p;
+import 'package:source_span/source_span.dart';
+
+import '../config/config.dart';
+import '../validator/diagnostic.dart';
+import '../validator/messages.dart';
+import 'id_catalog.dart';
+
+/// A parameter of a custom step.
+class StepParameter {
+  StepParameter(this.name, this.type, {required this.required});
+  final String name;
+
+  /// The Dart type without `?`, such as `String` or `List<int>`.
+  final String type;
+  final bool required;
+}
+
+/// A function annotated with `@ScenarioStep`.
+class CustomStep {
+  CustomStep({
+    required this.name,
+    required this.function,
+    required this.file,
+    required this.line,
+    required this.description,
+    required this.parameters,
+  });
+
+  /// The YAML name (snake_case).
+  final String name;
+
+  /// The Dart function name.
+  final String function;
+
+  /// The Dart file, relative to the project root.
+  final String file;
+  final int line;
+  final String? description;
+  final List<StepParameter> parameters;
+
+  String get location => '$file:$line';
+}
+
+/// The function annotated with `@ScenarioLaunch`.
+class LaunchFunction {
+  LaunchFunction(this.function, this.file, this.line);
+  final String function;
+  final String file;
+  final int line;
+  String get location => '$file:$line';
+}
+
+/// What discovery found in the project's Dart files.
+class DartDiscovery {
+  DartDiscovery(this.steps, this.launch);
+
+  final Map<String, CustomStep> steps;
+
+  /// Null when there is none, or more than one (both are errors).
+  final LaunchFunction? launch;
+}
+
+const _allowedTypes = {'String', 'int', 'double', 'bool', 'Duration'};
+
+/// Whether YAML can pass a value of Dart [type] (without `?`).
+bool isPassableType(String type) {
+  final list = RegExp(r'^List<(.+)>$').firstMatch(type);
+  if (list != null) return _allowedTypes.contains(list.group(1));
+  return _allowedTypes.contains(type);
+}
+
+/// Finds `@ScenarioStep` and `@ScenarioLaunch` functions.
+///
+/// Uses only the syntax tree (no type resolution), so it is fast and does not
+/// need the Flutter SDK. Annotations are matched by name.
+DartDiscovery discoverDart(
+  ScenarioPatrolConfig config,
+  Diagnostics diags,
+  Messages msg, {
+  required Set<String> builtInSteps,
+  required bool needLaunch,
+}) {
+  final steps = <String, CustomStep>{};
+  final functions = <String, String>{};
+  final launches = <LaunchFunction>[];
+
+  for (final relative in _dartFiles(config)) {
+    final content = File(config.abs(relative)).readAsStringSync();
+    if (!content.contains('@ScenarioStep') &&
+        !content.contains('@ScenarioLaunch')) {
+      continue;
+    }
+    final file = SourceFile.fromString(content, url: Uri.file(relative));
+    final result = parseString(
+      content: content,
+      path: config.abs(relative),
+      throwIfDiagnostics: false,
+    );
+    final errors = result.errors.where(
+      (e) => e.severity.name.toUpperCase() == 'ERROR',
+    );
+    if (errors.isNotEmpty) {
+      final e = errors.first;
+      diags.error(
+        msg.dartParseError(e.message),
+        span: file.span(e.offset, e.offset + e.length),
+      );
+      continue;
+    }
+
+    for (final decl in result.unit.declarations) {
+      if (decl is! FunctionDeclaration) continue;
+      for (final annotation in decl.metadata) {
+        final name = annotation.name.name;
+        if (name == 'ScenarioStep') {
+          final step = _readStep(
+            decl,
+            annotation,
+            relative,
+            file,
+            diags,
+            msg,
+            builtInSteps: builtInSteps,
+          );
+          if (step == null) continue;
+          final previous = steps[step.name];
+          if (previous != null) {
+            diags.error(
+              msg.duplicateStepName(step.name, previous.location),
+              span: _span(file, annotation),
+            );
+            continue;
+          }
+          final otherFn = functions[step.function];
+          if (otherFn != null) {
+            diags.error(
+              msg.duplicateStepFunction(step.function, otherFn),
+              span: _nameSpan(file, decl),
+            );
+            continue;
+          }
+          functions[step.function] = step.location;
+          steps[step.name] = step;
+        } else if (name == 'ScenarioLaunch') {
+          final launch = _readLaunch(decl, relative, file, diags, msg);
+          if (launch != null) launches.add(launch);
+        }
+      }
+    }
+  }
+
+  LaunchFunction? launch;
+  if (needLaunch) {
+    if (launches.isEmpty) {
+      diags.error(
+        msg.launchMissing(config.dartSearchDirs.join(', ')),
+        path: config.dartSearchDirs.first,
+        hint: msg.launchMissingHint,
+      );
+    } else if (launches.length > 1) {
+      diags.error(
+        msg.launchMultiple(launches.map((l) => l.location).join(', ')),
+        path: launches.first.file,
+      );
+    } else {
+      launch = launches.single;
+    }
+  }
+  return DartDiscovery(steps, launch);
+}
+
+List<String> _dartFiles(ScenarioPatrolConfig config) {
+  final files = <String>{};
+  for (final dir in config.dartSearchDirs) {
+    final directory = Directory(config.abs(dir));
+    if (!directory.existsSync()) continue;
+    for (final entity in directory.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final relative = p
+          .relative(entity.path, from: config.root)
+          .replaceAll(r'\', '/');
+      if (p.posix.isWithin(config.output, relative)) continue;
+      files.add(relative);
+    }
+  }
+  return files.toList()..sort();
+}
+
+CustomStep? _readStep(
+  FunctionDeclaration decl,
+  Annotation annotation,
+  String relative,
+  SourceFile file,
+  Diagnostics diags,
+  Messages msg, {
+  required Set<String> builtInSteps,
+}) {
+  // Read from the source text: the argument AST differs between analyzer
+  // versions, and only plain string literals are supported anyway.
+  final args = annotation.arguments?.toSource() ?? '';
+  final description = _stringArgument(args, named: 'description');
+  final name = _stringArgument(args);
+  if (name == null) {
+    diags.error(msg.annotationNeedsName, span: _span(file, annotation));
+    return null;
+  }
+
+  var ok = true;
+  if (!identifierPattern.hasMatch(name)) {
+    diags.error(msg.stepNameFormat(name), span: _span(file, annotation));
+    ok = false;
+  } else if (builtInSteps.contains(name)) {
+    diags.error(msg.stepNameClash(name), span: _span(file, annotation));
+    ok = false;
+  }
+
+  final returnType = decl.returnType?.toSource().replaceAll(' ', '');
+  if (returnType != 'Future<void>') {
+    diags.error(
+      msg.stepReturnType,
+      span: decl.returnType == null
+          ? _nameSpan(file, decl)
+          : _span(file, decl.returnType!),
+    );
+    ok = false;
+  }
+
+  final params =
+      decl.functionExpression.parameters?.parameters ??
+      const <FormalParameter>[];
+  if (params.isEmpty ||
+      !params.first.isRequiredPositional ||
+      _parameterType(params.first) != 'PatrolIntegrationTester') {
+    diags.error(
+      msg.stepFirstParam,
+      span: params.isEmpty ? _nameSpan(file, decl) : _span(file, params.first),
+    );
+    ok = false;
+  }
+
+  final parameters = <StepParameter>[];
+  for (final param in params.skip(1)) {
+    if (!param.isNamed) {
+      diags.error(msg.stepParamsNamed, span: _span(file, param));
+      ok = false;
+      continue;
+    }
+    final paramName = param.name?.lexeme ?? '';
+    var type = _parameterType(param) ?? 'dynamic';
+    final nullable = type.endsWith('?');
+    if (nullable) type = type.substring(0, type.length - 1);
+    if (!isPassableType(type)) {
+      diags.error(msg.stepParamType(paramName, type), span: _span(file, param));
+      ok = false;
+      continue;
+    }
+    parameters.add(
+      StepParameter(paramName, type, required: param.isRequiredNamed),
+    );
+  }
+  if (!ok) return null;
+
+  return CustomStep(
+    name: name,
+    function: decl.name.lexeme,
+    file: relative,
+    line: file.getLine(decl.name.offset) + 1,
+    description: description ?? _docComment(decl),
+    parameters: parameters,
+  );
+}
+
+LaunchFunction? _readLaunch(
+  FunctionDeclaration decl,
+  String relative,
+  SourceFile file,
+  Diagnostics diags,
+  Messages msg,
+) {
+  final params =
+      decl.functionExpression.parameters?.parameters ??
+      const <FormalParameter>[];
+  final returnType = decl.returnType?.toSource().replaceAll(' ', '');
+  final ok =
+      returnType == 'Future<void>' &&
+      params.length == 2 &&
+      params.every((p) => p.isRequiredPositional) &&
+      _parameterType(params[0]) == 'PatrolIntegrationTester' &&
+      _parameterType(params[1]) == 'LaunchContext';
+  if (!ok) {
+    diags.error(msg.launchSignature, span: _nameSpan(file, decl));
+    return null;
+  }
+  return LaunchFunction(
+    decl.name.lexeme,
+    relative,
+    file.getLine(decl.name.offset) + 1,
+  );
+}
+
+final _string = r'''(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")''';
+
+/// The first positional string literal in [args] (`('name', ...)`), or the
+/// value of the named argument [named].
+String? _stringArgument(String args, {String? named}) {
+  final pattern = named == null
+      ? RegExp('^\\(\\s*$_string')
+      : RegExp('\\b$named\\s*:\\s*$_string');
+  final m = pattern.firstMatch(args);
+  if (m == null) return null;
+  return (m.group(1) ?? m.group(2))!.replaceAllMapped(
+    RegExp(r'\\(.)'),
+    (e) => e.group(1)!,
+  );
+}
+
+/// The declared type of [param], read from its source so that it works with
+/// every analyzer version's AST: `required String product = 'x'` → `String`.
+String? _parameterType(FormalParameter param) {
+  final name = param.name?.lexeme;
+  if (name == null) return null;
+  var source = param.toSource();
+  final defaultAt = RegExp(r'\s*[=:]\s*').allMatches(source).where((m) {
+    // The default value starts after the parameter name.
+    final before = source.substring(0, m.start).trimRight();
+    return before.endsWith(name);
+  });
+  if (defaultAt.isNotEmpty) source = source.substring(0, defaultAt.first.start);
+  source = source.trimRight();
+  if (!source.endsWith(name)) return null;
+  var type = source.substring(0, source.length - name.length).trim();
+  type = type
+      .replaceFirst(RegExp(r'^(?:@\w+\s+)*'), '')
+      .replaceFirst(RegExp(r'^(?:required|covariant|final|const|var)\s+'), '')
+      .replaceFirst(RegExp(r'^(?:required|covariant|final|const|var)\s+'), '')
+      .replaceAll(' ', '');
+  return type.isEmpty ? null : type;
+}
+
+String? _docComment(FunctionDeclaration decl) {
+  final comment = decl.documentationComment;
+  if (comment == null) return null;
+  final text = comment.tokens
+      .map((t) => t.lexeme.replaceFirst(RegExp(r'^///\s?'), ''))
+      .join(' ')
+      .trim();
+  return text.isEmpty ? null : text;
+}
+
+FileSpan _span(SourceFile file, AstNode node) =>
+    file.span(node.offset, node.end);
+
+FileSpan _nameSpan(SourceFile file, FunctionDeclaration decl) =>
+    file.span(decl.name.offset, decl.name.end);

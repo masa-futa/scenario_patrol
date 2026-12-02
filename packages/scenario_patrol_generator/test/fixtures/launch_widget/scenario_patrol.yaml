@@ -1,0 +1,4 @@
+app:
+  launch: widget
+  import: package:my_app/app.dart
+  widget: const MyApp()

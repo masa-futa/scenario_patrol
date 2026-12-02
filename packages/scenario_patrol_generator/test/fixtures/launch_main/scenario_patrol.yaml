@@ -1,0 +1,3 @@
+app:
+  launch: main
+  import: package:my_app/main.dart

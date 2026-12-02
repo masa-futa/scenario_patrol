@@ -1,0 +1,5 @@
+feature: Syntax
+scenarios:
+  - name: full-width colon
+    steps：
+      - launch

@@ -1,0 +1,77 @@
+# scenario_patrol
+
+Write E2E test scenarios in YAML, and generate [Patrol](https://patrol.leancode.co/) tests (Dart) from them. People who are not engineers write the scenarios; engineers add identifiers and custom steps, and review the generated code.
+
+> Status: v0.1 in development. Not yet published to pub.dev.
+
+```yaml
+# e2e/scenarios/login.yaml
+feature: Login
+platforms: [android, ios]
+
+background:
+  - launch
+
+scenarios:
+  - name: logs in with valid credentials
+    steps:
+      - enterText: { target: login_email, text: "${env.EMAIL}" }
+      - enterText: { target: login_password, text: "${env.PASSWORD}" }
+      - tap: login_submit
+      - see: Welcome
+```
+
+Mistakes are reported before any code is generated, with the file, line and a fix:
+
+```
+e2e/scenarios/login.yaml:18:14 error
+  識別子 "login_sumbit" は e2e/test_ids.yaml にありません。
+  もしかして: login_submit
+
+  17 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
+  18 |       - tap: login_sumbit
+     |              ^^^^^^^^^^^^
+```
+
+## Getting started
+
+```yaml
+# pubspec.yaml
+dev_dependencies:
+  patrol: ">=4.10.0 <6.0.0"
+  scenario_patrol: ^0.1.0
+```
+
+```bash
+dart run scenario_patrol init       # config, sample scenario, launch function template
+dart run scenario_patrol validate   # check the YAML (for PR CI)
+dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart and lib/test_ids.g.dart
+patrol test
+```
+
+See [example/](example/) for a small app with its scenarios and the generated tests.
+
+## v0.1 steps
+
+`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission: allow | deny`, and `step` for custom steps written in Dart. Every step also accepts the named parameters of the Patrol method it maps to (`settlePolicy`, `visibleTimeout`, ...).
+
+## Packages
+
+| Package | |
+| --- | --- |
+| [`scenario_patrol`](packages/scenario_patrol) | Annotations, runtime helpers used by generated tests, and the `scenario_patrol` command |
+| [`scenario_patrol_generator`](packages/scenario_patrol_generator) | Parsing, validation and code generation (pure Dart) |
+
+## Documentation
+
+- [Design](docs/design.md): the YAML format, generated code and roadmap
+- [Architecture decision records](docs/adr/)
+
+## Development
+
+```bash
+flutter pub get
+cd packages/scenario_patrol_generator && dart test
+```
+
+Snapshot and error-message tests compare against files committed under `test/fixtures/` and `test/errors/`. After an intended change, regenerate them with `UPDATE_GOLDENS=1 dart test` and review the diff.

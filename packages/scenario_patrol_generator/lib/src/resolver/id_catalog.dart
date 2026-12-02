@@ -1,0 +1,98 @@
+import 'dart:io';
+
+import 'package:yaml/yaml.dart';
+
+import '../config/config.dart';
+import '../parser/yaml_source.dart';
+import '../validator/diagnostic.dart';
+import '../validator/messages.dart';
+import 'values.dart';
+
+/// Identifier names: lowercase snake_case. Also decides whether a short
+/// selector string is an identifier (ADR 0003).
+final identifierPattern = RegExp(r'^[a-z][a-z0-9_]*$');
+
+class IdEntry {
+  IdEntry(this.name, this.description, this.category, this.location);
+  final String name;
+  final String description;
+  final String category;
+
+  /// `path:line`, for "already defined" messages.
+  final String location;
+}
+
+/// `test_ids.yaml`: the single source of identifiers.
+class IdCatalog {
+  IdCatalog(this.path, this.entries);
+
+  final String path;
+
+  /// In file order.
+  final List<IdEntry> entries;
+
+  late final Map<String, IdEntry> byName = {for (final e in entries) e.name: e};
+
+  bool contains(String name) => byName.containsKey(name);
+
+  static IdCatalog load(
+    ScenarioPatrolConfig config,
+    Diagnostics diags,
+    Messages msg,
+  ) {
+    final file = File(config.abs(config.ids));
+    if (!file.existsSync()) {
+      diags.error(msg.catalogMissing(config.ids), path: config.ids);
+      return IdCatalog(config.ids, const []);
+    }
+    final content = file.readAsStringSync();
+    if (content.trim().isEmpty) return IdCatalog(config.ids, const []);
+    final source = parseYaml(config.ids, content, diags, msg, allowEmpty: true);
+    final root = source.root;
+    if (root == null) return IdCatalog(config.ids, const []);
+    final read = ValueReader(diags, msg);
+    final top = read.map(root, config.ids);
+    if (top == null) return IdCatalog(config.ids, const []);
+
+    final entries = <IdEntry>[];
+    final seen = <String, IdEntry>{};
+    for (final MapEntry(key: categoryKey, value: categoryNode)
+        in top.nodes.entries) {
+      final category = (categoryKey as YamlNode).value.toString();
+      if (categoryNode is! YamlMap) {
+        diags.error(msg.catalogCategory, span: spanOf(categoryNode));
+        continue;
+      }
+      for (final MapEntry(key: idKey, value: descNode)
+          in categoryNode.nodes.entries) {
+        final keyNode = idKey as YamlNode;
+        final name = keyNode.value.toString();
+        if (!identifierPattern.hasMatch(name)) {
+          diags.error(msg.invalidIdentifierName(name), span: spanOf(keyNode));
+          continue;
+        }
+        final line = keyNode.span.start.line + 1;
+        final previous = seen[name];
+        if (previous != null) {
+          diags.error(
+            msg.duplicateIdentifier(name, previous.location),
+            span: spanOf(keyNode),
+          );
+          continue;
+        }
+        final description = descNode is YamlScalar && descNode.value != null
+            ? read.string(descNode, name) ?? ''
+            : '';
+        final entry = IdEntry(
+          name,
+          description,
+          category,
+          '${config.ids}:$line',
+        );
+        seen[name] = entry;
+        entries.add(entry);
+      }
+    }
+    return IdCatalog(config.ids, entries);
+  }
+}

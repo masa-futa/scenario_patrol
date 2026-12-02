@@ -1,0 +1,27 @@
+feature: Login
+platforms: [android, iso]
+given: [logged_in_user]
+
+scenarios:
+  - name: typos
+    steps:
+      - launch
+      - enterText: { target: login_password, text: "${env.PASSWORD}" }
+      - tap: login_sumbit
+      - tap: ok
+      - taps: Log in
+      - longPress: login_submit
+      - see: "${greting}"
+      - enterText: login_email
+      - step: { name: add_to_kart, product: Limited set }
+      - step: { name: add_to_cart, quantity: two }
+      - permission: maybe
+      - tap: { text: Delete, id: login_submit }
+      - scrollTo: { target: cart_list, maxScrolls: many }
+      - launch: now
+
+  - name: typos
+    examples:
+      - { case: a }
+    steps:
+      - launch
