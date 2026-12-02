@@ -1,0 +1,849 @@
+# scenario_patrol design
+
+Last updated: 2026-12-02. Update this document in the same PR whenever the behavior it describes changes. The main design decisions, with their rationale and the alternatives we rejected, are recorded in [docs/adr/](adr/).
+
+## Overview
+
+`scenario_patrol` is a Dart package that generates [Patrol](https://patrol.leancode.co/) E2E tests (Dart) from test scenarios written in YAML. People who are not engineers write the scenarios; engineers only provide identifiers and custom steps, and review the generated code.
+
+### Who does what
+
+| Role | Responsibility |
+| --- | --- |
+| QA, directors, designers | Write and read scenarios in YAML |
+| App engineers | Add identifiers (Keys), implement custom steps, review generated code |
+| CI | Generate the tests and run them |
+
+### Goals
+
+- Cover everything Patrol can do (Flutter actions, assertions and waits, native actions) from YAML
+- Report mistakes in YAML before generation, with file, line and a clear message
+- Let non-engineers write scenarios without guessing, through editor completion and validation (JSON Schema)
+- Generate plain, readable Dart that an engineer can follow when a test fails
+- Cover what YAML cannot express with custom steps written in Dart
+
+### Non-goals
+
+- Owning a test runner (tests run with `patrol test`)
+- Generating unit tests or widget tests (out of initial scope)
+- Compatibility with other tools' YAML formats, such as Maestro
+- Recording scenarios from user interaction (a possible future topic)
+
+## Relation to existing tools
+
+As far as we could find, there is no established package that generates Patrol tests from YAML. Patrol itself now ships tooling for AI agents; this package complements it rather than competing with it.
+
+### Patrol's official AI tooling
+
+- **Agent Skills**: SKILL.md instructions that teach coding agents to write Patrol tests following best practices ([Patrol docs](https://patrol.leancode.co/documentation/other/agent-skills))
+- **patrol_mcp**: an MCP server that lets AI agents run Patrol tests, keep a `patrol develop` session alive and take screenshots ([pub.dev](https://pub.dev/packages/patrol_mcp))
+- Patrol has no declarative (YAML) test format, and its docs do not mention Maestro (checked 2026-12-02)
+
+### When to use which
+
+|  | This package (YAML → Dart) | Agent Skills + patrol_mcp |
+| --- | --- | --- |
+| Output | Same YAML always yields the same code | May differ between runs |
+| Regeneration in CI | Mechanical | Not a good fit |
+| Best for | Combinations of standard actions | Complex, screen-specific interactions |
+| Maintenance | Generator changes when new steps are added (mitigated by [ADR 0002](adr/0002-import-native-steps-from-patrol.md)) | No tool to maintain, but output needs review |
+
+### Using them together
+
+- Generate routine scenarios from YAML; let an AI agent with the official skills write custom steps (Dart) that YAML cannot express
+- Ship a SKILL.md with this package so AI agents can write and fix scenario YAML and resolve validation errors
+- Document how to run generated tests and investigate failures through patrol_mcp
+
+## Alignment with Patrol
+
+We align with Patrol layer by layer: fully on semantics such as waiting, on names up to Flutter actions, and on native actions by importing them from Patrol's source. Patrol has no DSL, so only the YAML structure (`feature`, `scenarios`) is our own.
+
+| Layer | Policy | Example |
+| --- | --- | --- |
+| Waiting and settling | Delegate entirely to Patrol; add no waiting of our own | `tap` keeps Patrol's defaults (waits until visible, `trySettle`). Timeouts use `PatrolTesterConfig`'s `existsTimeout` / `visibleTimeout` / `settleTimeout` under the same names in `config` |
+| Test structure | Follow `patrolTest` and package:test concepts | `feature` → `group`, scenario → `patrolTest`, `tags` / `skip` map to the same arguments, `teardown` → `patrolTearDown` |
+| Flutter action names | Use Patrol's method names | `tap`, `longPress`, `enterText`, `scrollTo`, `waitUntilVisible`, `waitUntilExists` |
+| Assertion names | Patrol has none, so we name them | `see`, `notSee` |
+| Native actions | Imported from the resolved patrol package (below) | `- platform: enableWifi` |
+| Selectors | Use Patrol's types and field names as they are | Under `android:`, `AndroidSelector` fields; under `ios:`, `IOSSelector` fields |
+
+With Patrol's names, engineers can read YAML and generated code one to one. We do not adopt Maestro's names (`tapOn`, `assertVisible`, ...): Maestro waits for and finds elements differently, so the same names with different behavior would confuse users ([ADR 0001](adr/0001-align-step-names-with-patrol.md)).
+
+### Importing native actions from Patrol
+
+As of 4.12.0, `$.platform.mobile` has about 40 methods (notifications, device settings, permissions, camera, ...), and new ones arrive with releases (macOS in 4.11, for example). A hand-maintained mapping would never keep up, so ([ADR 0002](adr/0002-import-native-steps-from-patrol.md)):
+
+- At generation time, read the source of the patrol package resolved by the user's project with `package:analyzer`. Public methods of `MobileAutomator` / `AndroidAutomator` / `IOSAutomator` whose parameters can be passed from YAML (`String`, `int`, `double`, `bool`, `Duration`, selectors) become available steps
+- Step and argument names are the Dart method and parameter names. Descriptions come from Dart doc comments; Japanese descriptions are bundled for commonly used steps
+- Unknown methods, Android-only methods in a `platforms: [ios]` scenario, and methods missing from the resolved patrol version (from `pubspec.lock`) are validation errors
+- A few frequently used steps (`permission`, `pressHome`, ...) get short aliases owned by the generator, as listed in the step catalog; everything else comes from the imported list
+
+```yaml
+- platform: enableWifi                        # no arguments
+- platform: { tapOnNotificationByIndex: 0 }   # one argument
+- platform:
+    openUrl: "myapp://cart"
+```
+
+## Architecture
+
+The generator processes four kinds of input in four stages and writes three outputs: test code, identifier constants and a JSON Schema. Running the tests is left to `patrol test`.
+
+```mermaid
+flowchart TB
+  subgraph inputs[Inputs]
+    direction LR
+    scenario["Scenario YAML<br/>written by QA and others"]
+    ids["Identifier catalog<br/>test_ids.yaml"]
+    dart["Custom steps, presets, launch function<br/>Dart, by engineers"]
+    config["Config file<br/>scenario_patrol.yaml"]
+  end
+  subgraph generator[scenario_patrol_generator]
+    direction LR
+    parse["1 Parse<br/>YAML to syntax tree, keeping line numbers"] --> resolve["2 Resolve<br/>variables, identifiers, steps"] --> validate["3 Validate<br/>report every error with its location"] --> emit["4 Emit<br/>Dart per step, formatted with dart_style"]
+  end
+  subgraph outputs[Outputs]
+    direction LR
+    tests["Test code<br/>generated/*_test.dart"]
+    idsdart["Identifier constants<br/>lib/test_ids.g.dart, used as Keys in the app"]
+    schema["JSON Schema<br/>schema.json, for editor completion"]
+  end
+  inputs --> generator --> outputs
+  tests --> run["patrol test<br/>devices, emulators, CI"]
+```
+
+If validation finds any error, nothing is written and all errors are reported. The identifier catalog and custom steps are used by both the resolve and validate stages.
+
+## YAML schema
+
+A file holds one or more scenarios, and each scenario becomes one `patrolTest`. A step is a single-key map, `action: value`; an action without a value is written as its name alone.
+
+Actions that take arguments always put the element in `target` (`enterText: { target: login_email, text: ... }`). If selector keys such as `id` or `text` sat directly in the action's map, the selector's `text` (find by visible text) and the text to type would share one key.
+
+### File structure
+
+```yaml
+# yaml-language-server: $schema=../.scenario_patrol/schema.json
+feature: Login                  # file-level name (becomes the group name)
+tags: [smoke, auth]             # tags added to every scenario in the file
+platforms: [android, ios]       # target platforms (all if omitted)
+
+vars:                           # variables used in this file
+  greeting: Welcome
+
+background:                     # steps run at the start of every scenario
+  - launch
+
+scenarios:
+  - name: logs in with valid credentials
+    tags: [critical]
+    steps:
+      - enterText: { target: login_email, text: "${env.EMAIL}" }
+      - enterText: { target: login_password, text: "${env.PASSWORD}" }
+      - tap: login_submit
+      - see: "${greeting}"
+
+  - name: shows an error for a wrong password
+    steps:
+      - enterText: { target: login_email, text: user@example.com }
+      - enterText: { target: login_password, text: wrong }
+      - tap: login_submit
+      - see: Incorrect password
+```
+
+### Top-level keys
+
+| Key | Required | Description |
+| --- | --- | --- |
+| `feature` | yes | Name of the file; becomes the generated `group` name |
+| `scenarios` | yes | List of scenarios |
+| `tags` |  | Tags for every scenario (filter with `patrol test --tags`) |
+| `platforms` |  | `android` / `ios` / `web` / `macos`. Generates a skip on other platforms |
+| `vars` |  | Variables for this file |
+| `background` |  | Steps run at the start of every scenario |
+| `teardown` |  | Steps always run at the end of every scenario |
+| `config` |  | `PatrolTesterConfig` overrides for this file (`existsTimeout`, `visibleTimeout`, `settleTimeout`, `settlePolicy`; defaults are 10 s and `trySettle`) |
+
+### Scenario keys
+
+| Key | Required | Description |
+| --- | --- | --- |
+| `name` | yes | Test name |
+| `steps` | yes | List of steps |
+| `tags` / `platforms` |  | Added to or override the file-level values |
+| `skip` |  | `true` or a reason string; temporarily disables the scenario |
+| `examples` |  | Data table for data-driven tests (below) |
+| `given` |  | Presets applied before launch (below) |
+| `app` |  | Overrides the launch method or the arguments passed to the launch function (`ctx.args`) |
+
+### Variables
+
+- `${name}`: expands `vars` and sub-flow parameters
+- `${env.NAME}`: reads `--dart-define=NAME=value` at run time (generated as `String.fromEnvironment`). The generator collects every env value a scenario uses; if one is empty at run time, the scenario fails first with a message naming the missing values
+- `${example.column}`: a value from the current `examples` row
+- When a sub-flow parameter has the same name as a file variable, the parameter wins and validation warns
+- Never write secrets such as passwords in YAML; always pass them through `env`
+
+### Data-driven tests (examples)
+
+```yaml
+- name: "shows an error for ${example.case}"
+  examples:
+    - { case: an empty email, email: "", message: Enter your email }
+    - { case: an invalid email, email: abc, message: Enter a valid email }
+  steps:
+    - enterText: { target: login_email, text: "${example.email}" }
+    - tap: login_submit
+    - see: "${example.message}"
+```
+
+Each row becomes its own `patrolTest`. Duplicate test names after expansion are a validation error, because they could not be told apart in `--name` filters or reports.
+
+### Sub-flows (include)
+
+```yaml
+# e2e/flows/login.yaml (reusable steps)
+flow: login
+params: [email, password]
+steps:
+  - enterText: { target: login_email, text: "${email}" }
+  - enterText: { target: login_password, text: "${password}" }
+  - tap: login_submit
+```
+
+```yaml
+# in a scenario
+- include: { flow: login, email: "${env.EMAIL}", password: "${env.PASSWORD}" }
+```
+
+A sub-flow is generated once as a Dart function and called from each caller. Circular includes are a validation error.
+
+### Presets (given)
+
+Building preconditions such as "logged in" or "items in the cart" through the UI in every scenario makes scenarios long, slow and flaky. Engineers instead write presets in Dart that run before the app starts, and scenarios refer to them by name.
+
+```yaml
+scenarios:
+  - name: buys from the cart
+    given: [logged_in_user, cart_has_items]   # applied in order before launch
+    steps:
+      - launch
+      - tap: checkout
+```
+
+```dart
+@ScenarioPreset('logged_in_user', description: 'Logged in with a test account')
+Future<void> loggedInUser(PresetContext ctx) async {
+  await TestAuthStore.saveToken('test-token');   // e.g. seed storage
+  ctx.wrapApp((app) => ProviderScope(            // wrap the app to inject fakes
+    overrides: [apiProvider.overrideWithValue(FakeApi())],
+    child: app,
+  ));
+}
+```
+
+- `given` can be set per file (all scenarios) and per scenario
+- Presets are discovered and validated the same way as custom steps (annotations collected with `package:analyzer`)
+- Order of execution: `given` (file, then scenario) → `background` → `steps`. Files that use `given` can still put `launch` in `background`
+- A preset cannot run after `launch` (validation error)
+- Wrappers registered with `ctx.wrapApp` are applied by `ctx.wrap(...)` in the launch function, or by the generated code with the `widget` launch method. The `main` launch method has nowhere to apply them, so combining it with a preset that calls `wrapApp` is a validation error
+
+## Selectors
+
+Elements are specified in a short form or a detailed form. Non-engineers should only need the short form; the detailed form is for cases that need precision.
+
+### Short form (a single string)
+
+```yaml
+- tap: login_submit      # lowercase snake_case → identifier (error if not in the catalog)
+- tap: Log in            # anything else → visible text
+- tap: ログイン           # non-ASCII text → visible text
+- tap: { text: ok }      # text that looks like snake_case must be explicit
+```
+
+The shape of the string alone decides ([ADR 0003](adr/0003-selector-short-form-by-shape.md)). A string that starts with a lowercase letter and contains only lowercase letters, digits and underscores (`^[a-z][a-z0-9_]*$`) is an identifier, and it is a validation error if it is not in the catalog. Anything else (uppercase letters, spaces, non-ASCII text, ...) is visible text.
+
+Because the catalog's contents are not consulted, a typo in an identifier always fails validation, and adding identifiers to the catalog never changes the meaning of existing scenarios. Visible text that looks like snake_case, such as `ok` or `next`, must be written as `{ text: ok }`; otherwise validation explains how to write it.
+
+### Detailed form (Flutter elements)
+
+| Key | Meaning | Generated Patrol code |
+| --- | --- | --- |
+| `id` | Identifier (Key) | `$(#login_submit)` |
+| `text` | Exact visible text | `$('Log in')` |
+| `textContains` | Partial visible text | `$(RegExp('Log'))` (to be confirmed) |
+| `type` | Widget type (for engineers) | `$(ElevatedButton)` |
+| `within` | Search inside another element | `$(#cart_list).$('Limited set')` |
+| `containing` | Element that contains another element | `$(ListTile).containing('Alice')` |
+| `index` | Which match, when several match (0-based) | `.at(1)` |
+
+```yaml
+- tap: { text: Delete, within: { id: item_card }, index: 1 }
+```
+
+`key` is accepted as an alias of `id` for engineers used to Flutter's terms. Keys as the primary way to find elements also match the convention of Patrol's official test-writing skill.
+
+### Native elements (OS UI)
+
+OS UI other than permission dialogs (inside WebViews, other apps, system settings, ...) is targeted with native steps, which generate selectors passed to `$.platform.mobile.tap(...)` and similar methods. Native elements have no identifier catalog, so the short form is always visible text.
+
+```yaml
+- nativeTap: { text: Agree and continue }   # a button inside a WebView
+- nativeTap:
+    android: { resourceName: com.example.app:id/agree_button }
+    ios: { label: Agree and continue }
+```
+
+| Key | Description |
+| --- | --- |
+| `text` / `textContains` | Visible text |
+| `id` | `resourceName` on Android, `identifier` on iOS |
+| `className` | Native class name |
+| `index` | Which match (Patrol's `instance`) |
+| `android` / `ios` | A separate selector per platform, written with the field names of Patrol's `AndroidSelector` / `IOSSelector` (`resourceName`, `label`, ...) |
+
+As of patrol 4.12.0 the selector types are `Selector`, `AndroidSelector`, `IOSSelector`, `MobileSelector` (ios / android), `PlatformSelector` (ios / android / web) and `WebSelector`. Generated code uses `MobileSelector`, and field names are imported from the resolved patrol version (see "Alignment with Patrol").
+
+### Identifier catalog
+
+`e2e/test_ids.yaml` is the single source of identifiers; the Dart constants used by the app are generated from it.
+
+```yaml
+# e2e/test_ids.yaml
+auth:
+  login_email: Email field on the login screen
+  login_password: Password field on the login screen
+  login_submit: Login button
+cart:
+  add_to_cart: "Add to cart" button on the product page
+```
+
+```dart
+// lib/test_ids.g.dart (generated)
+abstract final class TestIds {
+  /// Login button
+  static const loginSubmit = Key('login_submit');
+  // ...
+}
+
+// in the app
+ElevatedButton(key: TestIds.loginSubmit, onPressed: _login, child: const Text('Log in'));
+```
+
+- Descriptions appear in editor completion and listings, so non-engineers can tell which identifier is which
+- Categories are for display only; identifier names are unique across the whole catalog
+- A future `ids --check` command will warn about identifiers in the catalog that the app never uses
+
+## Step catalog
+
+There are three kinds of steps. Flutter actions use Patrol's method names; assertions have our own names (`see`, ...) because Patrol has no such concept; native actions call `$.platform` methods directly through `platform:`, with short aliases for the most common ones. Every step also accepts the named parameters of the Patrol method it maps to (`settlePolicy`, `visibleTimeout`, ...) under the same names. "Stage" refers to the roadmap. `T` in the generated-code column is the Finder built from the selector (for example `$(#login_submit)`).
+
+### Launch and Flutter actions
+
+| YAML | Description | Generated code | Stage |
+| --- | --- | --- | --- |
+| `launch` | Start the app (our own name; Patrol has no equivalent) | `await launchApp($, ctx)` (launch function; `$.pumpWidgetAndSettle(<widget>)` with the `widget` method) | MVP |
+| `tap: T` | Tap (waits until visible) | `await T.tap()` | MVP |
+| `longPress: T` | Long press | `await T.longPress()` | v0.2 |
+| `enterText: { target, text, hideKeyboard }` | Type text; `hideKeyboard: true` closes the keyboard afterwards | `await T.enterText(text)` | MVP |
+| `clear: T` | Clear a text field (our own name) | `await T.enterText('')` | v0.2 |
+| `scrollTo: T` | Scroll until visible | `await T.scrollTo()` | MVP |
+| `swipe: { target, direction, distance }` | Swipe on a Flutter element (our own name) | `await $.tester.drag(T, Offset(...))` → `$.pumpAndSettle()` | v0.2 |
+| `pullToRefresh: T` | Pull to refresh (our own name) | `await $.tester.fling(T, const Offset(0, 300), 1000)` → `$.pumpAndSettle()` | v0.2 |
+
+### Assertions and waits
+
+| YAML | Description | Generated code | Stage |
+| --- | --- | --- | --- |
+| `see: T` | Is visible (waits until visible, then asserts) | `await expectVisible(T)` (runtime helper) | MVP |
+| `notSee: T` | Does not exist | `expect(T, findsNothing)` | MVP |
+| `seeCount: { target, count }` | Exactly this many | `expect(T, findsNWidgets(count))` | v0.2 |
+| `seeText: { target, text }` | Element's text matches | `expect(T.text, text)` | v0.2 |
+| `waitUntilVisible: T` | Wait until visible (for engineers) | `await T.waitUntilVisible(timeout: ...)` | MVP |
+| `waitUntilExists: T` | Wait until present, even off screen (for engineers) | `await T.waitUntilExists(timeout: ...)` | v0.2 |
+| `waitGone: T` | Wait until gone (our own name) | Runtime helper that pumps until `findsNothing` | v0.2 |
+| `pumpAndSettle` | Wait until the screen settles (for engineers) | `await $.pumpAndSettle()` | MVP |
+| `pump: 500ms` | Advance a fixed time, for never-ending animations (for engineers) | `await $.pump(const Duration(milliseconds: 500))` | v0.2 |
+
+There is no fixed-time sleep step, because sleeps make tests flaky; the docs point to `see` and `waitUntilVisible` instead.
+
+### Aliases for common native actions
+
+Aliases exist only for actions that are long to write with `platform:` or that bundle several calls in a runtime helper. Aliases that call a single Patrol method keep that method's name.
+
+| YAML | Description | Generated code (under `$.platform.mobile.`) | Stage |
+| --- | --- | --- | --- |
+| `permission: allow` | Allow while in use; does nothing if no dialog is shown | `isPermissionDialogVisible()`, then `grantPermissionWhenInUse()` | MVP |
+| `permission: allowOnce` | Allow this time only | Same check → `grantPermissionOnlyThisTime()` | v0.2 |
+| `permission: deny` | Deny | Same check → `denyPermission()` | MVP |
+| `permission: { location: fine }` | Choose location precision | `selectFineLocation()` / `selectCoarseLocation()` | v0.2 |
+| `nativeTap: N` | Tap OS UI | `tap(<MobileSelector>)` | v0.2 |
+| `nativeEnterText: { target, text }` | Type into an OS text field | `enterText(<MobileSelector>, text: ...)` | v0.2 |
+| `openUrl: URL` | Open a deep link | `openUrl(url)` | v0.2 |
+| `pressHome` | Go to the home screen | `pressHome()` | v0.2 |
+| `pressBack` | Back (Android only) | `$.platform.android.pressBack()` | v0.2 |
+
+### Other native actions (platform:)
+
+Native actions without an alias are called by writing the `$.platform` method name under `platform:`. Available methods and arguments are read from the patrol package used by the project at generation time (see "Alignment with Patrol"), so this document does not fix the list; use the `steps` command and editor completion.
+
+- Arguments use the Dart parameter names. A method with a single positional parameter takes the value directly
+- Enable/disable pairs stay separate steps, as in Patrol (`enableWifi`, `disableWifi`)
+- Methods that exist only on `$.platform.android` / `$.platform.ios` are included, and validation stops a scenario whose `platforms` do not match
+
+```yaml
+- platform: enableDarkMode
+- platform: openNotifications
+- platform: { tapOnNotificationByIndex: 0 }
+- platform:
+    setMockLocation: { latitude: 35.68, longitude: 139.76 }
+```
+
+| Category | Main methods in 4.12.0 |
+| --- | --- |
+| Notifications | `openNotifications`, `closeNotifications`, `tapOnNotificationByIndex`, `tapOnNotificationBySelector` |
+| Device settings | `enableDarkMode`, `enableWifi`, `enableCellular`, `enableBluetooth`, `enableAirplaneMode` (each with a `disable` counterpart), `openQuickSettings` |
+| Device actions | `openApp`, `pressRecentApps`, `swipeBack`, `pressVolumeUp`, `pressVolumeDown`, `tapAt`, `swipe` |
+| Camera and images | `takeCameraPhoto`, `pickImageFromGallery`, `pickMultipleImagesFromGallery` |
+| Location | `setMockLocation`, `stopMockLocation` |
+| Android only | `pressDoubleRecentApps`, `enableLocation`, `disableLocation` |
+
+### Recording and control flow
+
+| YAML | Description | Generated code | Stage |
+| --- | --- | --- | --- |
+| `screenshot: name` | Screenshot | `await $.takeNativeScreenshot('name')` (iOS needs patrol 5.0+) | v0.2 |
+| `log: message` | Log a message | `$.log(...)` or `debugPrint(...)` (to be confirmed) | v0.2 |
+| `include: { flow, ...args }` | Call a sub-flow | Call to the generated function | v0.3 |
+| `step: name` / `step: { name, ...args }` | Call a custom step | Call to the engineer's Dart function | MVP |
+| `repeat: { times, steps }` | Repeat | `for` loop | v0.3 |
+| `ifVisible: { target, then, else }` | Run if visible | `if (T.exists) { ... }` | v0.3 |
+| `onPlatform: { android: [...], ios: [...] }` | Branch per platform | `switch (defaultTargetPlatform) { ... }` (`dart:io`'s `Platform` is unavailable on web) | v0.3 |
+| `optional: [...]` | Continue on failure | `try { ... } catch (_) {}` plus a log | v0.3 |
+
+iOS foldable simulator actions, `$.platform.web` (added in 4.0) and `$.platform.macos` (added in 4.11) work in Patrol, but their APIs are still changing, so we will consider them after 1.0. Until then, scenarios with `web` or `macos` in `platforms` can only use Flutter actions and assertions.
+
+## Extension: custom steps
+
+Processing that built-in steps cannot express well is written by engineers as Dart functions and called from YAML with `step`. This is the escape hatch that keeps the YAML spec from growing without bound.
+
+### Writing a step (engineers)
+
+```dart
+// patrol_test/steps/cart_steps.dart
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+
+@ScenarioStep('add_to_cart', description: 'Adds the given product to the cart from the product list')
+Future<void> addToCart(
+  PatrolIntegrationTester $, {
+  required String product,
+  int quantity = 1,
+}) async {
+  await $('Products').tap();
+  await $(product).scrollTo().tap();
+  for (var i = 0; i < quantity; i++) {
+    await $(#add_to_cart).tap();
+  }
+  await $('Added to cart').waitUntilVisible();
+}
+```
+
+### Calling a step (YAML)
+
+```yaml
+- step: { name: add_to_cart, product: Limited set, quantity: 2 }
+- step: clear_cart        # name only when there are no arguments
+```
+
+### Rules
+
+- The first parameter is always `PatrolIntegrationTester $`; all others are named
+- Parameter types are limited to `String` / `int` / `double` / `bool` / `Duration` and `List`s of them (types YAML can pass)
+- `@ScenarioStep` names are snake_case and must not clash with built-in step names
+- The return type is `Future<void>`
+
+### Discovery
+
+- At generation time, Dart files in the configured directory are analyzed with `package:analyzer` to list functions annotated with `@ScenarioStep`
+- The list drives YAML validation (unknown names, missing required arguments, type mismatches) and JSON Schema completion
+- `description` and parameter docs (Dart doc comments) are shown in editor completion and the `steps` command
+
+### Adding built-in steps (plugins, after 1.0)
+
+To reuse steps across projects (for example, dialogs of a company design system), the mapping from step names to generated code can be shipped as a Dart package.
+
+```dart
+class MyDesignSystemPlugin extends ScenarioPlugin {
+  @override
+  Map<String, StepEmitter> get steps => {
+    'closeAppDialog': (ctx) => 'await \$(#app_dialog_close).tap();',
+  };
+}
+```
+
+Splitting extensions into custom steps (per project) and plugins (across projects) keeps project-specific needs out of the package's own spec.
+
+## CLI, configuration and build_runner
+
+Generation is driven by a CLI (`dart run scenario_patrol <command>`); build_runner integration comes later. A CLI is easier to debug and makes it easier to format error messages well.
+
+### Configuration file
+
+```yaml
+# scenario_patrol.yaml (project root)
+paths:
+  scenarios: e2e/scenarios
+  flows: e2e/flows
+  ids: e2e/test_ids.yaml
+  steps: patrol_test/steps          # where custom steps are discovered
+  output: patrol_test/generated
+  ids_dart: lib/test_ids.g.dart
+
+commit:                             # whether generated files are committed
+  tests: false                      # test code (default false: generated right before running)
+  ids: true                         # identifier constants (default true: the app build needs them)
+
+app:
+  launch: function                  # function (default): @ScenarioLaunch function / widget / main
+  locale: ja                        # app locale during tests (passed as ctx.locale)
+  # only for the widget method
+  # import: package:my_app/main.dart
+  # widget: const MyApp()
+
+defaults:
+  timeout: 10s                      # default timeout for waitUntilVisible and others
+  locale: ja                        # language of error messages (ja / en; en arrives in v0.2)
+```
+
+### Launching the app
+
+By default the generator calls a launch function written by engineers (`@ScenarioLaunch`) ([ADR 0004](adr/0004-default-launch-function.md)). Real apps initialize Firebase, DI and more in `main()`, so the launch function calls the same initialization and tests start close to production. `init` generates a template.
+
+| `app.launch` | What it does | Preset `wrapApp` | Best for |
+| --- | --- | --- | --- |
+| `function` (default) | Calls the launch function | Applied by `ctx.wrap(...)` in the launch function | Almost every app |
+| `widget` | `$.pumpWidgetAndSettle(<configured widget>)` | Applied by generated code | Small apps without initialization, examples |
+| `main` | Calls `app.main()`, then `$.pumpAndSettle()` | Not available (validation error) | Apps whose `main()` cannot be split |
+
+```dart
+// patrol_test/launch.dart (template generated by init)
+@ScenarioLaunch()
+Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
+  await bootstrap();                                    // initialization shared with main()
+  await $.pumpWidgetAndSettle(ctx.wrap(const MyApp())); // applies preset fakes and the locale
+}
+
+// lib/main.dart (the app only splits initialization from runApp)
+Future<void> main() async {
+  await bootstrap();
+  runApp(const MyApp());
+}
+```
+
+- `LaunchContext` carries the wrappers registered by presets (`wrap`), the locale (`locale`) and scenario arguments (`args`)
+- A project has exactly one launch function, discovered like custom steps (`package:analyzer`). None, or more than one, is a validation error
+- Flavors and backends are switched inside the launch function by reading `--dart-define` values
+
+### Committing generated files and CI
+
+Whether generated files are committed is the project's choice, and the package supports both ([ADR 0005](adr/0005-generated-files-commit-policy.md)). By default test code is not committed and identifier constants are. If test code were committed, non-engineers would have to run the generator locally after every YAML change. The setting lives under `commit` in `scenario_patrol.yaml`, not in `build.yaml`, so the CLI and the builder read the same value.
+
+| Setting | What `init` does | In CI |
+| --- | --- | --- |
+| `commit.tests: false` (default) | Adds the output directory to `.gitignore` | The `test` command generates, then runs `patrol test` |
+| `commit.tests: true` | Leaves `.gitignore` alone | `generate --check` verifies committed test code matches the YAML |
+| `commit.ids: true` (default) | Leaves `.gitignore` alone | `generate --check` verifies `test_ids.g.dart` matches `test_ids.yaml` |
+| `commit.ids: false` | Adds `ids_dart` to `.gitignore` | Run `generate` before building the app |
+
+```bash
+# CI with the default settings
+dart run scenario_patrol validate                # every PR; no device, a few seconds
+dart run scenario_patrol generate --check        # detect a stale test_ids.g.dart
+dart run scenario_patrol test --tags smoke       # generate, then patrol test
+```
+
+With build_runner, run `dart run build_runner build` before `patrol test`; configuration is read the same way.
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `init` | Create the config file, directories, a sample scenario and VS Code settings |
+| `generate` | Validate the YAML and generate test code and identifier constants (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
+| `validate` | Validate only, without generating (for PR CI; exits 1 on errors) |
+| `steps` | List available steps (built-in and custom) with descriptions |
+| `ids` | List the identifier catalog (`--check` warns about unused identifiers) |
+| `schema` | Write the JSON Schema for editor completion |
+| `doctor` | Check that patrol and patrol_cli are within the supported range (patrol >=4.10.0 <6.0.0, patrol_cli >=4.8.0) and compatible with each other |
+| `test` | Run `generate`, then `patrol test` (remaining arguments go to `patrol test`) |
+
+```bash
+dart run scenario_patrol generate
+dart run scenario_patrol test --tags smoke --dart-define=EMAIL=test@example.com
+```
+
+### build_runner integration (v0.4)
+
+- Provide a Builder from `.yaml` to `_test.dart`, so `dart run build_runner watch` handles it with other code generation
+- `e2e/` is outside build_runner's default sources; document adding it to `sources` in `build.yaml`
+- The CLI and the Builder share one core (parse, validate, emit) so their output is identical
+
+## Usability for non-engineers
+
+With completion and validation, non-engineers can write scenarios, but YAML syntax and similar-looking steps still trip people up. We reduce that as follows.
+
+- Examples and templates write steps with two or more arguments in block style (newlines and indentation). Inline `{ }` maps invite comma and quoting mistakes
+- Docs for non-engineers cover only launch, tap, type, scroll, visibility checks, permission answers and custom steps. `pumpAndSettle`, `pump`, `waitUntilExists` and similar are for engineers and are ranked last in completion
+- `see` waits and then asserts, so its difference from `waitUntilVisible` (wait only) is hard to grasp. Non-engineers are only taught `see`
+- Non-engineers are not expected to run tests locally. Opening a PR runs the tests in CI, which posts screenshots and videos per scenario back to the PR; this is the standard workflow
+
+```yaml
+- enterText:
+    target: login_email
+    text: "${env.EMAIL}"
+```
+
+## Validation and errors
+
+Because non-engineers write the scenarios, mistakes are caught at two points: while writing and before generating. Users should never learn about a mistake from a compile error in generated code.
+
+### While writing: completion with JSON Schema
+
+- The `schema` command writes a JSON Schema that includes built-in steps, the identifier catalog and custom steps
+- With the YAML extension for VS Code (by Red Hat), the `# yaml-language-server: $schema=...` line at the top of a file enables completion and inline errors
+- Descriptions of identifiers and custom steps go into the schema's `description`, so completion shows them
+- `init` associates the schema in `.vscode/settings.json`, so files do not need the first line
+
+### Before generating: validation
+
+| Check | Examples |
+| --- | --- |
+| YAML syntax | Wrong indentation, unclosed quotes, full-width spaces or colons (`：`), unquoted `${...}` inside `{ }` |
+| Structure | Missing required keys, unknown keys, wrong types |
+| Step names | Unknown steps (with close matches suggested) |
+| Identifiers | Identifiers (snake_case strings) not in the catalog, with close matches suggested |
+| Custom steps | Unknown names, missing required arguments, wrong argument types |
+| Variables | Undefined `${...}`, columns missing from `examples` |
+| Sub-flows | Unknown flows, missing arguments, circular includes |
+| Platforms | Android-only steps in a `platforms: [ios]` scenario |
+| Versions | Steps not available in the resolved patrol version (for example iOS screenshots before patrol 5.0, macOS before 4.11) |
+
+### Error message format
+
+```
+e2e/scenarios/login.yaml:18:14 error
+  Identifier "login_sumbit" is not in test_ids.yaml.
+  Did you mean: login_submit
+
+  17 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
+  18 |       - tap: login_sumbit
+     |              ^^^^^^^^^^^^
+```
+
+- Always give the file, line and column, what is wrong, and how to fix it
+- Suggest similar names by edit distance
+- Do not stop at the first error; report every error in the file at once
+- Messages exist in English and Japanese, selected by `defaults.locale`
+- `--format json` produces machine-readable output for CI, such as PR comments
+
+## Generated code
+
+Generated code puts one thing first: an engineer can read it and follow a failing test.
+
+### Rules
+
+- One Dart file per YAML file (`login.yaml` → `login_test.dart`)
+- A header with the source path, the generator version, a hash of the source YAML and a "do not edit" notice
+- `feature` becomes a `group`; each scenario becomes a `patrolTest`
+- Before each step, a comment with the source YAML line number and content, so a failure leads back to the YAML
+- Long sequences (permission dialog checks, `waitGone`, ...) call runtime helpers shipped with the package, keeping generated code short
+- Format with `package:dart_style` before writing
+- No lint warnings under the project's `analysis_options.yaml` (an `ignore_for_file` header where needed)
+- The same YAML always produces the same code (no ordering or timestamp differences), so `generate --check` works for projects that commit generated files
+
+### Example output
+
+From `e2e/scenarios/login.yaml` in "YAML schema", the generator produces:
+
+```dart
+// GENERATED by scenario_patrol 0.1.0 from e2e/scenarios/login.yaml
+// source-hash: 3f9a1c... — DO NOT EDIT. Edit the YAML and run `scenario_patrol generate`.
+// ignore_for_file: type=lint
+
+import 'package:patrol/patrol.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:scenario_patrol/runtime.dart';
+import '../launch.dart';
+
+const _env_EMAIL = String.fromEnvironment('EMAIL');
+const _env_PASSWORD = String.fromEnvironment('PASSWORD');
+
+void main() {
+  group('Login', () {
+    Future<void> background(PatrolIntegrationTester $) async {
+      // login.yaml:10  launch
+      await launchApp($, LaunchContext(locale: 'ja'));
+    }
+
+    patrolTest('logs in with valid credentials', tags: ['smoke', 'auth', 'critical'], ($) async {
+      requireEnv({'EMAIL': _env_EMAIL, 'PASSWORD': _env_PASSWORD});
+      await background($);
+      // login.yaml:16  enterText: { target: login_email, text: "${env.EMAIL}" }
+      await $(#login_email).enterText(_env_EMAIL);
+      // login.yaml:17  enterText: { target: login_password, text: "${env.PASSWORD}" }
+      await $(#login_password).enterText(_env_PASSWORD);
+      // login.yaml:18  tap: login_submit
+      await $(#login_submit).tap();
+      // login.yaml:19  see: "${greeting}"
+      await expectVisible($('Welcome'));
+    });
+
+    patrolTest('shows an error for a wrong password', tags: ['smoke', 'auth'], ($) async {
+      await background($);
+      // login.yaml:23  enterText: { target: login_email, text: user@example.com }
+      await $(#login_email).enterText('user@example.com');
+      // login.yaml:24  enterText: { target: login_password, text: wrong }
+      await $(#login_password).enterText('wrong');
+      // login.yaml:25  tap: login_submit
+      await $(#login_submit).tap();
+      // login.yaml:26  see: Incorrect password
+      await expectVisible($('Incorrect password'));
+    });
+  });
+}
+```
+
+### Runtime helpers
+
+```dart
+// package:scenario_patrol/runtime.dart (excerpt)
+Future<void> expectVisible(PatrolFinder finder, {Duration? timeout}) async {
+  await finder.waitUntilVisible(timeout: timeout);
+  expect(finder.visible, isTrue);
+}
+
+Future<void> handlePermission(PatrolIntegrationTester $, PermissionAnswer answer) async {
+  if (!await $.platform.mobile.isPermissionDialogVisible()) return;
+  switch (answer) {
+    case PermissionAnswer.allow:
+      await $.platform.mobile.grantPermissionWhenInUse();
+    case PermissionAnswer.allowOnce:
+      await $.platform.mobile.grantPermissionOnlyThisTime();
+    case PermissionAnswer.deny:
+      await $.platform.mobile.denyPermission();
+  }
+}
+
+/// Fails at the start of a scenario, naming any --dart-define values that were not passed.
+void requireEnv(Map<String, String> values) {
+  final missing = [for (final e in values.entries) if (e.value.isEmpty) e.key];
+  if (missing.isNotEmpty) {
+    fail('Pass these values with --dart-define: ${missing.join(', ')}');
+  }
+}
+```
+
+`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and scenarios outside `platforms` get `skip: !_isTarget([...])`, evaluated at run time. `teardown` becomes `patrolTearDown`, so it runs even when a step fails.
+
+## Packages, quality and publishing
+
+The runtime part (depends on Flutter and Patrol) and the generator (pure Dart) are separate packages, like `freezed` and `freezed_annotation`. This keeps Flutter out of the generator so the CLI runs quickly with `dart run`.
+
+### Packages
+
+| Package | Contents | Main dependencies | Added to |
+| --- | --- | --- | --- |
+| `scenario_patrol` | `@ScenarioStep` / `@ScenarioPreset` / `@ScenarioLaunch` annotations, `LaunchContext`, runtime helpers | `patrol`, `flutter_test` | `dev_dependencies` |
+| `scenario_patrol_generator` | Parsing, validation, code generation, JSON Schema, CLI, Builder | `yaml`, `analyzer`, `dart_style`, `args`, `build` | `dev_dependencies` |
+
+### Repository layout
+
+```
+scenario_patrol/                       # a Dart pub workspace
+├── packages/
+│   ├── scenario_patrol/
+│   │   └── lib/ (annotations.dart, runtime.dart)
+│   └── scenario_patrol_generator/
+│       ├── bin/scenario_patrol.dart   # CLI entry point
+│       └── lib/src/
+│           ├── config/                # config file loading
+│           ├── parser/                # YAML → syntax tree with source spans
+│           ├── model/                 # scenario, step and selector models
+│           ├── resolver/              # variables, identifiers, custom steps, sub-flows
+│           ├── validator/             # validation and error formatting (en / ja)
+│           ├── steps/                 # code output per built-in step (one file each)
+│           ├── emitter/               # assembling and formatting Dart files
+│           ├── schema/                # JSON Schema output
+│           └── builder.dart           # for build_runner
+├── example/                           # sample app and YAML scenarios
+└── docs/                              # design docs and ADRs
+```
+
+### Supported Patrol versions
+
+We support patrol >=4.10.0 <6.0.0 with patrol_cli >=4.8.0 ([ADR 0006](adr/0006-supported-patrol-versions.md)). 4.10.0 added failure screenshots on Android and the current build-time test discovery format, so using it as the floor gives one consistent baseline. In the week of 2026-11-29, versions 4.10–4.12 accounted for about 56% of patrol downloads.
+
+| Item | Policy |
+| --- | --- |
+| Lower bound | patrol 4.10.0 + patrol_cli 4.8.0 (Flutter 3.32 / Dart 3.8 or later) |
+| Upper bound | Below patrol 6.0.0. 5.0 support is announced after its stable release passes compatibility tests |
+| Version detection | Not configured; read the resolved version from `pubspec.lock`. The list of available steps comes from that version's source |
+| Unavailable steps | Validation errors (macOS before 4.11, iOS screenshots before 5.0, ...) |
+| Compatibility tests | Device tests on the lowest 4.10.x, the latest 4.x and 5.x |
+| Generator | Pure Dart, Dart 3.8 or later; no dependency on Flutter or patrol |
+
+5.0 removes the `$.native` APIs deprecated in 4.0. Generated code only uses `$.platform`, so the same code is expected to work on 4.x and 5.x. 5.0 requires Flutter 3.44 / Dart 3.12, so 5.x compatibility tests run on a separate SDK. Sources: [patrol changelog](https://pub.dev/packages/patrol/changelog), [compatibility table](https://github.com/leancodepl/patrol/blob/master/docs/documentation/compatibility-table.mdx) (checked 2026-12-02).
+
+### Quality
+
+- **Unit tests**: parser, variable expansion, selector resolution, code output per step
+- **Snapshot tests**: pairs of `fixtures/*.yaml` and expected Dart files, compared with generated output; every step is covered
+- **Error message tests**: pairs of invalid YAML and expected error output (en and ja)
+- **Device tests**: run tests generated for `example/` with `patrol test` on Android emulators and iOS simulators in GitHub Actions
+- **Compatibility tests**: device tests per supported Patrol version; the results feed the compatibility table
+
+### Publishing to pub.dev
+
+- Publish from a verified publisher
+- README and API docs in English; Japanese guides on a docs site or in articles
+- Start at 0.x and release 1.0 once the YAML spec is stable. Breaking YAML changes in 0.x always come with a CHANGELOG entry and migration steps
+- A Patrol / patrol_cli compatibility table in the README, in the same format as Patrol's own
+- Aim for full pub.dev points (documentation, example, static analysis)
+- Topics: `testing`, `patrol`, `e2e`, `integration-test`, `code-generation`
+
+## E2E requirements
+
+We expose what Patrol already provides through YAML and the config file, and build no new mechanisms. Presets assume tests start from a clean state, so resetting state in CI is required.
+
+| Requirement | Patrol (4.12.0) | This package |
+| --- | --- | --- |
+| Isolation | Test bundling runs each test in a fresh app process, but app data survives. Android: `clearPackageData`; iOS simulator: `--full-isolation` (experimental) | `init` explains the Android `clearPackageData` setting; `doctor` warns when it is missing |
+| Test data and backends | No official mock server. Switch with `--dart-define` / `--dart-define-from-file` | Inject fakes through presets (`given`). Env values used by a scenario are collected automatically; an empty one fails the scenario before its first step with a clear message |
+| Locale | No dedicated API | Text selectors depend on the app's language, so `app.locale` fixes it. Projects that test several locales are nudged by validation to target key buttons by identifier |
+| Waiting and flakiness | `settlePolicy` and timeouts. patrol_cli has no retries | No fixed-time sleeps. Retries are not part of YAML; leave them to device farms or Marathon |
+| Failure artifacts | `screenshot_on_failure` (patrol 4.10 / cli 4.8+), `--record-video`, JUnit / xcresult | Generated comments and runtime logs point to the YAML line of a failure. Document how to map JUnit results to YAML lines in PR comments |
+| CI and sharding | `--tags`, build-time test discovery (`emit_test_manifest`) and `test-without-building` for sharding | Use tags as they are. Patrol's docs say Firebase Test Lab shuts down on 2027-09-30, so do not depend on a specific device farm |
+| Deep links | `$.platform.mobile.openUrl` | The `openUrl` alias (step catalog) |
+| Flavors and environments | `--flavor`, `--dart-define` | The `test` command forwards arguments to `patrol test` |
+
+The empty-env check exists because `String.fromEnvironment` returns an empty string when a value is not passed; the test would then type nothing and fail somewhere confusing. Sources: [Patrol docs](https://patrol.leancode.co/), [patrol changelog](https://pub.dev/packages/patrol/changelog) (checked 2026-12-02).
+
+## Roadmap
+
+We will settle the YAML spec by using it in real apps through v0.2, and publish to pub.dev at v0.3. There are no dates; each stage ends when its exit criteria are met.
+
+| Stage | Main contents | Exit criteria |
+| --- | --- | --- |
+| v0.1 (MVP) | Basic steps (`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission` allow / deny, `step`), identifier catalog and Dart constants, launch function (`@ScenarioLaunch`) and the `init` template, `generate` / `validate`, Japanese errors, snapshot tests | Login and one main flow of a real app run in CI |
+| v0.2 | Native steps imported through `platform:` and aliases for common ones, screenshots, more Flutter actions (long press, swipe, ...), JSON Schema and VS Code integration, English errors | A non-engineer completes a scenario relying on completion |
+| v0.3 | Sub-flows (`include`), `examples`, control flow, custom step discovery and argument validation with analyzer | Every step in the catalog has snapshot tests; first pub.dev release |
+| v0.4 | build_runner integration, `--watch`, `doctor`, the `test` wrapper, JSON output | Device tests on Android and iOS run continuously in CI |
+| 1.0 | Frozen YAML spec, plugins, documentation site, Patrol compatibility table | No more breaking changes from 0.x; migration guides complete |
+
+Presets (`given`) ship with sub-flows in v0.3; the bundled SKILL.md and the patrol_mcp guide ship with the v0.3 release.
+
+## Open questions
+
+- [ ] How far to support features with limited Patrol support, such as `$.platform.web` and iOS foldables
+- [ ] Whether to provide a migration tool from Maestro YAML
