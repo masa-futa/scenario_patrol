@@ -73,9 +73,10 @@ With Patrol's names, engineers can read YAML and generated code one to one, and 
 
 As of 4.12.0, `$.platform.mobile` has about 40 methods (notifications, device settings, permissions, camera, ...), and new ones arrive with releases (macOS in 4.11, for example). A hand-maintained mapping would never keep up, so ([ADR 0002](adr/0002-import-native-steps-from-patrol.md)):
 
-- At generation time, read the source of the patrol package resolved by the user's project with `package:analyzer`. Public methods of `MobileAutomator` / `AndroidAutomator` / `IOSAutomator` whose parameters can be passed from YAML (`String`, `int`, `double`, `bool`, `Duration`, selectors) become available steps
-- Step and argument names are the Dart method and parameter names. Descriptions come from Dart doc comments; Japanese descriptions are bundled for commonly used steps
-- Unknown methods, Android-only methods in a `platforms: [ios]` scenario, and methods missing from the resolved patrol version (from `pubspec.lock`) are validation errors
+- At generation time, read the source of the patrol package resolved by the user's project with `package:analyzer`. The package is found through `.dart_tool/package_config.json` in the project or the nearest directory above it (a pub workspace keeps it at the workspace root); if it is missing, `platform:` steps and per-platform selectors are validation errors asking for `flutter pub get`
+- Public methods of `$.platform.mobile` (the concrete `MobileAutomator`) and of the `AndroidAutomator` / `IOSAutomator` interfaces that return `Future<void>` become available steps. A parameter YAML cannot write (`Offset`, enums, ...) is not offered when it is optional, and makes the method unavailable when it is required. Deprecated and `@experimental` methods, and plumbing such as `configure`, `initialize`, `markPatrolAppServiceReady` and `openPlatformApp` (which takes an app id of type `Object`), are left out. YAML-passable types are `String`, `int`, `double`, `bool`, `Duration` and selectors
+- Step and argument names are the Dart method and parameter names. Descriptions come from the first paragraph of Dart doc comments; Japanese descriptions are bundled for commonly used steps
+- Unknown methods (which include methods missing from the resolved patrol version) are validation errors that name the version and suggest close names. Platform-only methods are checked against `platforms` as described in "Other native actions"
 - A few frequently used steps (`permission`, `pressHome`, ...) get short aliases owned by the generator, as listed in the step catalog; everything else comes from the imported list
 
 ```yaml
@@ -301,11 +302,14 @@ This is the opposite of Flutter steps, where `tap: agree_button` is an identifie
 | --- | --- |
 | `text` / `textContains` | Visible text |
 | `id` | `resourceName` on Android, `identifier` on iOS |
-| `className` | Native class name |
 | `index` | Which match (Patrol's `instance`) |
-| `android` / `ios` | A separate selector per platform, written with the field names of Patrol's `AndroidSelector` / `IOSSelector` (`resourceName`, `label`, ...) |
+| `android` / `ios` | A separate selector per platform, written with the field names of Patrol's `AndroidSelector` / `IOSSelector` (`resourceName`, `label`, `className`, ...). String, integer and boolean fields can be written |
 
-As of patrol 4.12.0 the selector types are `Selector`, `AndroidSelector`, `IOSSelector`, `MobileSelector` (ios / android), `PlatformSelector` (ios / android / web) and `WebSelector`. Generated code uses `MobileSelector`, and field names are imported from the resolved patrol version (see "Alignment with Patrol").
+The keys in the first rows work on both platforms; `android` / `ios` are used instead when the platforms differ, and the two forms cannot be mixed in one selector. With `android` / `ios`, every platform the step can run on needs its own selector (a scenario with `platforms: [android]` needs only `android`). A native class name is platform-specific, so it is written as `android: { className: ... }`.
+
+As of patrol 4.12.0 the selector types are `Selector`, `AndroidSelector`, `IOSSelector`, `MobileSelector` (ios / android), `PlatformSelector` (ios / android / web) and `WebSelector`. Generated code uses `MobileSelector` for `$.platform.mobile` (`MobileSelector(android: AndroidSelector(text: 'OK'), ios: IOSSelector(text: 'OK'))`), and `AndroidSelector` / `IOSSelector` for methods of `$.platform.android` / `$.platform.ios`. Field names are imported from the resolved patrol version (see "Alignment with Patrol").
+
+Native steps drive Android and iOS UI, so they are validation errors in a scenario whose `platforms` name web or macOS.
 
 ### Identifier catalog
 
@@ -379,20 +383,20 @@ Aliases exist only for actions that are long to write with `platform:` or that b
 | `permission: allow` | Allow while in use; does nothing if no dialog is shown, and on web and macOS, which have no such OS dialog (validation warns when `platforms` names them) | `isPermissionDialogVisible()`, then `grantPermissionWhenInUse()` | MVP |
 | `permission: allowOnce` | Allow this time only | Same check → `grantPermissionOnlyThisTime()` | v0.2 |
 | `permission: deny` | Deny | Same check → `denyPermission()` | MVP |
-| `permission: { location: fine }` | Choose location precision | `selectFineLocation()` / `selectCoarseLocation()` | v0.2 |
-| `nativeTap: N` | Tap OS UI | `tap(<MobileSelector>)` | v0.2 |
+| `permission: { location: fine }` | Choose location precision (`fine` / `coarse`); does nothing if no dialog is shown | `selectLocationPrecision($, LocationPrecision.fine)` (runtime helper: the same check, then `selectFineLocation()` / `selectCoarseLocation()`) | v0.2 |
+| `nativeTap: N` | Tap OS UI (`{ target: N, timeout: 5s }` to pass Patrol's `timeout`) | `tap(<MobileSelector>)` | v0.2 |
 | `nativeEnterText: { target, text }` | Type into an OS text field | `enterText(<MobileSelector>, text: ...)` | v0.2 |
 | `openUrl: URL` | Open a deep link | `openUrl(url)` | v0.2 |
 | `pressHome` | Go to the home screen | `pressHome()` | v0.2 |
-| `pressBack` | Back (Android only) | `$.platform.android.pressBack()` | v0.2 |
+| `pressBack` | Back (Android only: the scenario's `platforms` must be `[android]`) | `$.platform.android.pressBack()` | v0.2 |
 
 ### Other native actions (platform:)
 
 Native actions without an alias are called by writing the `$.platform` method name under `platform:`. Available methods and arguments are read from the patrol package used by the project at generation time (see "Alignment with Patrol"), so this document does not fix the list; use the `steps` command and editor completion.
 
-- Arguments use the Dart parameter names. A method with a single positional parameter takes the value directly
+- Arguments use the Dart parameter names, and positional parameters are written by name too. A method with a single positional parameter takes the value directly, unless the value is a map of the method's parameter names (`{ tap: { text: Done } }` passes a selector; `{ tap: { selector: { text: Done }, timeout: 5s } }` passes both arguments)
 - Enable/disable pairs stay separate steps, as in Patrol (`enableWifi`, `disableWifi`)
-- Methods that exist only on `$.platform.android` / `$.platform.ios` are included, and validation stops a scenario whose `platforms` do not match
+- A method of `$.platform.mobile` works on Android and iOS and is called there. A method that only `$.platform.android` or `$.platform.ios` has (`pressDoubleRecentApps`, `closeHeadsUpNotification`, ...) needs the scenario's `platforms` to be that platform alone, so that it never runs where it does not exist. A method both have with different arguments but `$.platform.mobile` lacks is called on the one platform named in `platforms`
 
 ```yaml
 - platform: enableDarkMode

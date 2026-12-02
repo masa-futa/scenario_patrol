@@ -140,7 +140,7 @@ e2e/scenarios/login.yaml:17:46 error
      |                                              ^^^^
 
 e2e/scenarios/login.yaml:18:21 error
-  "maybe" は使えません。allow / deny のいずれかを書いてください。
+  "maybe" は使えません。allow / allowOnce / deny のいずれかを書いてください。
 
   17 |       - step: { name: add_to_cart, quantity: two }
   18 |       - permission: maybe
@@ -174,6 +174,115 @@ e2e/scenarios/login.yaml:24:5 error
   24 |     examples:
      |     ^^^^^^^^
 
+e2e/scenarios/native.yaml:7:20 warning
+  OS の画面の要素は、短い書き方だと表示テキストとして探します。"agree_button" が表示テキストなら { text: agree_button }、Android の resource ID や iOS の identifier なら { id: agree_button } と書いてください。
+
+  6 |       - launch
+  7 |       - nativeTap: agree_button
+    |                    ^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:8:20 error
+  text / textContains / id / index と android / ios は一緒に書けません。両方の OS で同じなら前者、OS ごとに違うなら android / ios に分けて書いてください。
+
+  7 |       - nativeTap: agree_button
+  8 |       - nativeTap: { text: Agree, android: { text: Agree } }
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:9:33 error
+  android の要素の指定に "resourceNam" はありません。
+  もしかして: resourceName
+
+  8 |       - nativeTap: { text: Agree, android: { text: Agree } }
+  9 |       - nativeTap: { android: { resourceNam: "com.example:id/agree" } }
+    |                                 ^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:10:20 error
+  ios 用の指定がありません。ios: { ... } を追加するか、シナリオの platforms から ios を外してください。
+
+   9 |       - nativeTap: { android: { resourceNam: "com.example:id/agree" } }
+  10 |       - nativeTap: { android: { resourceName: "com.example:id/agree" } }
+     |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:11:20 error
+  要素の指定には text / textContains / id のどれか、または android / ios を書いてください。
+
+  10 |       - nativeTap: { android: { resourceName: "com.example:id/agree" } }
+  11 |       - nativeTap: { index: 1 }
+     |                    ^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:12:26 error
+  "nativeEnterText" は「キー: 値」の形で書いてください。
+  例: nativeEnterText: { target: { text: Email }, text: user@example.com }
+
+  11 |       - nativeTap: { index: 1 }
+  12 |       - nativeEnterText: { text: Email }
+     |                          ^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:13:9 error
+  "pressBack" は android でだけ使えます。シナリオ（またはファイル）の platforms を [android] にしてください。
+
+  12 |       - nativeEnterText: { text: Email }
+  13 |       - pressBack
+     |         ^^^^^^^^^
+
+e2e/scenarios/native.yaml:14:19 error
+  $.platform に "enableWiFi" はありません（patrol 4.12.0）。
+  もしかして: enableWifi, disableWifi
+
+  13 |       - pressBack
+  14 |       - platform: enableWiFi
+     |                   ^^^^^^^^^^
+
+e2e/scenarios/native.yaml:15:9 error
+  "platform: closeHeadsUpNotification" は ios でだけ使えます。シナリオ（またはファイル）の platforms を [ios] にしてください。
+
+  14 |       - platform: enableWiFi
+  15 |       - platform: closeHeadsUpNotification
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:16:47 error
+  index は 0 以上の整数で書いてください。
+
+  15 |       - platform: closeHeadsUpNotification
+  16 |       - platform: { tapOnNotificationByIndex: first }
+     |                                               ^^^^^^
+
+e2e/scenarios/native.yaml:17:38 error
+  "setMockLocation" には引数 "longitude" が必要です。
+
+  16 |       - platform: { tapOnNotificationByIndex: first }
+  17 |       - platform: { setMockLocation: { latitude: 35.68 } }
+     |                                      ^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:18:34 error
+  "swipeBack" に引数 "dz" はありません。
+  もしかして: dy
+
+  17 |       - platform: { setMockLocation: { latitude: 35.68 } }
+  18 |       - platform: { swipeBack: { dz: 0.3 } }
+     |                                  ^^
+
+e2e/scenarios/native.yaml:19:33 error
+  "exact" は使えません。fine / coarse のいずれかを書いてください。
+
+  18 |       - platform: { swipeBack: { dz: 0.3 } }
+  19 |       - permission: { location: exact }
+     |                                 ^^^^^^
+
+e2e/scenarios/native.yaml:25:9 error
+  "nativeTap" は android / ios の OS の画面を操作するステップなので、platforms にある web では使えません。
+
+  24 |       - launch
+  25 |       - nativeTap: { text: OK }
+     |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:26:9 error
+  "openUrl" は android / ios の OS の画面を操作するステップなので、platforms にある web では使えません。
+
+  25 |       - nativeTap: { text: OK }
+  26 |       - openUrl: "myapp://cart"
+     |         ^^^^^^^^^^^^^^^^^^^^^^^
+
 e2e/scenarios/syntax.yaml:4:10 error
   全角のコロン「：」が使われています。半角の「:」に直してください。
 
@@ -195,4 +304,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-エラー 26 件、警告 1 件
+エラー 40 件、警告 2 件

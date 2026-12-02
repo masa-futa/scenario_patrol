@@ -1,0 +1,26 @@
+feature: Native
+platforms: [android, ios]
+scenarios:
+  - name: native mistakes
+    steps:
+      - launch
+      - nativeTap: agree_button
+      - nativeTap: { text: Agree, android: { text: Agree } }
+      - nativeTap: { android: { resourceNam: "com.example:id/agree" } }
+      - nativeTap: { android: { resourceName: "com.example:id/agree" } }
+      - nativeTap: { index: 1 }
+      - nativeEnterText: { text: Email }
+      - pressBack
+      - platform: enableWiFi
+      - platform: closeHeadsUpNotification
+      - platform: { tapOnNotificationByIndex: first }
+      - platform: { setMockLocation: { latitude: 35.68 } }
+      - platform: { swipeBack: { dz: 0.3 } }
+      - permission: { location: exact }
+
+  - name: web cannot use native steps
+    platforms: [web]
+    steps:
+      - launch
+      - nativeTap: { text: OK }
+      - openUrl: "myapp://cart"

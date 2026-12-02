@@ -85,6 +85,59 @@ scenarios:
       - screenshot: "after ${env.PRODUCT}"
       - log: "Checked out: it's done"
 
+  - name: native steps
+    platforms: [android, ios]
+    steps:
+      - nativeTap: Agree and continue
+      - nativeTap: { text: ok }
+      - nativeTap: { textContains: "${env.PRODUCT}", index: 1 }
+      - nativeTap: { id: agree_button }
+      - nativeTap:
+          android: { resourceName: "com.example:id/agree", isEnabled: true }
+          ios: { label: Agree, instance: 0 }
+      - nativeTap:
+          target: { text: Allow }
+          timeout: 5s
+      - nativeEnterText:
+          target: { text: Email }
+          text: "${env.PRODUCT}"
+      - nativeEnterText:
+          target: { id: email_field }
+          text: user@example.com
+          timeout: 2s
+      - openUrl: "myapp://cart?item=${env.PRODUCT}"
+      - pressHome
+      - permission: allowOnce
+      - permission: { location: fine }
+      - permission: { location: coarse }
+      - platform: enableWifi
+      - platform: { tapOnNotificationByIndex: 0 }
+      - platform:
+          tapOnNotificationBySelector:
+            selector: { textContains: Order }
+            timeout: 10s
+      - platform:
+          setMockLocation: { latitude: 35.68, longitude: 139 }
+      - platform: { tap: { text: Done } }
+      - platform:
+          enterTextByIndex: { text: hello, index: 0 }
+      - platform: { swipeBack: { dy: 0.3 } }
+
+  - name: Android only native steps
+    platforms: [android]
+    steps:
+      - pressBack
+      - platform: pressDoubleRecentApps
+      - platform: { takeNativeScreenshot: before_back }
+      - nativeTap:
+          android: { resourceName: "com.example:id/next" }
+
+  - name: iOS only native steps
+    platforms: [ios]
+    steps:
+      - platform: closeHeadsUpNotification
+      - platform: { tapBackToPreviousAppButton: { timeout: 3s } }
+
   - name: custom steps
     platforms: [ios]
     steps:

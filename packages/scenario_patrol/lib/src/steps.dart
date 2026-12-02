@@ -15,7 +15,7 @@ Future<void> expectVisible(PatrolFinder finder, {Duration? timeout}) async {
 }
 
 /// How to answer an OS permission dialog.
-enum PermissionAnswer { allow, deny }
+enum PermissionAnswer { allow, allowOnce, deny }
 
 /// Answers a permission dialog if one is visible, and does nothing otherwise.
 ///
@@ -31,8 +31,31 @@ Future<void> handlePermission(
   switch (answer) {
     case PermissionAnswer.allow:
       await $.platform.mobile.grantPermissionWhenInUse();
+    case PermissionAnswer.allowOnce:
+      await $.platform.mobile.grantPermissionOnlyThisTime();
     case PermissionAnswer.deny:
       await $.platform.mobile.denyPermission();
+  }
+}
+
+/// The location precision to pick in a location permission dialog.
+enum LocationPrecision { fine, coarse }
+
+/// Picks precise or approximate location in a location permission dialog if
+/// one is visible, and does nothing otherwise (like [handlePermission]).
+///
+/// Generated for the `permission: { location: ... }` step.
+Future<void> selectLocationPrecision(
+  PatrolIntegrationTester $,
+  LocationPrecision precision,
+) async {
+  if (!hasPermissionDialogs()) return;
+  if (!await $.platform.mobile.isPermissionDialogVisible()) return;
+  switch (precision) {
+    case LocationPrecision.fine:
+      await $.platform.mobile.selectFineLocation();
+    case LocationPrecision.coarse:
+      await $.platform.mobile.selectCoarseLocation();
   }
 }
 

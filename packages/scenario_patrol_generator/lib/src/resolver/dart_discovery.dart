@@ -264,7 +264,7 @@ CustomStep? _readStep(
       const <FormalParameter>[];
   if (params.isEmpty ||
       !params.first.isRequiredPositional ||
-      _parameterType(params.first) != 'PatrolIntegrationTester') {
+      parameterTypeOf(params.first) != 'PatrolIntegrationTester') {
     diags.error(
       msg.stepFirstParam,
       span: params.isEmpty ? _nameSpan(file, decl) : _span(file, params.first),
@@ -280,7 +280,7 @@ CustomStep? _readStep(
       continue;
     }
     final paramName = param.name?.lexeme ?? '';
-    var type = _parameterType(param) ?? 'dynamic';
+    var type = parameterTypeOf(param) ?? 'dynamic';
     final nullable = type.endsWith('?');
     if (nullable) type = type.substring(0, type.length - 1);
     if (!isPassableType(type)) {
@@ -319,8 +319,8 @@ LaunchFunction? _readLaunch(
       returnType == 'Future<void>' &&
       params.length == 2 &&
       params.every((p) => p.isRequiredPositional) &&
-      _parameterType(params[0]) == 'PatrolIntegrationTester' &&
-      _parameterType(params[1]) == 'LaunchContext';
+      parameterTypeOf(params[0]) == 'PatrolIntegrationTester' &&
+      parameterTypeOf(params[1]) == 'LaunchContext';
   if (!ok) {
     diags.error(msg.launchSignature, span: _nameSpan(file, decl));
     return null;
@@ -358,7 +358,7 @@ String? _stringArgument(String args, {String? named}) {
 
 /// The declared type of [param], read from its source so that it works with
 /// every analyzer version's AST: `required String product = 'x'` → `String`.
-String? _parameterType(FormalParameter param) {
+String? parameterTypeOf(FormalParameter param) {
   final name = param.name?.lexeme;
   if (name == null) return null;
   var source = param.toSource();
