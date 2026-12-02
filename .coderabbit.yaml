@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit (AI code review) settings. Tests run in GitHub Actions (.github/workflows/ci.yaml).
+language: ja-JP
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  in_progress_fortune: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+
+  # Expected outputs and generated files: they are checked by the snapshot
+  # tests and `generate --check`, so reviewing them line by line adds noise.
+  path_filters:
+    - "!packages/scenario_patrol_generator/test/fixtures/**/patrol_test/generated/**"
+    - "!packages/scenario_patrol_generator/test/fixtures/**/lib/test_ids.g.dart"
+    - "!packages/scenario_patrol_generator/test/errors/**/expected.txt"
+    - "!example/patrol_test/generated/**"
+    - "!example/lib/test_ids.g.dart"
+    - "!example/android/**"
+    - "!example/ios/**"
+    - "!**/pubspec.lock"
+
+  path_instructions:
+    - path: "packages/scenario_patrol_generator/lib/**"
+      instructions: |
+        YAML から Patrol テストを生成する pure Dart の生成器です。次の点を確認してください。
+        - docs/design.md と docs/adr/ の方針に沿っているか。ステップ名は Patrol のメソッド名に揃える（ADR 0001）、セレクタの短縮形は文字列の形だけで判定する（ADR 0003）
+        - 同じ YAML から常に同じコードが生成されるか（順序やタイムスタンプによる差が出ないか）
+        - 検証は最初のエラーで止まらず全件を報告し、エラーがあれば何も書き出さないか
+        - ユーザー向けメッセージは lib/src/validator/messages.dart に集め、ファイル・行・直し方が分かるか
+        - Flutter に依存していないか（package:flutter を import しない）
+        - analyzer はバージョンごとに AST の API が変わるため、構文木の基本的な API とソース文字列だけを使っているか
+    - path: "packages/scenario_patrol_generator/lib/src/steps/**"
+      instructions: |
+        組み込みステップは 1 ファイルに 1 つです。新しいステップには、test/fixtures のスナップショットと、必要ならエラー出力のテストがあるか確認してください。
+    - path: "packages/scenario_patrol/lib/**"
+      instructions: |
+        生成されたテストから呼ばれる実行時ヘルパーです。patrol >=4.10.0 <6.0.0 と Flutter 3.32 以降で動くか、$.native ではなく $.platform を使っているかを確認してください。
+    - path: "packages/scenario_patrol_generator/test/**"
+      instructions: |
+        スナップショットとエラー出力のテストは、test/fixtures と test/errors のファイルを正解として比較します。意図した変更で正解ファイルを更新するときは UPDATE_GOLDENS=1 dart test を使います。
+    - path: "docs/**"
+      instructions: |
+        設計書と ADR です。挙動を変える PR では docs/design.md も同じ PR で更新されているか、ADR の決定と矛盾していないかを確認してください。
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - docs/design.md
+      - docs/adr/*.md
