@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
 import '../schema/schema.dart';
+import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 
 /// `init`: creates the config file, directories, a sample scenario, the
@@ -62,7 +63,11 @@ class InitCommand extends Command<int> {
       out.writeln(msg.initCreated(key));
     }
 
-    _vscode(defaults, msg);
+    // An existing config may keep scenarios elsewhere; associate those.
+    final existing = File(p.join(root, configFileName)).existsSync()
+        ? ScenarioPatrolConfig.load(root, Diagnostics())
+        : null;
+    _vscode(existing != null && existing.usable ? existing : defaults, msg);
 
     // Test code is not committed by default (ADR 0005), and the schema is
     // derived from the project's own files.

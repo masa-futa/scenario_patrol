@@ -57,6 +57,10 @@ class SchemaBuilder {
 
   Json get duration => ref('duration');
 
+  /// What `validate` reads as text: any scalar but null, written as is
+  /// (`text: 123456` types "123456"), so editors must not flag numbers.
+  static const textTypes = ['string', 'number', 'boolean'];
+
   static Json _const(String value, String? description) => {
     'const': value,
     if (description != null && description.isNotEmpty)
@@ -110,7 +114,7 @@ class SchemaBuilder {
     ),
     'enterText' => targetWith(
       {
-        'text': {'type': 'string'},
+        'text': {'type': textTypes},
         ...patrolParams(const [
           'hideKeyboard',
           'settlePolicy',
@@ -161,7 +165,7 @@ class SchemaBuilder {
     ),
     'seeText' => targetWith(
       {
-        'text': {'type': 'string'},
+        'text': {'type': textTypes},
         ...patrolParams(const ['timeout']),
       },
       required: const ['text'],
@@ -184,14 +188,14 @@ class SchemaBuilder {
         },
       ],
     },
-    'screenshot' || 'log' || 'openUrl' => {'type': 'string'},
+    'screenshot' || 'log' || 'openUrl' => {'type': textTypes},
     'nativeTap' => targetWith(
       patrolParams(const ['timeout']),
       target: 'nativeTarget',
     ),
     'nativeEnterText' => targetWith(
       {
-        'text': {'type': 'string'},
+        'text': {'type': textTypes},
         ...patrolParams(const ['timeout']),
       },
       required: const ['text'],
@@ -230,7 +234,7 @@ class SchemaBuilder {
     };
     final tags = {
       'type': 'array',
-      'items': {'type': 'string'},
+      'items': {'type': textTypes},
     };
 
     return {
@@ -238,12 +242,14 @@ class SchemaBuilder {
       'title': 'scenario_patrol scenario',
       'type': 'object',
       'properties': {
-        'feature': {'type': 'string', 'description': msg.schemaFeature},
+        'feature': {'type': textTypes, 'description': msg.schemaFeature},
         'tags': described(tags, msg.schemaTags),
         'platforms': described(platforms, msg.schemaPlatforms),
         'vars': {
           'type': 'object',
-          'additionalProperties': {'type': 'string'},
+          'additionalProperties': {
+            'type': ['string', 'number'],
+          },
           'description': msg.schemaVars,
         },
         'config': described(config, msg.schemaConfig),
@@ -261,7 +267,7 @@ class SchemaBuilder {
         'scenario': {
           'type': 'object',
           'properties': {
-            'name': {'type': 'string', 'description': msg.schemaScenarioName},
+            'name': {'type': textTypes, 'description': msg.schemaScenarioName},
             'steps': ref('steps'),
             'tags': described(tags, msg.schemaTags),
             'platforms': described(platforms, msg.schemaPlatforms),
@@ -326,14 +332,17 @@ class SchemaBuilder {
         'not': {'pattern': r'^[a-z][a-z0-9_]*$'},
         'description': msg.schemaVisibleText,
       },
+      // A number is visible text as written (`tap: 2024`). It needs its own
+      // branch: `pattern` ignores numbers, so the `not` above rejects them.
+      {'type': 'number', 'description': msg.schemaVisibleText},
       {
         'type': 'object',
         'properties': {
           'id': ref('identifier'),
           'key': ref('identifier'),
-          'text': {'type': 'string', 'description': msg.schemaText},
+          'text': {'type': textTypes, 'description': msg.schemaText},
           'textContains': {
-            'type': 'string',
+            'type': textTypes,
             'description': msg.schemaTextContains,
           },
           'within': ref('target'),
@@ -359,16 +368,19 @@ class SchemaBuilder {
           };
     return {
       'anyOf': [
-        {'type': 'string', 'description': msg.schemaNativeText},
+        {
+          'type': ['string', 'number'],
+          'description': msg.schemaNativeText,
+        },
         {
           'type': 'object',
           'properties': {
-            'text': {'type': 'string', 'description': msg.schemaText},
+            'text': {'type': textTypes, 'description': msg.schemaText},
             'textContains': {
-              'type': 'string',
+              'type': textTypes,
               'description': msg.schemaTextContains,
             },
-            'id': {'type': 'string', 'description': msg.schemaNativeId},
+            'id': {'type': textTypes, 'description': msg.schemaNativeId},
             'index': {'type': 'integer', 'minimum': 0},
             'android': fields(patrol?.androidSelectorFields),
             'ios': fields(patrol?.iosSelectorFields),
@@ -381,7 +393,7 @@ class SchemaBuilder {
   }
 
   Json _kind(NativeParamKind kind) => switch (kind) {
-    NativeParamKind.string => {'type': 'string'},
+    NativeParamKind.string => {'type': textTypes},
     NativeParamKind.integer => {'type': 'integer'},
     NativeParamKind.decimal => {'type': 'number'},
     NativeParamKind.boolean => {'type': 'boolean'},
@@ -499,7 +511,7 @@ class SchemaBuilder {
       return {'type': 'array', 'items': _dartType(list.group(1)!)};
     }
     return switch (type) {
-      'String' => {'type': 'string'},
+      'String' => {'type': textTypes},
       'int' => {'type': 'integer'},
       'double' || 'num' => {'type': 'number'},
       'bool' => {'type': 'boolean'},
