@@ -26,7 +26,7 @@ Last updated: 2026-12-02. Update this document in the same PR whenever the behav
 
 - Owning a test runner (tests run with `patrol test`)
 - Generating unit tests or widget tests (out of initial scope)
-- Compatibility with other tools' YAML formats, such as Maestro
+- Compatibility with other tools' YAML formats
 - Recording scenarios from user interaction (a possible future topic)
 
 ## Relation to existing tools
@@ -37,7 +37,7 @@ As far as we could find, there is no established package that generates Patrol t
 
 - **Agent Skills**: SKILL.md instructions that teach coding agents to write Patrol tests following best practices ([Patrol docs](https://patrol.leancode.co/documentation/other/agent-skills))
 - **patrol_mcp**: an MCP server that lets AI agents run Patrol tests, keep a `patrol develop` session alive and take screenshots ([pub.dev](https://pub.dev/packages/patrol_mcp))
-- Patrol has no declarative (YAML) test format, and its docs do not mention Maestro (checked 2026-12-02)
+- Patrol has no declarative (YAML) test format (checked 2026-12-02)
 
 ### When to use which
 
@@ -67,7 +67,7 @@ We align with Patrol layer by layer: fully on semantics such as waiting, on name
 | Native actions | Imported from the resolved patrol package (below) | `- platform: enableWifi` |
 | Selectors | Use Patrol's types and field names as they are | Under `android:`, `AndroidSelector` fields; under `ios:`, `IOSSelector` fields |
 
-With Patrol's names, engineers can read YAML and generated code one to one. We do not adopt Maestro's names (`tapOn`, `assertVisible`, ...): Maestro waits for and finds elements differently, so the same names with different behavior would confuse users ([ADR 0001](adr/0001-align-step-names-with-patrol.md)).
+With Patrol's names, engineers can read YAML and generated code one to one, and each step behaves exactly like the Patrol method it is named after ([ADR 0001](adr/0001-align-step-names-with-patrol.md)).
 
 ### Importing native actions from Patrol
 
@@ -162,7 +162,7 @@ scenarios:
 | `vars` |  | Variables for this file |
 | `background` |  | Steps run at the start of every scenario |
 | `teardown` |  | Steps always run at the end of every scenario |
-| `config` |  | `PatrolTesterConfig` overrides for this file (`existsTimeout`, `visibleTimeout`, `settleTimeout`, `settlePolicy`; defaults are 10 s and `trySettle`) |
+| `config` |  | `PatrolTesterConfig` overrides for this file (`existsTimeout`, `visibleTimeout`, `settleTimeout`, `settlePolicy`). Overrides `config` in `scenario_patrol.yaml`; without either, Patrol's defaults apply (10 s and `trySettle`) |
 
 ### Scenario keys
 
@@ -285,7 +285,9 @@ Because the catalog's contents are not consulted, a typo in an identifier always
 
 ### Native elements (OS UI)
 
-OS UI other than permission dialogs (inside WebViews, other apps, system settings, ...) is targeted with native steps, which generate selectors passed to `$.platform.mobile.tap(...)` and similar methods. Native elements have no identifier catalog, so the short form is always visible text.
+OS UI other than permission dialogs (inside WebViews, other apps, system settings, ...) is targeted with native steps, which generate selectors passed to `$.platform.mobile.tap(...)` and similar methods. Native elements have no identifier catalog, so the short form is always visible text ([ADR 0003](adr/0003-selector-short-form-by-shape.md)).
+
+This is the opposite of Flutter steps, where `tap: agree_button` is an identifier. To keep the two from being confused, validation warns when a native step's short form looks like snake_case (`nativeTap: agree_button`) and asks for `{ text: ... }`, or `{ id: ... }` for a native resource ID. Completion descriptions of native steps also say "short form = visible text".
 
 ```yaml
 - nativeTap: { text: Agree and continue }   # a button inside a WebView
@@ -417,8 +419,8 @@ Native actions without an alias are called by writing the `$.platform` method na
 | `include: { flow, ...args }` | Call a sub-flow | Call to the generated function | v0.3 |
 | `step: name` / `step: { name, ...args }` | Call a custom step | Call to the engineer's Dart function | MVP |
 | `repeat: { times, steps }` | Repeat | `for` loop | v0.3 |
-| `ifVisible: { target, then, else }` | Run if visible | `if (T.exists) { ... }` | v0.3 |
-| `onPlatform: { android: [...], ios: [...] }` | Branch per platform | `switch (defaultTargetPlatform) { ... }` (`dart:io`'s `Platform` is unavailable on web) | v0.3 |
+| `ifVisible: { target, then, else }` | Run if visible now (does not wait) | `if (T.visible) { ... }` | v0.3 |
+| `onPlatform: { android: [...], ios: [...], web: [...], macos: [...] }` | Branch per platform | `switch (currentScenarioPlatform()) { ... }` (runtime helper; checks `kIsWeb` first, because `defaultTargetPlatform` reports the host OS on web and `dart:io`'s `Platform` is unavailable there) | v0.3 |
 | `optional: [...]` | Continue on failure | `try { ... } catch (_) {}` plus a log | v0.3 |
 
 iOS foldable simulator actions, `$.platform.web` (added in 4.0) and `$.platform.macos` (added in 4.11) work in Patrol, but their APIs are still changing, so we will consider them after 1.0. Until then, scenarios with `web` or `macos` in `platforms` can only use Flutter actions and assertions.
@@ -511,10 +513,15 @@ app:
   # import: package:my_app/main.dart
   # widget: const MyApp()
 
-defaults:
-  timeout: 10s                      # default timeout for waitUntilVisible and others
-  locale: ja                        # language of error messages (ja / en; en arrives in v0.2)
+config:                             # PatrolTesterConfig for every file (same keys as a file's config)
+  visibleTimeout: 10s               # existsTimeout / visibleTimeout / settleTimeout / settlePolicy
+  settlePolicy: trySettle
+
+messages:
+  locale: ja                        # language of validation messages (ja / en; en arrives in v0.2)
 ```
+
+There is no timeout setting of our own: timeouts are always `PatrolTesterConfig` values under Patrol's names. A file's `config` overrides the project's `config` key by key, and a step's named parameters (`visibleTimeout`, ...) override both. `app.locale` (the app's language during tests) and `messages.locale` (the language of validation messages) are separate settings.
 
 ### Launching the app
 
@@ -644,7 +651,7 @@ e2e/scenarios/login.yaml:18:14 error
 - Always give the file, line and column, what is wrong, and how to fix it
 - Suggest similar names by edit distance
 - Do not stop at the first error; report every error in the file at once
-- Messages exist in English and Japanese, selected by `defaults.locale`
+- Messages exist in English and Japanese, selected by `messages.locale`
 - `--format json` produces machine-readable output for CI, such as PR comments
 
 ## Generated code
@@ -680,13 +687,16 @@ const _env_EMAIL = String.fromEnvironment('EMAIL');
 const _env_PASSWORD = String.fromEnvironment('PASSWORD');
 
 void main() {
+  // platforms: [android, ios]
+  final notOnPlatform = !isOnPlatform({ScenarioPlatform.android, ScenarioPlatform.ios});
+
   group('Login', () {
     Future<void> background(PatrolIntegrationTester $) async {
       // login.yaml:10  launch
       await launchApp($, LaunchContext(locale: 'ja'));
     }
 
-    patrolTest('logs in with valid credentials', tags: ['smoke', 'auth', 'critical'], ($) async {
+    patrolTest('logs in with valid credentials', tags: ['smoke', 'auth', 'critical'], skip: notOnPlatform, ($) async {
       requireEnv({'EMAIL': _env_EMAIL, 'PASSWORD': _env_PASSWORD});
       await background($);
       // login.yaml:16  enterText: { target: login_email, text: "${env.EMAIL}" }
@@ -699,7 +709,7 @@ void main() {
       await expectVisible($('Welcome'));
     });
 
-    patrolTest('shows an error for a wrong password', tags: ['smoke', 'auth'], ($) async {
+    patrolTest('shows an error for a wrong password', tags: ['smoke', 'auth'], skip: notOnPlatform, ($) async {
       await background($);
       // login.yaml:23  enterText: { target: login_email, text: user@example.com }
       await $(#login_email).enterText('user@example.com');
@@ -742,9 +752,26 @@ void requireEnv(Map<String, String> values) {
     fail('Pass these values with --dart-define: ${missing.join(', ')}');
   }
 }
+
+enum ScenarioPlatform { android, ios, web, macos }
+
+/// The platform the test is running on. Checks kIsWeb first, because
+/// defaultTargetPlatform reports the host OS on web.
+ScenarioPlatform currentScenarioPlatform() {
+  if (kIsWeb) return ScenarioPlatform.web;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.android => ScenarioPlatform.android,
+    TargetPlatform.iOS => ScenarioPlatform.ios,
+    TargetPlatform.macOS => ScenarioPlatform.macos,
+    final other => throw UnsupportedError('scenario_patrol does not support $other'),
+  };
+}
+
+bool isOnPlatform(Set<ScenarioPlatform> platforms) =>
+    platforms.contains(currentScenarioPlatform());
 ```
 
-`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and scenarios outside `platforms` get `skip: !_isTarget([...])`, evaluated at run time. `teardown` becomes `patrolTearDown`, so it runs even when a step fails.
+`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})`, evaluated at run time (the example shares one value because every scenario in the file has the same platforms). Scenarios without `platforms` get no `skip`. `teardown` becomes `patrolTearDown`, so it runs even when a step fails.
 
 ## Packages, quality and publishing
 
@@ -835,15 +862,14 @@ We will settle the YAML spec by using it in real apps through v0.2, and publish 
 
 | Stage | Main contents | Exit criteria |
 | --- | --- | --- |
-| v0.1 (MVP) | Basic steps (`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission` allow / deny, `step`), identifier catalog and Dart constants, launch function (`@ScenarioLaunch`) and the `init` template, `generate` / `validate`, Japanese errors, snapshot tests | Login and one main flow of a real app run in CI |
-| v0.2 | Native steps imported through `platform:` and aliases for common ones, screenshots, more Flutter actions (long press, swipe, ...), JSON Schema and VS Code integration, English errors | A non-engineer completes a scenario relying on completion |
-| v0.3 | Sub-flows (`include`), `examples`, control flow, custom step discovery and argument validation with analyzer | Every step in the catalog has snapshot tests; first pub.dev release |
+| v0.1 (MVP) | Basic steps (`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission` allow / deny, `step`), identifier catalog and Dart constants, launch function (`@ScenarioLaunch`) and the `init` template, custom step discovery with analyzer (unknown names, missing required arguments, wrong argument types), `generate` / `validate`, Japanese errors, snapshot tests | Login and one main flow of a real app run in CI |
+| v0.2 | Native steps imported through `platform:` and aliases for common ones, screenshots, more Flutter actions (long press, swipe, ...), JSON Schema and VS Code integration (including custom step completion), English errors | A non-engineer completes a scenario relying on completion |
+| v0.3 | Sub-flows (`include`), `examples`, control flow, presets (`given`) | Every step in the catalog has snapshot tests; first pub.dev release |
 | v0.4 | build_runner integration, `--watch`, `doctor`, the `test` wrapper, JSON output | Device tests on Android and iOS run continuously in CI |
 | 1.0 | Frozen YAML spec, plugins, documentation site, Patrol compatibility table | No more breaking changes from 0.x; migration guides complete |
 
-Presets (`given`) ship with sub-flows in v0.3; the bundled SKILL.md and the patrol_mcp guide ship with the v0.3 release.
+Custom step discovery ships in v0.1 with `step` itself: the launch function already needs `package:analyzer` in v0.1, and a `step` call that is not validated would surface mistakes as compile errors in generated code, against the goal in "Validation and errors". The bundled SKILL.md and the patrol_mcp guide ship with the v0.3 release.
 
 ## Open questions
 
 - [ ] How far to support features with limited Patrol support, such as `$.platform.web` and iOS foldables
-- [ ] Whether to provide a migration tool from Maestro YAML
