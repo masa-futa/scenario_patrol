@@ -36,6 +36,19 @@ Future<void> handlePermission(
   }
 }
 
+/// Keeps the OS from turning on semantics in the middle of a test.
+///
+/// On Android the OS turns on accessibility when Patrol's native side
+/// connects, and Flutter answers by creating a `SemanticsHandle` that the
+/// end-of-test check reports as never disposed ("A SemanticsHandle was
+/// active at the end of the test"). Patrol ignores that notification
+/// (leancodepl/patrol#1474), but only once the test body starts, after
+/// `testWidgets` has counted the handles; a notification in between still
+/// fails the test. Generated tests call this in `setUp`, before the count.
+void ignoreSemanticsEnabledChanges() {
+  WidgetsBinding.instance.platformDispatcher.onSemanticsEnabledChanged = () {};
+}
+
 /// Fails the scenario, naming any `--dart-define` values that were not passed.
 ///
 /// `String.fromEnvironment` returns an empty string for a missing value, so

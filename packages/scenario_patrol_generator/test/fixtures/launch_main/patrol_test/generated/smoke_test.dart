@@ -9,6 +9,8 @@ import 'package:scenario_patrol/runtime.dart';
 
 void main() {
   group('Smoke', () {
+    setUp(ignoreSemanticsEnabledChanges);
+
     patrolTest(
       'starts',
       skip: !isOnPlatform({ScenarioPlatform.web, ScenarioPlatform.macos}),
