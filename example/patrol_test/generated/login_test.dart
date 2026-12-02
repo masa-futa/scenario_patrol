@@ -19,6 +19,8 @@ void main() {
   });
 
   group('ログイン', () {
+    setUp(ignoreSemanticsEnabledChanges);
+
     Future<void> background(PatrolIntegrationTester $) async {
       // login.yaml:9  launch
       await launch.launchApp($, LaunchContext(locale: 'en'));

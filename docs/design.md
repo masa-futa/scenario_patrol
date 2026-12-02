@@ -701,6 +701,8 @@ void main() {
   final notOnPlatform = !isOnPlatform({ScenarioPlatform.android, ScenarioPlatform.ios});
 
   group('Login', () {
+    setUp(ignoreSemanticsEnabledChanges);
+
     Future<void> background(PatrolIntegrationTester $) async {
       // login.yaml:10  launch
       await launch.launchApp($, LaunchContext(locale: 'ja'));
@@ -779,7 +781,7 @@ bool isOnPlatform(Set<ScenarioPlatform> platforms) =>
     platforms.contains(currentScenarioPlatform());
 ```
 
-`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})` (the example shares one value because every scenario in the file has the same platforms). The platform comes from Patrol's `patrolTargetPlatform`, not `defaultTargetPlatform`: build-time test discovery registers the tests once on the host to build the manifest, where `defaultTargetPlatform` is always android, and a `skip` that differs between the host and the device keeps the test from ever running. Scenarios without `platforms` get no `skip`. `teardown` becomes a `finally` block in each test, so it runs even when a step fails. `patrolTearDown` is not used because its callback receives no `PatrolIntegrationTester`, which teardown steps need.
+`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})` (the example shares one value because every scenario in the file has the same platforms). The platform comes from Patrol's `patrolTargetPlatform`, not `defaultTargetPlatform`: build-time test discovery registers the tests once on the host to build the manifest, where `defaultTargetPlatform` is always android, and a `skip` that differs between the host and the device keeps the test from ever running. Scenarios without `platforms` get no `skip`. Each group runs `setUp(ignoreSemanticsEnabledChanges)`: on Android the OS turns on accessibility when Patrol's native side connects, and Flutter then creates a `SemanticsHandle` that fails the end-of-test check. Patrol ignores that notification only once the test body starts ([leancodepl/patrol#1474](https://github.com/leancodepl/patrol/issues/1474)), so a notification just before the body still failed the first test; `setUp` runs before `testWidgets` counts the handles and closes that window. `teardown` becomes a `finally` block in each test, so it runs even when a step fails. `patrolTearDown` is not used because its callback receives no `PatrolIntegrationTester`, which teardown steps need.
 
 ## Packages, quality and publishing
 

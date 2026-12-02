@@ -79,6 +79,10 @@ String emitTestFile(
     body.writeln();
   }
   body.writeln('group(${dartString(file.feature)}, () {');
+  // Closes a race in Patrol's own workaround for OS semantics on Android;
+  // see ignoreSemanticsEnabledChanges in package:scenario_patrol.
+  body.writeln('setUp(ignoreSemanticsEnabledChanges);');
+  body.writeln();
 
   if (file.background.isNotEmpty) {
     body.writeln('Future<void> background(PatrolIntegrationTester \$) async {');

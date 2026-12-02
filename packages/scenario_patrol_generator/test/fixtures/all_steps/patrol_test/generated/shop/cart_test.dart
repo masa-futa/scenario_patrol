@@ -23,6 +23,8 @@ const _config = PatrolTesterConfig(
 
 void main() {
   group('Cart: it\'s \$5 off', () {
+    setUp(ignoreSemanticsEnabledChanges);
+
     Future<void> background(PatrolIntegrationTester $) async {
       // cart.yaml:8  launch
       await launch.startApp($, LaunchContext());
