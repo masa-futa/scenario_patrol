@@ -13,6 +13,7 @@ import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 import 'dart_discovery.dart';
 import 'id_catalog.dart';
+import 'patrol_api.dart';
 import 'values.dart';
 
 /// Resolves and validates one scenario file: variables, identifiers and
@@ -24,6 +25,7 @@ class ScenarioResolver {
     required this.dart,
     required this.diags,
     required this.msg,
+    required this.patrol,
   });
 
   final ScenarioPatrolConfig config;
@@ -31,6 +33,7 @@ class ScenarioResolver {
   final DartDiscovery dart;
   final Diagnostics diags;
   final Messages msg;
+  final PatrolApiSource patrol;
 
   static const _fileKeys = [
     'feature',
@@ -226,6 +229,7 @@ class ScenarioResolver {
         dart: dart,
         config: config,
         platforms: platforms,
+        patrol: patrol,
       );
 
   Set<Platform>? _platforms(YamlNode? node, ValueReader read) {

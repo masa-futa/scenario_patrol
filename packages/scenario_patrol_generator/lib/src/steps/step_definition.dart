@@ -3,10 +3,12 @@ import 'package:yaml/yaml.dart';
 import '../config/config.dart';
 import '../emitter/emit_context.dart';
 import '../model/model.dart';
+import '../model/native_selector.dart';
 import '../model/selector.dart';
 import '../model/values.dart';
 import '../resolver/dart_discovery.dart';
 import '../resolver/id_catalog.dart';
+import '../resolver/patrol_api.dart';
 import '../resolver/values.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
@@ -40,6 +42,7 @@ class StepContext {
     required this.dart,
     required this.config,
     required this.platforms,
+    required this.patrol,
   });
 
   final ValueReader read;
@@ -49,6 +52,9 @@ class StepContext {
 
   /// The platforms the step runs on; null means all.
   final Set<Platform>? platforms;
+
+  /// The native API of the project's patrol package, read on first use.
+  final PatrolApiSource patrol;
 
   Diagnostics get diags => read.diags;
   Messages get msg => read.msg;
@@ -206,6 +212,195 @@ class StepContext {
     );
   }
 
+  /// The patrol API, or null after reporting that patrol was not found.
+  PatrolApi? patrolApi(YamlNode node) {
+    final api = patrol.api;
+    if (api == null) diags.error(msg.patrolNotFound, span: spanOf(node));
+    return api;
+  }
+
+  /// Native steps drive Android and iOS UI: an error when [platforms]
+  /// names web or macOS. Returns false on error.
+  bool checkMobile(YamlNode stepNode, String step) {
+    final desktop = [
+      for (final p in platforms ?? const <Platform>{})
+        if (p == Platform.web || p == Platform.macos) p.name,
+    ];
+    if (desktop.isEmpty) return true;
+    diags.error(
+      msg.nativeNotOnPlatform(step, desktop.join(' / ')),
+      span: spanOf(stepNode),
+    );
+    return false;
+  }
+
+  /// Whether [platforms] is exactly [only] (not "all platforms").
+  bool runsOnlyOn(Platform only) =>
+      platforms != null && platforms!.every((p) => p == only);
+
+  /// An error unless the step runs only on [only]. Returns false on error.
+  bool checkOnly(YamlNode stepNode, String step, Platform only) {
+    if (runsOnlyOn(only)) return true;
+    diags.error(msg.platformOnlyStep(step, only.name), span: spanOf(stepNode));
+    return false;
+  }
+
+  static const _nativeKeys = ['text', 'textContains', 'id', 'index'];
+
+  /// Reads a selector for OS UI. The short form is always visible text
+  /// (ADR 0003), so a snake_case string gets a warning.
+  NativeSelector? nativeSelector(YamlNode node, NativeTarget target) {
+    final env = <String>{};
+    if (node is YamlScalar && node.value != null && node.value is! bool) {
+      final raw = read.string(node, 'target');
+      if (raw == null) return null;
+      if (identifierPattern.hasMatch(raw)) {
+        diags.warning(msg.nativeShortLooksLikeId(raw), span: spanOf(node));
+      }
+      final text = read.text(node, 'target');
+      if (text == null) return null;
+      return NativeSelector.common({'text': text}, text.env);
+    }
+    if (node is! YamlMap) {
+      diags.error(msg.expectedMap('target'), span: spanOf(node));
+      return null;
+    }
+    if (!checkKeys(
+      node,
+      diags,
+      msg,
+      where: 'target',
+      allowed: [..._nativeKeys, 'android', 'ios'],
+    )) {
+      return null;
+    }
+    final perPlatform = node.containsKey('android') || node.containsKey('ios');
+    final common = _nativeKeys.any(node.containsKey);
+    if (perPlatform && common) {
+      diags.error(msg.nativeSelectorMixed, span: spanOf(node));
+      return null;
+    }
+    if (!perPlatform) {
+      if (!['text', 'textContains', 'id'].any(node.containsKey)) {
+        diags.error(msg.nativeSelectorNeedsOne, span: spanOf(node));
+        return null;
+      }
+      final fields = <String, DartValue>{};
+      var ok = true;
+      for (final key in _nativeKeys) {
+        final v = node.nodes[key];
+        if (v == null) continue;
+        final value = key == 'index' ? _intValue(v, key) : read.text(v, key);
+        if (value is DartText) env.addAll(value.env);
+        if (value == null) {
+          ok = false;
+        } else {
+          fields[key] = value;
+        }
+      }
+      return ok ? NativeSelector.common(fields, env) : null;
+    }
+
+    final api = patrolApi(node);
+    if (api == null) return null;
+    Map<String, DartValue>? side(
+      String name,
+      Map<String, NativeParamKind> known,
+    ) {
+      final n = node.nodes[name];
+      if (n == null) return null;
+      final map = read.map(n, name);
+      if (map == null) return null;
+      final fields = <String, DartValue>{};
+      var ok = true;
+      for (final MapEntry(:key, :value) in map.nodes.entries) {
+        final field = (key as YamlNode).value.toString();
+        final kind = known[field];
+        if (kind == null) {
+          diags.error(
+            msg.unknownSelectorField(field, name),
+            span: spanOf(key),
+            suggestions: suggest(field, known.keys),
+          );
+          ok = false;
+          continue;
+        }
+        final v = nativeValue(value, field, kind, env);
+        if (v == null) {
+          ok = false;
+        } else {
+          fields[field] = v;
+        }
+      }
+      return ok ? fields : null;
+    }
+
+    final android = side('android', api.androidSelectorFields);
+    final ios = side('ios', api.iosSelectorFields);
+    if ((node.containsKey('android') && android == null) ||
+        (node.containsKey('ios') && ios == null)) {
+      return null;
+    }
+    // Each platform the call can run on needs its own selector.
+    final needed = <Platform>{
+      if (target != NativeTarget.ios) Platform.android,
+      if (target != NativeTarget.android) Platform.ios,
+    }.where((p) => platforms == null || platforms!.contains(p));
+    var ok = true;
+    for (final p in needed) {
+      if ((p == Platform.android ? android : ios) == null) {
+        diags.error(
+          msg.nativeSelectorMissingPlatform(p.name),
+          span: spanOf(node),
+        );
+        ok = false;
+      }
+    }
+    return ok ? NativeSelector.perPlatform(android, ios, env) : null;
+  }
+
+  DartValue? _intValue(YamlNode node, String what) {
+    final i = read.nonNegativeInt(node, what);
+    return i == null ? null : DartLiteral('$i');
+  }
+
+  /// Reads a value for a native-method parameter or selector field.
+  DartValue? nativeValue(
+    YamlNode node,
+    String what,
+    NativeParamKind kind,
+    Set<String> env,
+  ) {
+    switch (kind) {
+      case NativeParamKind.string:
+        final text = read.text(node, what);
+        if (text != null) env.addAll(text.env);
+        return text;
+      case NativeParamKind.integer:
+        return _intValue(node, what);
+      case NativeParamKind.decimal:
+        final n = read.number(node, what);
+        return n == null ? null : DartLiteral(n.toDouble().toString());
+      case NativeParamKind.boolean:
+        final b = read.boolean(node, what);
+        return b == null ? null : DartLiteral('$b');
+      case NativeParamKind.duration:
+        return read.duration(node);
+      case NativeParamKind.mobileSelector:
+      case NativeParamKind.androidSelector:
+      case NativeParamKind.iosSelector:
+        final target = switch (kind) {
+          NativeParamKind.androidSelector => NativeTarget.android,
+          NativeParamKind.iosSelector => NativeTarget.ios,
+          _ => NativeTarget.mobile,
+        };
+        final s = nativeSelector(node, target);
+        if (s == null) return null;
+        env.addAll(s.env);
+        return NativeSelectorValue(s, target);
+    }
+  }
+
   /// Reads Patrol's common named parameters (`settlePolicy`, timeouts, ...).
   /// Returns null if any value is invalid.
   Map<String, DartValue>? patrolParams(Map<String, YamlNode> nodes) {
@@ -252,4 +447,14 @@ class StepContext {
 String namedArgs(Map<String, DartValue> args, EmitContext ctx) {
   if (args.isEmpty) return '';
   return args.entries.map((e) => '${e.key}: ${e.value.toDart(ctx)}').join(', ');
+}
+
+/// A native selector used as an argument.
+class NativeSelectorValue implements DartValue {
+  NativeSelectorValue(this.selector, this.target);
+  final NativeSelector selector;
+  final NativeTarget target;
+
+  @override
+  String toDart(EmitContext ctx) => selector.toDart(target, ctx);
 }

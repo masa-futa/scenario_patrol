@@ -4,8 +4,14 @@ import 'enter_text.dart';
 import 'launch.dart';
 import 'log.dart';
 import 'long_press.dart';
+import 'native_enter_text.dart';
+import 'native_tap.dart';
 import 'not_see.dart';
+import 'open_url.dart';
 import 'permission.dart';
+import 'platform_step.dart';
+import 'press_back.dart';
+import 'press_home.dart';
 import 'pull_to_refresh.dart';
 import 'pump.dart';
 import 'pump_and_settle.dart';
@@ -42,6 +48,12 @@ final Map<String, StepDefinition> builtInSteps = {
     PumpAndSettleDefinition(),
     PumpDefinition(),
     PermissionDefinition(),
+    NativeTapDefinition(),
+    NativeEnterTextDefinition(),
+    OpenUrlDefinition(),
+    PressHomeDefinition(),
+    PressBackDefinition(),
+    PlatformStepDefinition(),
     ScreenshotDefinition(),
     LogDefinition(),
     CustomStepDefinition(),
@@ -52,12 +64,6 @@ final Map<String, StepDefinition> builtInSteps = {
 /// Steps in the catalog that arrive in a later version, with that version,
 /// so validation can say "not yet" instead of "unknown".
 const Map<String, String> plannedSteps = {
-  'nativeTap': 'v0.2',
-  'nativeEnterText': 'v0.2',
-  'openUrl': 'v0.2',
-  'pressHome': 'v0.2',
-  'pressBack': 'v0.2',
-  'platform': 'v0.2',
   'include': 'v0.3',
   'repeat': 'v0.3',
   'ifVisible': 'v0.3',

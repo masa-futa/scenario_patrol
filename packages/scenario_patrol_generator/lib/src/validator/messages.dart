@@ -43,6 +43,20 @@ abstract class Messages {
   String permissionNotOnPlatform(String platforms);
   String screenshotNotOnPlatform(String platforms);
 
+  // Native steps
+  String nativeShortLooksLikeId(String raw);
+  String get nativeSelectorMixed;
+  String get nativeSelectorNeedsOne;
+  String nativeSelectorMissingPlatform(String platform);
+  String unknownSelectorField(String field, String platform);
+  String get patrolNotFound;
+  String unknownPlatformMethod(String name, String? version);
+  String unknownPlatformArgument(String method, String arg);
+  String missingPlatformArgument(String method, String arg);
+  String nativeNotOnPlatform(String step, String platforms);
+  String platformOnlyStep(String step, String platform);
+  String platformMethodPerPlatform(String name);
+
   // Selectors and values
   String unknownIdentifier(String id, String catalog);
   String textLooksLikeIdentifier(String id);
@@ -198,6 +212,42 @@ class JaMessages implements Messages {
   String screenshotNotOnPlatform(String platforms) =>
       'screenshot は patrol 4.x では android と web でだけ撮れます。platforms にある $platforms では何もしません（iOS は patrol 5.0 から対応）。';
 
+  @override
+  String nativeShortLooksLikeId(String raw) =>
+      'OS の画面の要素は、短い書き方だと表示テキストとして探します。"$raw" が表示テキストなら { text: $raw }、Android の resource ID や iOS の identifier なら { id: $raw } と書いてください。';
+  @override
+  String get nativeSelectorMixed =>
+      'text / textContains / id / index と android / ios は一緒に書けません。両方の OS で同じなら前者、OS ごとに違うなら android / ios に分けて書いてください。';
+  @override
+  String get nativeSelectorNeedsOne =>
+      '要素の指定には text / textContains / id のどれか、または android / ios を書いてください。';
+  @override
+  String nativeSelectorMissingPlatform(String platform) =>
+      '$platform 用の指定がありません。$platform: { ... } を追加するか、シナリオの platforms から $platform を外してください。';
+  @override
+  String unknownSelectorField(String field, String platform) =>
+      '$platform の要素の指定に "$field" はありません。';
+  @override
+  String get patrolNotFound =>
+      'patrol パッケージが見つかりません。プロジェクトで flutter pub get を実行してから、もう一度試してください。';
+  @override
+  String unknownPlatformMethod(String name, String? version) =>
+      '\$.platform に "$name" はありません${version == null ? '' : '（patrol $version）'}。';
+  @override
+  String unknownPlatformArgument(String method, String arg) =>
+      '"$method" に引数 "$arg" はありません。';
+  @override
+  String missingPlatformArgument(String method, String arg) =>
+      '"$method" には引数 "$arg" が必要です。';
+  @override
+  String nativeNotOnPlatform(String step, String platforms) =>
+      '"$step" は android / ios の OS の画面を操作するステップなので、platforms にある $platforms では使えません。';
+  @override
+  String platformOnlyStep(String step, String platform) =>
+      '"$step" は $platform でだけ使えます。シナリオ（またはファイル）の platforms を [$platform] にしてください。';
+  @override
+  String platformMethodPerPlatform(String name) =>
+      '"$name" は android と ios で引数が違うため、どちらか一方のシナリオでだけ使えます。platforms を [android] か [ios] にしてください。';
   @override
   String unknownIdentifier(String id, String catalog) =>
       '識別子 "$id" は $catalog にありません。';

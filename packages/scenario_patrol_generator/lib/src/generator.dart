@@ -8,6 +8,7 @@ import 'model/model.dart';
 import 'parser/yaml_source.dart';
 import 'resolver/dart_discovery.dart';
 import 'resolver/id_catalog.dart';
+import 'resolver/patrol_api.dart';
 import 'resolver/scenario_resolver.dart';
 import 'steps/registry.dart';
 import 'validator/diagnostic.dart';
@@ -60,6 +61,7 @@ GenerationResult runPipeline(String root) {
     dart: dart,
     diags: diags,
     msg: msg,
+    patrol: PatrolApiSource.forProject(root),
   );
   // A mistyped directory must not look like "no scenarios", which would let
   // `generate` delete every generated test.

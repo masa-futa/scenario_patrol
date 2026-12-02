@@ -59,3 +59,14 @@ scenarios:
           target: home_greeting
           count: 1
       - log: ログインできた
+
+  - name: ホーム画面に戻ってアプリを開き直しても入力が残る
+    steps:
+      - enterText:
+          target: login_email
+          text: "${env.EMAIL}"
+      - pressHome
+      - platform: openApp
+      - seeText:
+          target: login_email
+          text: "${env.EMAIL}"

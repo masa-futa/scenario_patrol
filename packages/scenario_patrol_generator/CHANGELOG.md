@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Add native steps: `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, `permission: allowOnce`, `permission: { location: fine | coarse }`, and `platform:` for any `$.platform` method of the resolved patrol package, read from its source.
+- Add native selectors (`text`, `textContains`, `id`, `index`, or per-platform `android` / `ios` fields).
 - Generated groups call `setUp(ignoreSemanticsEnabledChanges)`, closing a race that occasionally failed the first test on Android.
 - Add the steps `longPress`, `clear`, `swipe`, `pullToRefresh`, `seeCount`, `seeText`, `waitUntilExists`, `waitGone`, `pump`, `screenshot` and `log`.
 - Warn when `screenshot` is used in a scenario whose `platforms` name iOS or macOS (Patrol 4.x skips it there).

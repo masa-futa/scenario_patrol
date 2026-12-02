@@ -5,8 +5,11 @@ import '../model/model.dart';
 import '../resolver/values.dart';
 import 'step_definition.dart';
 
-/// `permission: allow | deny`: answers an OS permission dialog if one is
-/// shown, through the `handlePermission` runtime helper.
+/// `permission: allow | allowOnce | deny`: answers an OS permission dialog
+/// if one is shown, through the `handlePermission` runtime helper.
+///
+/// `permission: { location: fine | coarse }` picks the location precision
+/// in a location dialog, through `selectLocationPrecision`.
 class PermissionDefinition extends StepDefinition {
   const PermissionDefinition();
 
@@ -18,18 +21,28 @@ class PermissionDefinition extends StepDefinition {
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
     final node = value!;
-    if (node is YamlMap || (node is YamlScalar && node.value == 'allowOnce')) {
-      ctx.diags.error(
-        ctx.msg.notYetSupported(
-          node is YamlMap ? 'permission: { ... }' : 'permission: allowOnce',
-          'v0.2',
-        ),
-        span: spanOf(node),
-      );
-      return null;
+    String? answer;
+    String? location;
+    if (node is YamlMap) {
+      if (!checkKeys(
+        node,
+        ctx.diags,
+        ctx.msg,
+        where: '"permission"',
+        allowed: const ['location'],
+        required: const ['location'],
+      )) {
+        return null;
+      }
+      location = ctx.read.choice(node.nodes['location']!, const [
+        'fine',
+        'coarse',
+      ]);
+      if (location == null) return null;
+    } else {
+      answer = ctx.read.choice(node, const ['allow', 'allowOnce', 'deny']);
+      if (answer == null) return null;
     }
-    final answer = ctx.read.choice(node, const ['allow', 'deny']);
-    if (answer == null) return null;
     final platforms = ctx.platforms;
     if (platforms != null) {
       final desktop = [
@@ -45,7 +58,9 @@ class PermissionDefinition extends StepDefinition {
         );
       }
     }
-    return PermissionStep(answer);
+    return location != null
+        ? LocationPrecisionStep(location)
+        : PermissionStep(answer!);
   }
 }
 
@@ -56,4 +71,13 @@ class PermissionStep extends ResolvedStep {
   @override
   String emit(EmitContext ctx) =>
       'await handlePermission(\$, PermissionAnswer.$answer);';
+}
+
+class LocationPrecisionStep extends ResolvedStep {
+  LocationPrecisionStep(this.precision);
+  final String precision;
+
+  @override
+  String emit(EmitContext ctx) =>
+      'await selectLocationPrecision(\$, LocationPrecision.$precision);';
 }
