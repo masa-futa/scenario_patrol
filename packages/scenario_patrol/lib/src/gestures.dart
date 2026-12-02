@@ -56,7 +56,8 @@ Future<void> waitUntilGone(PatrolFinder finder, {Duration? timeout}) async {
 /// [expected].
 ///
 /// The text is read from the first match: a `Text`, `RichText` or text
-/// field, or else the first of those inside it (a button's label, ...).
+/// field, or else the first of those inside it (a button's label, ...),
+/// skipping icons.
 ///
 /// Generated for the `seeText` step.
 Future<void> expectText(
@@ -89,6 +90,8 @@ String? textOf(Element element) {
   String? found;
   void visit(Element child) {
     if (found != null) return;
+    // An icon draws its glyph with RichText; it is never the label.
+    if (child.widget is Icon) return;
     found = read(child.widget);
     if (found == null) child.visitChildren(visit);
   }

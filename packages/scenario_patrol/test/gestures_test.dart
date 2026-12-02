@@ -91,6 +91,12 @@ void main() {
               onPressed: () {},
               child: const Text('Log in'),
             ),
+            ElevatedButton.icon(
+              key: const Key('icon_submit'),
+              onPressed: () {},
+              icon: const Icon(Icons.login),
+              label: const Text('Log in'),
+            ),
             TextField(
               key: const Key('email'),
               controller: TextEditingController(text: 'a@example.com'),
@@ -102,6 +108,8 @@ void main() {
 
     await expectText($(#total), 'Total: 3');
     await expectText($(#submit), 'Log in');
+    // The icon comes first in the tree, but its glyph is not the label.
+    await expectText($(#icon_submit), 'Log in');
     await expectText($(#email), 'a@example.com');
     await _expectFailure(() => expectText($(#total), 'Total: 4'));
   });
