@@ -10,7 +10,7 @@ scenarios:
       - tap: login_sumbit
       - tap: ok
       - taps: Log in
-      - longPress: login_submit
+      - include: login_flow
       - see: "${greting}"
       - enterText: login_email
       - step: { name: add_to_kart, product: Limited set }

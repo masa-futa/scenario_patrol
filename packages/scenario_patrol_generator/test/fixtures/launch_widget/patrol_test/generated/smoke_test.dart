@@ -9,6 +9,8 @@ import 'package:scenario_patrol/runtime.dart';
 
 void main() {
   group('Smoke', () {
+    setUp(ignoreSemanticsEnabledChanges);
+
     patrolTest('starts', ($) async {
       // smoke.yml:5  launch
       await $.pumpWidgetAndSettle(const MyApp());
