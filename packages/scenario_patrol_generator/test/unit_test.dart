@@ -456,6 +456,19 @@ void main() {
       },
     );
 
+    test('associates the scenario directory of an existing config', () async {
+      File(
+        p.join(dir.path, 'scenario_patrol.yaml'),
+      ).writeAsStringSync('paths:\n  scenarios: qa/scenarios\n');
+      final out = IOSink(_Discard());
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      final settings = File(
+        p.join(dir.path, '.vscode/settings.json'),
+      ).readAsStringSync();
+      expect(settings, contains('qa/scenarios/**/*.yaml'));
+      expect(settings, isNot(contains('e2e/scenarios')));
+    });
+
     test('leaves existing VS Code settings alone', () async {
       final settings = File(p.join(dir.path, '.vscode/settings.json'))
         ..createSync(recursive: true)

@@ -23,8 +23,8 @@ class GenerationResult {
     this.tests,
     this.ids,
     this.files, {
-    this.schema,
-  });
+    String Function()? schema,
+  }) : _schema = schema;
 
   final ScenarioPatrolConfig config;
   final Diagnostics diags;
@@ -39,8 +39,11 @@ class GenerationResult {
   /// Number of scenario files read.
   final int files;
 
-  /// Content of [schemaPath], or null when there were errors.
-  final String? schema;
+  final String Function()? _schema;
+
+  /// Content of [schemaPath], built on first use; null when there were
+  /// errors.
+  late final String? schema = _schema?.call();
 
   Messages get messages => config.messages;
   bool get ok => !diags.hasErrors;
@@ -137,7 +140,9 @@ GenerationResult runPipeline(String root) {
     tests,
     emitTestIds(catalog),
     paths.length,
-    schema: encodeSchema(
+    // Built only when `generate` writes it: validate and --check never read
+    // the patrol source for it.
+    schema: () => encodeSchema(
       SchemaBuilder(
         catalog: catalog,
         dart: dart,

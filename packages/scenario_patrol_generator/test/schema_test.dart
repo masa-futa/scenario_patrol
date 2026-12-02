@@ -48,6 +48,27 @@ void main() {
     });
   }
 
+  test('accepts numbers as text, as validate does', () {
+    final schema = schemaFor(p.join('test', 'fixtures', 'all_steps'));
+    const yaml = '''
+feature: 2024
+vars:
+  quantity: 2
+scenarios:
+  - name: 1
+    steps:
+      - enterText: { target: search_field, text: 123456 }
+      - seeText: { target: checkout, text: 3000 }
+      - tap: 2024
+      - see: { text: 10 }
+      - log: 42
+      - step: { name: add_to_cart, product: 42 }
+''';
+    expect(errorsOf(schema, yaml), isEmpty);
+    final result = runPipeline(p.join('test', 'fixtures', 'all_steps'));
+    expect(result.ok, isTrue);
+  });
+
   group('rejects', () {
     late JsonSchema schema;
     setUpAll(() => schema = schemaFor(p.join('test', 'fixtures', 'all_steps')));
@@ -64,6 +85,7 @@ void main() {
       'an unknown parameter': 'tap: { target: checkout, timeot: 1s }',
       'a duration without a unit': 'pump: 500',
       'a wrong permission answer': 'permission: maybe',
+      'a boolean as visible text': 'tap: true',
       'a swipe direction': 'swipe: { target: checkout, direction: diagonal }',
       'an unknown custom step': 'step: add_to_kart',
       'a missing custom step argument': 'step: { name: add_to_cart }',
