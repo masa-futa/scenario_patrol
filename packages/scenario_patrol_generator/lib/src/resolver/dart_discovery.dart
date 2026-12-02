@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
 import '../config/config.dart';
+import '../emitter/test_emitter.dart' show generatedMarker;
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 import 'id_catalog.dart';
@@ -97,6 +98,9 @@ DartDiscovery discoverDart(
   for (final relative in _dartFiles(config)) {
     final content = File(config.abs(relative)).readAsStringSync();
     // Also matches prefixed annotations such as `@sp.ScenarioStep(...)`.
+    // Generated tests are skipped by their header rather than by directory,
+    // so that `paths.output: .` does not hide the whole project.
+    if (content.startsWith(generatedMarker)) continue;
     if (!content.contains('ScenarioStep') &&
         !content.contains('ScenarioLaunch')) {
       continue;
@@ -195,7 +199,12 @@ List<String> _dartFiles(ScenarioPatrolConfig config) {
       final relative = p
           .relative(entity.path, from: config.root)
           .replaceAll(r'\', '/');
-      if (p.posix.isWithin(config.output, relative)) continue;
+      // Tool and build output (.dart_tool/, build/) is never user code.
+      final segments = p.posix.split(relative);
+      if (segments.any((s) => s.startsWith('.') && s != '.' && s != '..') ||
+          segments.contains('build')) {
+        continue;
+      }
       files.add(relative);
     }
   }

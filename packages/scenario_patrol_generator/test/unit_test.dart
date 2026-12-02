@@ -90,6 +90,20 @@ void main() {
       expect(check('feature: "一行目\n# 本文の続き：　です"\n'), isEmpty);
     });
 
+    test('a quote inside a plain scalar opens no string', () {
+      expect(
+        check(
+          'feature: Press " to continue\n'
+          'scenarios:\n'
+          '  - name: "案内:　確認"\n'
+          '    steps:\n'
+          '      - launch\n',
+        ),
+        isEmpty,
+      );
+      expect(check("feature: it's \"fine\"\nnext: '案内:　確認'\n"), isEmpty);
+    });
+
     test('checks lines again after a multi-line string ends', () {
       expect(check('feature: "一行目\n  二行目"\nsteps：\n'), [
         const JaMessages().fullWidthColon,
@@ -171,6 +185,16 @@ void main() {
       testPathFor(config, 'e2e/scenarios/a.yml'),
       'patrol_test/generated/a_test.dart',
     );
+  });
+
+  test('testPathFor normalizes `.` directories', () {
+    final config = ScenarioPatrolConfig(
+      root: '/tmp',
+      scenarios: '.',
+      output: '.',
+    );
+    expect(testPathFor(config, 'login.yaml'), 'login_test.dart');
+    expect(testPathFor(config, 'e2e/a.yml'), 'e2e/a_test.dart');
   });
 
   test('isPassableType', () {
@@ -257,6 +281,28 @@ void main() {
         ),
         0,
       );
+    });
+
+    test('output `.` collides with ids_dart and is not stale', () async {
+      file('scenario_patrol.yaml').writeAsStringSync(
+        'paths:\n  output: .\n  ids_dart: sample_test.dart\n',
+      );
+      final collided = runPipeline(dir.path);
+      expect(collided.ok, isFalse);
+      expect(
+        collided.diags.all.map((d) => d.message),
+        contains(
+          const JaMessages().idsDartCollides(
+            'sample_test.dart',
+            'e2e/scenarios/sample.yaml',
+          ),
+        ),
+      );
+
+      file('scenario_patrol.yaml').writeAsStringSync('paths:\n  output: .\n');
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(file('sample_test.dart').existsSync(), isTrue);
     });
 
     test('a removed scenario deletes its generated test', () async {

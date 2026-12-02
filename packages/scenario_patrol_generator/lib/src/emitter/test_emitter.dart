@@ -1,4 +1,5 @@
 import 'package:dart_style/dart_style.dart';
+import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 
 import '../config/config.dart';
@@ -20,9 +21,14 @@ final _formatter = DartFormatter(languageVersion: Version(3, 8, 0));
 /// The `_test.dart` path for a scenario file: `e2e/scenarios/a/login.yaml`
 /// → `patrol_test/generated/a/login_test.dart`.
 String testPathFor(ScenarioPatrolConfig config, String scenarioPath) {
-  final relative = scenarioPath.substring(config.scenarios.length + 1);
+  final relative = p.posix.relative(scenarioPath, from: config.scenarios);
   final withoutExt = relative.replaceFirst(RegExp(r'\.ya?ml$'), '');
-  return '${config.output}/${withoutExt}_test.dart';
+  // Normalized, so that `output: .` yields `login_test.dart`, not
+  // `./login_test.dart`: paths are compared as strings for collisions and
+  // stale tests.
+  return p.posix.normalize(
+    p.posix.join(config.output, '${withoutExt}_test.dart'),
+  );
 }
 
 /// Writes the Dart test file for [file].

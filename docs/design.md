@@ -470,7 +470,7 @@ Future<void> addToCart(
 
 ### Discovery
 
-- At generation time, Dart files under `paths.steps` and the directory that holds `paths.output` (`patrol_test/`, excluding generated files) are parsed with `package:analyzer` to list functions annotated with `@ScenarioStep`
+- At generation time, Dart files under `paths.steps` and the directory that holds `paths.output` (`patrol_test/`, skipping files that start with the generated header, hidden directories such as `.dart_tool/`, and `build/`) are parsed with `package:analyzer` to list functions annotated with `@ScenarioStep`
 - Only the syntax tree is used, without type resolution, so discovery is fast, needs no Flutter SDK and works across analyzer versions. Annotations are matched by name
 - The list drives YAML validation (unknown names, missing required arguments, type mismatches) and JSON Schema completion
 - `description` and parameter docs (Dart doc comments) are shown in editor completion and the `steps` command

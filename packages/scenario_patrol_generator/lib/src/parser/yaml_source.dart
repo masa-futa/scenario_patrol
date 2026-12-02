@@ -146,8 +146,7 @@ void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
       }
       continue;
     }
-    final atScalarStart = prev.isEmpty || RegExp(r'[\s\[{,:]').hasMatch(prev);
-    if ((c == '"' || c == "'") && atScalarStart) {
+    if ((c == '"' || c == "'") && _startsScalar(line, i)) {
       quote = c;
       out.write(' ');
     } else if (c == '#' && (prev.isEmpty || RegExp(r'\s').hasMatch(prev))) {
@@ -158,4 +157,24 @@ void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
     }
   }
   return (out.toString(), quote);
+}
+
+/// Whether a scalar can start at [i]: at the start of the line, after
+/// `[` `{` `,`, or after a key's `:` or a list's `-` followed by a space.
+/// A quote anywhere else is part of a plain scalar (`Press " to continue`).
+bool _startsScalar(String line, int i) {
+  var j = i - 1;
+  while (j >= 0 && (line[j] == ' ' || line[j] == '\t')) {
+    j--;
+  }
+  if (j < 0) return true;
+  final c = line[j];
+  if (c == '[' || c == '{' || c == ',') return true;
+  final spaced = j < i - 1;
+  if (c == ':' && spaced) return true;
+  if (c == '-' && spaced) {
+    // A list marker: only indentation or other markers before it.
+    return line.substring(0, j).trim().replaceAll('-', '').trim().isEmpty;
+  }
+  return false;
 }
