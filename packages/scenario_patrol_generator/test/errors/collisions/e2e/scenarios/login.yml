@@ -1,0 +1,5 @@
+feature: Login again
+scenarios:
+  - name: same output file
+    steps:
+      - see: Hello

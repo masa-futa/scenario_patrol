@@ -1,0 +1,169 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import 'config/config.dart';
+import 'emitter/test_emitter.dart';
+import 'model/model.dart';
+import 'parser/yaml_source.dart';
+import 'resolver/dart_discovery.dart';
+import 'resolver/id_catalog.dart';
+import 'resolver/scenario_resolver.dart';
+import 'steps/registry.dart';
+import 'validator/diagnostic.dart';
+import 'validator/messages.dart';
+
+/// The result of running the pipeline on a project.
+class GenerationResult {
+  GenerationResult(this.config, this.diags, this.tests, this.ids, this.files);
+
+  final ScenarioPatrolConfig config;
+  final Diagnostics diags;
+
+  /// Generated test files: path relative to the root → content. Empty when
+  /// there were errors.
+  final Map<String, String> tests;
+
+  /// Content of `lib/test_ids.g.dart`, or null when there were errors.
+  final String? ids;
+
+  /// Number of scenario files read.
+  final int files;
+
+  Messages get messages => config.messages;
+  bool get ok => !diags.hasErrors;
+}
+
+/// Parse → resolve → validate → emit, for the project at [root].
+///
+/// If any error is found, nothing is emitted and every error is reported.
+GenerationResult runPipeline(String root) {
+  final diags = Diagnostics();
+  final config = ScenarioPatrolConfig.load(root, diags);
+  if (!config.usable) {
+    return GenerationResult(config, diags, const {}, null, 0);
+  }
+  final msg = config.messages;
+
+  final catalog = IdCatalog.load(config, diags, msg);
+  final dart = discoverDart(
+    config,
+    diags,
+    msg,
+    builtInSteps: reservedStepNames,
+    needLaunch: config.launch == LaunchMode.function,
+  );
+
+  final resolver = ScenarioResolver(
+    config: config,
+    catalog: catalog,
+    dart: dart,
+    diags: diags,
+    msg: msg,
+  );
+  // A mistyped directory must not look like "no scenarios", which would let
+  // `generate` delete every generated test.
+  if (!Directory(config.abs(config.scenarios)).existsSync()) {
+    diags.error(
+      msg.scenariosDirMissing(config.scenarios),
+      path: configFileName,
+    );
+  }
+  final paths = _scenarioFiles(config);
+  if (paths.isEmpty) {
+    diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
+    // Kept on purpose (see staleTests), but say so: `generate --check` would
+    // otherwise pass while they are still run.
+    final leftover = generatedTests(config);
+    if (leftover.isNotEmpty) {
+      diags.warning(
+        msg.leftoverTests(leftover.length, config.output),
+        path: config.output,
+      );
+    }
+  }
+  // `login.yaml` and `login.yml` would both become `login_test.dart`.
+  final outputs = <String, String>{};
+  for (final path in paths) {
+    final output = testPathFor(config, path);
+    final other = outputs[output];
+    if (other != null) {
+      diags.error(msg.duplicateOutput(output, other), path: path);
+    } else {
+      outputs[output] = path;
+    }
+  }
+
+  // The identifier constants must not land on a test file either.
+  if (outputs[config.idsDart] case final other?) {
+    diags.error(
+      msg.idsDartCollides(config.idsDart, other),
+      path: configFileName,
+    );
+  }
+
+  final files = <ScenarioFile>[];
+  for (final path in paths) {
+    final content = File(config.abs(path)).readAsStringSync();
+    final source = parseYaml(path, content, diags, msg);
+    final file = resolver.resolve(source);
+    if (file != null) files.add(file);
+  }
+
+  if (diags.hasErrors) {
+    return GenerationResult(config, diags, const {}, null, paths.length);
+  }
+  final tests = {
+    for (final file in files)
+      testPathFor(config, file.path): emitTestFile(file, config, dart.launch),
+  };
+  return GenerationResult(
+    config,
+    diags,
+    tests,
+    emitTestIds(catalog),
+    paths.length,
+  );
+}
+
+List<String> _scenarioFiles(ScenarioPatrolConfig config) {
+  final dir = Directory(config.abs(config.scenarios));
+  if (!dir.existsSync()) return const [];
+  return [
+    for (final entity in dir.listSync(recursive: true))
+      if (entity is File && RegExp(r'\.ya?ml$').hasMatch(entity.path))
+        p.relative(entity.path, from: config.root).replaceAll(r'\', '/'),
+  ]..sort();
+}
+
+/// Files under the output directory that a previous run generated but this
+/// run did not (their YAML was deleted or renamed).
+///
+/// Nothing is stale when no scenario file was read: deleting every generated
+/// test should take an explicit action, not an empty directory.
+List<String> staleTests(GenerationResult result) {
+  if (result.files == 0) return const [];
+  return [
+    for (final path in generatedTests(result.config))
+      if (!result.tests.containsKey(path)) path,
+  ];
+}
+
+/// Generated `_test.dart` files under the output directory, except the
+/// identifier constants, which are never a test even if named like one.
+List<String> generatedTests(ScenarioPatrolConfig config) {
+  final dir = Directory(config.abs(config.output));
+  if (!dir.existsSync()) return const [];
+  final found = <String>[];
+  for (final entity in dir.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('_test.dart')) continue;
+    final relative = p
+        .relative(entity.path, from: config.root)
+        .replaceAll(r'\', '/');
+    if (relative == config.idsDart) continue;
+    if (entity.readAsStringSync().startsWith(generatedMarker)) {
+      found.add(relative);
+    }
+  }
+  return found..sort();
+}

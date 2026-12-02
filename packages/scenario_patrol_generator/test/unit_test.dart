@@ -1,0 +1,432 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
+import 'package:scenario_patrol_generator/src/config/config.dart';
+import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
+import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
+import 'package:scenario_patrol_generator/src/model/values.dart';
+import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
+import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
+import 'package:scenario_patrol_generator/src/resolver/values.dart';
+import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
+import 'package:scenario_patrol_generator/src/validator/messages.dart';
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+void main() {
+  final ctx = EmitContext(
+    config: ScenarioPatrolConfig(root: '/tmp'),
+    launch: null,
+    outputFile: 'patrol_test/generated/a_test.dart',
+  );
+
+  ValueReader reader([Map<String, String> vars = const {}]) =>
+      ValueReader(Diagnostics(), const JaMessages(), vars: vars);
+
+  group('text', () {
+    test('expands file variables at generation time', () {
+      final text = reader({
+        'name': 'Alice',
+      }).text(loadYamlNode('Hi \${name}!'), 't');
+      expect(text!.toDart(ctx), "'Hi Alice!'");
+    });
+
+    test('a single env value becomes the constant itself', () {
+      final text = reader().text(loadYamlNode('"\${env.EMAIL}"'), 't');
+      expect(text!.toDart(ctx), '_env_EMAIL');
+      expect(text.env, {'EMAIL'});
+    });
+
+    test('mixed env values are interpolated', () {
+      final text = reader().text(loadYamlNode('"Hi \${env.NAME}"'), 't');
+      expect(text!.toDart(ctx), r"'Hi ${_env_NAME}'");
+    });
+
+    test(r"escapes quotes, backslashes and $", () {
+      final text = reader().text(loadYamlNode(r'''"it's \\ $5"'''), 't');
+      expect(text!.toDart(ctx), r"'it\'s \\ \$5'");
+    });
+
+    test('keeps numbers as written', () {
+      final text = reader().text(loadYamlNode('0123'), 't');
+      expect(text!.toDart(ctx), "'0123'");
+    });
+
+    test('reports undefined variables with suggestions', () {
+      final r = reader({'greeting': 'Hi'});
+      expect(r.text(loadYamlNode('\${greting}'), 't'), isNull);
+      expect(r.diags.all.single.suggestions, ['greeting']);
+    });
+
+    test('reports an unclosed variable', () {
+      final r = reader();
+      expect(r.text(loadYamlNode(r'Hi ${name'), 't'), isNull);
+      expect(r.diags.hasErrors, isTrue);
+    });
+  });
+
+  group('YAML preflight', () {
+    List<String> check(String yaml) {
+      final diags = Diagnostics();
+      parseYaml('a.yaml', yaml, diags, const JaMessages());
+      return [for (final d in diags.all) d.message];
+    }
+
+    test('accepts symbols inside text', () {
+      expect(check('feature: "案内:　確認"\n'), isEmpty);
+      expect(check("feature: '案内:　確認'\n"), isEmpty);
+      expect(check('see: "例: { text: \${env.NAME} }"\n'), isEmpty);
+      expect(check('steps:\n  - see: 案内：確認\n'), isEmpty);
+      expect(check('feature: Login  # 全角　スペース：コメント\n'), isEmpty);
+      expect(check("feature: it's fine\n"), isEmpty);
+      expect(check('text: |\n  一行目：　全角\n  \${env.NAME}\nnext: ok\n'), isEmpty);
+    });
+
+    test('accepts strings that continue onto the next line', () {
+      expect(check('feature: "一行目\n  案内:　確認"\nnext: ok\n'), isEmpty);
+      expect(check("feature: '一行目\n  案内:　確認'\nnext: ok\n"), isEmpty);
+      expect(check('feature: "一行目\n# 本文の続き：　です"\n'), isEmpty);
+    });
+
+    test('a quote inside a plain scalar opens no string', () {
+      expect(
+        check(
+          'feature: Press " to continue\n'
+          'scenarios:\n'
+          '  - name: "案内:　確認"\n'
+          '    steps:\n'
+          '      - launch\n',
+        ),
+        isEmpty,
+      );
+      expect(check("feature: it's \"fine\"\nnext: '案内:　確認'\n"), isEmpty);
+    });
+
+    test('uses the parser to find strings in flow maps', () {
+      expect(
+        check(
+          'feature: Login\n'
+          'scenarios:\n'
+          '  - {"name":"一行目\n'
+          '      案内:　確認", "steps":[launch]}\n',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('survives a YAML alias that refers to itself', () {
+      // `yaml` can build a list that contains itself; walking it must stop.
+      final diags = Diagnostics();
+      final source = parseYaml(
+        'a.yaml',
+        'feature: &loop [*loop]\nscenarios: []\n',
+        diags,
+        const JaMessages(),
+      );
+      expect(source.root, isNull);
+      expect(diags.all.single.message, startsWith('YAML の書き方に誤りがあります'));
+    });
+
+    test('checks lines again after a multi-line string ends', () {
+      expect(check('feature: "一行目\n  二行目"\nsteps：\n'), [
+        const JaMessages().fullWidthColon,
+      ]);
+    });
+
+    test('reports structural full-width characters', () {
+      expect(check('steps：\n  - launch\n'), [
+        const JaMessages().fullWidthColon,
+      ]);
+      expect(check('name:　value\n'), [const JaMessages().fullWidthSpace]);
+      expect(check('steps:\n　- launch\n'), [const JaMessages().fullWidthSpace]);
+    });
+
+    test('reports an unquoted variable in a flow map', () {
+      expect(check('- enterText: { target: a, text: \${env.X} }\n'), [
+        const JaMessages().unquotedVariable,
+      ]);
+    });
+
+    test('checks lines again after a block scalar ends', () {
+      expect(check('text: |\n  本文\nsteps：\n'), [
+        const JaMessages().fullWidthColon,
+      ]);
+    });
+  });
+
+  group('duration', () {
+    for (final (input, ms) in [
+      ('500ms', 500),
+      ('10s', 10000),
+      ('1.5s', 1500),
+      ('2m', 120000),
+    ]) {
+      test(input, () {
+        expect(reader().duration(loadYamlNode(input))!.milliseconds, ms);
+      });
+    }
+
+    test('a number without a unit is an error', () {
+      final r = reader();
+      expect(r.duration(loadYamlNode('10')), isNull);
+      expect(r.diags.hasErrors, isTrue);
+    });
+
+    test('emits the largest whole unit', () {
+      expect(DurationValue(120000).toDart(ctx), 'Duration(minutes: 2)');
+      expect(DurationValue(3000).toDart(ctx), 'Duration(seconds: 3)');
+      expect(DurationValue(1500).toDart(ctx), 'Duration(milliseconds: 1500)');
+    });
+  });
+
+  group('suggest', () {
+    test('finds close names', () {
+      expect(suggest('login_sumbit', ['login_submit', 'logout']), [
+        'login_submit',
+      ]);
+      expect(suggest('taps', ['tap', 'see', 'step']), ['tap']);
+    });
+
+    test('ignores distant names', () {
+      expect(suggest('checkout', ['login_submit']), isEmpty);
+    });
+  });
+
+  test('displayWidth counts Japanese as two columns', () {
+    expect(displayWidth('abc'), 3);
+    expect(displayWidth('ログイン'), 8);
+    expect(displayWidth('a：b'), 4);
+  });
+
+  test('testPathFor keeps sub-directories', () {
+    final config = ScenarioPatrolConfig(root: '/tmp');
+    expect(
+      testPathFor(config, 'e2e/scenarios/shop/cart.yaml'),
+      'patrol_test/generated/shop/cart_test.dart',
+    );
+    expect(
+      testPathFor(config, 'e2e/scenarios/a.yml'),
+      'patrol_test/generated/a_test.dart',
+    );
+  });
+
+  test('testPathFor normalizes `.` directories', () {
+    final config = ScenarioPatrolConfig(
+      root: '/tmp',
+      scenarios: '.',
+      output: '.',
+    );
+    expect(testPathFor(config, 'login.yaml'), 'login_test.dart');
+    expect(testPathFor(config, 'e2e/a.yml'), 'e2e/a_test.dart');
+  });
+
+  test('isPassableType', () {
+    for (final t in [
+      'String',
+      'int',
+      'double',
+      'bool',
+      'Duration',
+      'List<int>',
+    ]) {
+      expect(isPassableType(t), isTrue, reason: t);
+    }
+    for (final t in ['Object', 'Map<String, int>', 'List<Object>', 'num']) {
+      expect(isPassableType(t), isFalse, reason: t);
+    }
+  });
+
+  group('generate safeguards', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      // A launch function that compiles is not needed: only discovery runs.
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    File file(String path) => File(p.join(dir.path, path));
+
+    test('never overwrites a file it did not generate', () async {
+      final handWritten = file('patrol_test/generated/sample_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// my own test\n');
+      final code = await runCli(
+        ['generate'],
+        root: dir.path,
+        out: out,
+        err: out,
+      );
+      expect(code, 1);
+      expect(handWritten.readAsStringSync(), '// my own test\n');
+      expect(file('lib/test_ids.g.dart').existsSync(), isFalse);
+    });
+
+    test('a missing scenario directory is an error', () {
+      file(
+        'scenario_patrol.yaml',
+      ).writeAsStringSync('paths:\n  scenarios: e2e/scenario\n');
+      final result = runPipeline(dir.path);
+      expect(result.ok, isFalse);
+    });
+
+    test('an empty scenario directory deletes no generated test', () async {
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      final generated = file('patrol_test/generated/sample_test.dart');
+      expect(generated.existsSync(), isTrue);
+
+      file('e2e/scenarios/sample.yaml').deleteSync();
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(generated.existsSync(), isTrue);
+      expect(
+        runPipeline(dir.path).diags.all.map((d) => d.message),
+        contains(const JaMessages().leftoverTests(1, 'patrol_test/generated')),
+      );
+    });
+
+    test(
+      'check fails when the last scenario is gone but its test is committed',
+      () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect(
+          await runCli(['generate'], root: dir.path, out: out, err: out),
+          0,
+        );
+        expect(
+          await runCli(
+            ['generate', '--check'],
+            root: dir.path,
+            out: out,
+            err: out,
+          ),
+          0,
+        );
+
+        file('e2e/scenarios/sample.yaml').deleteSync();
+        expect(
+          await runCli(
+            ['generate', '--check'],
+            root: dir.path,
+            out: out,
+            err: out,
+          ),
+          1,
+        );
+        // generate itself still deletes nothing.
+        expect(
+          await runCli(['generate'], root: dir.path, out: out, err: out),
+          0,
+        );
+        expect(
+          file('patrol_test/generated/sample_test.dart').existsSync(),
+          isTrue,
+        );
+      },
+    );
+
+    test('identifier constants named like a test are never stale', () async {
+      file('scenario_patrol.yaml').writeAsStringSync(
+        'paths:\n  ids_dart: patrol_test/generated/ids_test.dart\n'
+        'commit:\n  tests: true\n',
+      );
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(file('patrol_test/generated/ids_test.dart').existsSync(), isTrue);
+      expect(
+        await runCli(
+          ['generate', '--check'],
+          root: dir.path,
+          out: out,
+          err: out,
+        ),
+        0,
+      );
+    });
+
+    test('output `.` collides with ids_dart and is not stale', () async {
+      file('scenario_patrol.yaml').writeAsStringSync(
+        'paths:\n  output: .\n  ids_dart: sample_test.dart\n',
+      );
+      final collided = runPipeline(dir.path);
+      expect(collided.ok, isFalse);
+      expect(
+        collided.diags.all.map((d) => d.message),
+        contains(
+          const JaMessages().idsDartCollides(
+            'sample_test.dart',
+            'e2e/scenarios/sample.yaml',
+          ),
+        ),
+      );
+
+      file('scenario_patrol.yaml').writeAsStringSync('paths:\n  output: .\n');
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(file('sample_test.dart').existsSync(), isTrue);
+    });
+
+    test('a removed scenario deletes its generated test', () async {
+      file('e2e/scenarios/other.yaml').writeAsStringSync(
+        'feature: Other\nscenarios:\n  - name: starts\n    steps:\n      - launch\n',
+      );
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      final other = file('patrol_test/generated/other_test.dart');
+      expect(other.existsSync(), isTrue);
+
+      file('e2e/scenarios/other.yaml').deleteSync();
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(other.existsSync(), isFalse);
+      expect(
+        file('patrol_test/generated/sample_test.dart').existsSync(),
+        isTrue,
+      );
+    });
+  });
+
+  group('init', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('scenario_patrol_'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('creates a project that generates, and never overwrites', () async {
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      final out = IOSink(_Discard());
+      expect(await runCli(['init'], root: dir.path, out: out, err: out), 0);
+
+      final launch = File(p.join(dir.path, 'patrol_test/launch.dart'));
+      expect(launch.readAsStringSync(), contains('package:shop/main.dart'));
+      expect(
+        File(p.join(dir.path, '.gitignore')).readAsStringSync(),
+        contains('/patrol_test/generated/'),
+      );
+
+      final result = runPipeline(dir.path);
+      expect(
+        result.ok,
+        isTrue,
+        reason: '${result.diags.all.map((d) => d.message)}',
+      );
+      expect(result.tests.keys, ['patrol_test/generated/sample_test.dart']);
+
+      launch.writeAsStringSync('// edited');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      expect(launch.readAsStringSync(), '// edited');
+      final gitignore = File(p.join(dir.path, '.gitignore')).readAsStringSync();
+      expect('/patrol_test/generated/'.allMatches(gitignore).length, 1);
+    });
+  });
+}
+
+class _Discard implements StreamConsumer<List<int>> {
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => stream.drain();
+  @override
+  Future<void> close() async {}
+}

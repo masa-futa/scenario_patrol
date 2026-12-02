@@ -1,0 +1,118 @@
+import '../emitter/emit_context.dart';
+import 'values.dart';
+
+/// Platforms a scenario can target.
+enum Platform {
+  android,
+  ios,
+  web,
+  macos;
+
+  static Platform? tryParse(String value) {
+    for (final p in values) {
+      if (p.name == value) return p;
+    }
+    return null;
+  }
+}
+
+/// One scenario YAML file, resolved and validated.
+class ScenarioFile {
+  ScenarioFile({
+    required this.path,
+    required this.sourceHash,
+    required this.feature,
+    required this.tags,
+    required this.platforms,
+    required this.config,
+    required this.background,
+    required this.teardown,
+    required this.scenarios,
+  });
+
+  /// Path relative to the project root, with `/` separators.
+  final String path;
+  final String sourceHash;
+  final String feature;
+  final List<String> tags;
+
+  /// Null when the file does not restrict platforms.
+  final Set<Platform>? platforms;
+
+  /// `PatrolTesterConfig` overrides: project config, then file config.
+  final TesterConfig config;
+  final List<StepCall> background;
+  final List<StepCall> teardown;
+  final List<Scenario> scenarios;
+}
+
+/// One scenario; becomes one `patrolTest`.
+class Scenario {
+  Scenario({
+    required this.name,
+    required this.tags,
+    required this.platforms,
+    required this.skip,
+    required this.skipReason,
+    required this.steps,
+  });
+
+  final String name;
+
+  /// File tags followed by the scenario's own, without duplicates.
+  final List<String> tags;
+
+  /// The effective platforms: the scenario's, else the file's, else null.
+  final Set<Platform>? platforms;
+  final bool skip;
+  final String? skipReason;
+  final List<StepCall> steps;
+}
+
+/// A step as written in YAML, with where it came from.
+class StepCall {
+  StepCall({
+    required this.line,
+    required this.source,
+    required this.step,
+    required this.env,
+  });
+
+  /// 1-based line in the YAML file.
+  final int line;
+
+  /// The step's YAML on one line, for the comment above the generated code.
+  final String source;
+  final ResolvedStep step;
+
+  /// `--dart-define` names the step reads through `${env.NAME}`.
+  final Set<String> env;
+}
+
+/// A step after resolution; knows how to write its Dart code.
+abstract class ResolvedStep {
+  /// Dart statements for this step, without the source comment.
+  String emit(EmitContext ctx);
+
+  /// `--dart-define` names this step reads.
+  Set<String> get env => const {};
+}
+
+/// `PatrolTesterConfig` values, in a fixed order.
+class TesterConfig {
+  TesterConfig([Map<String, DartValue>? values]) : values = {...?values};
+
+  static const keys = [
+    'existsTimeout',
+    'visibleTimeout',
+    'settleTimeout',
+    'settlePolicy',
+  ];
+
+  final Map<String, DartValue> values;
+
+  TesterConfig merge(TesterConfig other) =>
+      TesterConfig({...values, ...other.values});
+
+  bool get isEmpty => values.isEmpty;
+}

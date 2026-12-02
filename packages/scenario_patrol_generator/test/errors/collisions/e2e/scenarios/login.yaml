@@ -1,0 +1,12 @@
+feature: Login
+platforms: [android]
+
+background:
+  - launch
+  - permission: allow
+
+scenarios:
+  - name: runs on web too
+    platforms: [web]
+    steps:
+      - see: Hello

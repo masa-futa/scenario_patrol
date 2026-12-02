@@ -1,0 +1,11 @@
+scenario_patrol.yaml error
+  paths.ids_dart の patrol_test/generated/login_test.dart は、e2e/scenarios/login.yaml から生成されるテストと同じファイルです。別のパスにしてください。
+
+scenario_patrol.yaml:2:10 error
+  paths.steps の "../shared/steps" はプロジェクトの外を指しています。プロジェクト内の相対パスを書いてください。
+
+  1 | paths:
+  2 |   steps: ../shared/steps
+    |          ^^^^^^^^^^^^^^^
+
+エラー 2 件、警告 0 件

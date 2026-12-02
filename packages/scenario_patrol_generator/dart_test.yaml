@@ -1,0 +1,4 @@
+paths:
+  - test/error_test.dart
+  - test/snapshot_test.dart
+  - test/unit_test.dart

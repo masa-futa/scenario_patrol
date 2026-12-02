@@ -1,0 +1,18 @@
+# scenario_patrol の設定
+paths:
+  scenarios: e2e/scenarios
+  ids: e2e/test_ids.yaml
+  steps: patrol_test/steps
+  output: patrol_test/generated
+  ids_dart: lib/test_ids.g.dart
+
+commit:
+  tests: true                       # the example commits generated tests so they can be read on GitHub
+  ids: true
+
+app:
+  launch: function
+  locale: en
+
+messages:
+  locale: ja

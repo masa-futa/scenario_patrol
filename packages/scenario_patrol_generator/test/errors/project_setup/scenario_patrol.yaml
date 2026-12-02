@@ -1,0 +1,9 @@
+paths:
+  scenario: e2e/scenarios
+app:
+  launch: function
+config:
+  visibleTimeout: 10
+  settlePolicy: always
+defaults:
+  timeout: 10s

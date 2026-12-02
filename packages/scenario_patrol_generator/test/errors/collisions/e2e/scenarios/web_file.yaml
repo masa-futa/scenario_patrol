@@ -1,0 +1,13 @@
+# The file says web, but every scenario overrides it to android, so the
+# permission step in background is fine and must not be reported.
+feature: Overridden
+platforms: [web]
+
+background:
+  - permission: allow
+
+scenarios:
+  - name: android only
+    platforms: [android]
+    steps:
+      - step: private_step

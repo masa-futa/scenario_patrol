@@ -1,0 +1,81 @@
+import 'package:path/path.dart' as p;
+
+import '../config/config.dart';
+import '../resolver/dart_discovery.dart';
+
+/// What step emitters need while writing one test file.
+class EmitContext {
+  EmitContext({
+    required this.config,
+    required this.launch,
+    required this.outputFile,
+  });
+
+  final ScenarioPatrolConfig config;
+
+  /// The launch function, when `app.launch` is `function`.
+  final LaunchFunction? launch;
+
+  /// Path of the file being written, relative to the project root.
+  final String outputFile;
+
+  /// Import URIs, mapped to their prefix (null for none).
+  final Map<String, String?> imports = {};
+
+  void addImport(String uri, {String? prefix}) => imports[uri] = prefix;
+
+  final Map<String, String> _projectPrefixes = {};
+
+  /// Imports the Dart file at [projectPath] (relative to the project root)
+  /// with a path relative to the generated file, and returns its import
+  /// prefix.
+  ///
+  /// Custom steps and the launch function are always called through a
+  /// prefix (`cart_steps.addToCart($)`), so their names never clash with
+  /// the generated `background` / `teardown` functions, the runtime helpers
+  /// or each other. The prefix is the file name, made unique in this file.
+  String importProjectFile(String projectPath) {
+    final known = _projectPrefixes[projectPath];
+    if (known != null) return known;
+    var base = p.posix
+        .basenameWithoutExtension(projectPath)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+    if (!RegExp(r'^[a-z]').hasMatch(base)) base = 'f_$base';
+    var prefix = base;
+    for (var n = 2; !_prefixAvailable(prefix); n++) {
+      prefix = '${base}_$n';
+    }
+    _projectPrefixes[projectPath] = prefix;
+    final from = p.posix.dirname(outputFile);
+    addImport(p.posix.relative(projectPath, from: from), prefix: prefix);
+    return prefix;
+  }
+
+  bool _prefixAvailable(String prefix) =>
+      !_projectPrefixes.containsValue(prefix) &&
+      !imports.containsValue(prefix) &&
+      !_takenNames.contains(prefix);
+
+  /// Names a prefix cannot be or must not shadow: Dart reserved words,
+  /// built-in identifiers (`get`, `extension`, ... cannot be import
+  /// prefixes), `await` / `yield`, and the names the generated file itself
+  /// declares or uses.
+  static const _takenNames = {
+    // Generated code
+    'app', 'background', 'teardown', 'main', 'group', 'expect',
+    'notOnPlatform',
+    // Reserved words
+    'assert', 'break', 'case', 'catch', 'class', 'const', 'continue',
+    'default', 'do', 'else', 'enum', 'extends', 'false', 'final', 'finally',
+    'for', 'if', 'in', 'is', 'new', 'null', 'rethrow', 'return', 'super',
+    'switch', 'this', 'throw', 'true', 'try', 'var', 'void', 'while', 'with',
+    // Built-in identifiers
+    'abstract', 'as', 'covariant', 'deferred', 'dynamic', 'export',
+    'extension', 'external', 'factory', 'function', 'get', 'implements',
+    'import', 'interface', 'late', 'library', 'mixin', 'operator', 'part',
+    'required', 'set', 'static', 'typedef',
+    // Not usable as identifiers inside async / generator functions
+    'await', 'yield',
+  };
+}
