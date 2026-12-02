@@ -1,0 +1,32 @@
+e2e/scenarios/login.yaml:6:5 warning
+  permission only works on android / ios; it does nothing on web in platforms.
+
+  5 |   - launch
+  6 |   - permission: allow
+    |     ^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yml error
+  This file and e2e/scenarios/login.yaml would both be written to patrol_test/generated/login_test.dart. Rename one of them.
+
+e2e/test_ids.yaml:3:3 error
+  The identifiers "switch_id" and "switch" (e2e/test_ids.yaml:2) would both become the constant TestIds.switchId. Rename one of them.
+
+  2 |   switch: Settings switch
+  3 |   switch_id: Another switch, which also becomes TestIds.switchId
+    |   ^^^^^^^^^
+
+patrol_test/launch.dart:6:14 error
+  The function _launchApp starts with _, so generated tests cannot call it. Remove the leading _.
+
+  5 | @ScenarioLaunch()
+  6 | Future<void> _launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {}
+    |              ^^^^^^^^^^
+
+patrol_test/steps/private_steps.dart:5:14 error
+  The function _privateStep starts with _, so generated tests cannot call it. Remove the leading _.
+
+  4 | @ScenarioStep('private_step')
+  5 | Future<void> _privateStep(PatrolIntegrationTester $) async {}
+    |              ^^^^^^^^^^^^
+
+4 errors, 1 warning

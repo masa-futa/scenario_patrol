@@ -1,0 +1,93 @@
+e2e/scenarios/home.yaml:7:9 warning
+  permission only works on android / ios; it does nothing on web in platforms.
+
+  6 |       - launch
+  7 |       - permission: allow
+    |         ^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/home.yaml:8:22 error
+  Finding elements by type (widget type) is planned for a later version. Use id or text.
+
+  7 |       - permission: allow
+  8 |       - see: { type: ElevatedButton }
+    |                      ^^^^^^^^^^^^^^^
+
+e2e/scenarios/home.yaml:9:9 error
+  "tap" needs a value. Example: tap: login_submit
+
+  8 |       - see: { type: ElevatedButton }
+  9 |       - tap
+    |         ^^^
+
+e2e/scenarios/home.yaml:10:20 error
+  "enterText" is missing the required key "text".
+
+   9 |       - tap
+  10 |       - enterText: { target: login_submit }
+     |                    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/home.yaml:11:5 error
+  The scenario is missing the required key "name".
+
+  10 |       - enterText: { target: login_submit }
+  11 |   - steps:
+     |     ^^^^^^
+
+e2e/test_ids.yaml:3:3 error
+  Write the identifier "LoginEmail" in lowercase snake_case (for example login_submit).
+
+  2 |   login_submit: ログインボタン
+  3 |   LoginEmail: メールアドレス欄
+    |   ^^^^^^^^^^
+
+e2e/test_ids.yaml:5:3 error
+  The identifier "login_submit" is already defined at e2e/test_ids.yaml:2. Identifiers must be unique across the catalog.
+
+  4 | cart:
+  5 |   login_submit: 重複
+    |   ^^^^^^^^^^^^
+
+e2e/test_ids.yaml:6:9 error
+  List "identifier: description" under each category.
+  Example:
+  auth:
+    login_submit: Log in button
+
+  5 |   login_submit: 重複
+  6 | broken: just a string
+    |         ^^^^^^^^^^^^^
+
+patrol_test error
+  No launch function annotated with @ScenarioLaunch was found in patrol_test.
+  dart run scenario_patrol init creates a patrol_test/launch.dart template.
+
+scenario_patrol.yaml:2:3 error
+  paths has no key named "scenario".
+  Did you mean: scenarios
+
+  1 | paths:
+  2 |   scenario: e2e/scenarios
+    |   ^^^^^^^^
+
+scenario_patrol.yaml:6:19 error
+  "10" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.
+
+  5 | config:
+  6 |   visibleTimeout: 10
+    |                   ^^
+
+scenario_patrol.yaml:7:17 error
+  "always" is not allowed. Use one of settle / trySettle / noSettle.
+
+  6 |   visibleTimeout: 10
+  7 |   settlePolicy: always
+    |                 ^^^^^^
+
+scenario_patrol.yaml:8:1 error
+  scenario_patrol.yaml has no key named "defaults".
+
+  7 |   settlePolicy: always
+  8 | defaults:
+    | ^^^^^^^^
+
+12 errors, 1 warning

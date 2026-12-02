@@ -1,8 +1,14 @@
+import 'en_messages.dart';
+
 /// Every user-facing message, so a language can be added in one place.
 ///
-/// v0.1 ships Japanese only; English arrives in v0.2 (see docs/design.md).
+/// Selected by `messages.locale` in scenario_patrol.yaml: [JaMessages]
+/// (`ja`, the default) or [EnMessages] (`en`).
 abstract class Messages {
-  static Messages forLocale(String locale) => const JaMessages();
+  static const locales = ['ja', 'en'];
+
+  static Messages forLocale(String locale) =>
+      locale == 'en' ? const EnMessages() : const JaMessages();
 
   String get didYouMean;
 
@@ -124,7 +130,6 @@ abstract class Messages {
   String configMissing(String path);
   String get configMissingHint;
   String widgetLaunchNeeds(String key);
-  String get messagesLocaleNotYet;
 
   // Dart discovery
   String dartParseError(String detail);
@@ -458,8 +463,6 @@ class JaMessages implements Messages {
   @override
   String widgetLaunchNeeds(String key) =>
       'app.launch が widget / main のときは app.$key が必要です。';
-  @override
-  String get messagesLocaleNotYet => '英語のメッセージは v0.2 で対応予定です。今は日本語で表示します。';
 
   @override
   String dartParseError(String detail) => 'Dart ファイルを解析できません: $detail';

@@ -12,6 +12,7 @@ import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
 import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
 import 'package:scenario_patrol_generator/src/resolver/values.dart';
 import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
+import 'package:scenario_patrol_generator/src/validator/en_messages.dart';
 import 'package:scenario_patrol_generator/src/validator/messages.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -455,6 +456,42 @@ void main() {
         expect(jsonDecode(schema.readAsStringSync()), contains('definitions'));
       },
     );
+
+    test('init --locale en sets up an English project', () async {
+      final out = IOSink(_Discard());
+      expect(
+        await runCli(
+          ['init', '--locale', 'en'],
+          root: dir.path,
+          out: out,
+          err: out,
+        ),
+        0,
+      );
+      expect(
+        File(p.join(dir.path, 'scenario_patrol.yaml')).readAsStringSync(),
+        contains('locale: en'),
+      );
+      final result = runPipeline(dir.path);
+      expect(
+        result.ok,
+        isTrue,
+        reason: '${result.diags.all.map((d) => d.message)}',
+      );
+      expect(result.messages, isA<EnMessages>());
+      expect(result.schema, contains('Tap an element'));
+      expect(result.schema, isNot(contains('タップ')));
+
+      // Problems in the config file itself are in English as well.
+      File(
+        p.join(dir.path, 'scenario_patrol.yaml'),
+      ).writeAsStringSync('messages:\n  locale: en\npath: {}\n');
+      final broken = runPipeline(dir.path);
+      expect(
+        broken.diags.all.first.message,
+        contains('has no key named "path"'),
+      );
+    });
 
     test('leaves existing VS Code settings alone', () async {
       final settings = File(p.join(dir.path, '.vscode/settings.json'))

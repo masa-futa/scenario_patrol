@@ -12,7 +12,16 @@ import '../validator/messages.dart';
 /// `init`: creates the config file, directories, a sample scenario, the
 /// identifier catalog and the launch function template. Never overwrites.
 class InitCommand extends Command<int> {
-  InitCommand(this.root, this.out);
+  InitCommand(this.root, this.out) {
+    argParser.addOption(
+      'locale',
+      allowed: Messages.locales,
+      defaultsTo: 'ja',
+      help:
+          'Language of the templates and of validation messages '
+          '(written as messages.locale).',
+    );
+  }
 
   final String root;
   final IOSink out;
@@ -25,15 +34,21 @@ class InitCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    const msg = JaMessages();
+    final locale = argResults!.option('locale')!;
+    final en = locale == 'en';
+    final msg = Messages.forLocale(locale);
     final defaults = ScenarioPatrolConfig(root: root);
     final appPackage = _packageName() ?? 'my_app';
 
     final files = <String, String>{
-      configFileName: _config,
-      '${defaults.scenarios}/sample.yaml': _sampleScenario,
-      defaults.ids: _testIds,
-      '${p.posix.dirname(defaults.output)}/launch.dart': _launch(appPackage),
+      configFileName: en ? _configEn : _config,
+      '${defaults.scenarios}/sample.yaml': en
+          ? _sampleScenarioEn
+          : _sampleScenario,
+      defaults.ids: en ? _testIdsEn : _testIds,
+      '${p.posix.dirname(defaults.output)}/launch.dart': en
+          ? _launchEn(appPackage)
+          : _launch(appPackage),
       '${defaults.steps}/.gitkeep': '',
     };
     for (final MapEntry(:key, :value) in files.entries) {
@@ -175,6 +190,81 @@ Future<void> launchApp(PatrolIntegrationTester \$, LaunchContext ctx) async {
   // await \$.pumpWidgetAndSettle(ctx.wrap(const MyApp())); // アプリを表示
   throw UnimplementedError(
     'patrol_test/launch.dart にアプリの起動処理を書いてください',
+  );
+}
+''';
+
+const _configEn = '''
+# scenario_patrol configuration
+paths:
+  scenarios: e2e/scenarios          # scenarios (YAML)
+  ids: e2e/test_ids.yaml            # identifier catalog
+  steps: patrol_test/steps          # custom steps (Dart)
+  output: patrol_test/generated     # generated test code
+  ids_dart: lib/test_ids.g.dart     # identifier constants (used by the app)
+
+commit:
+  tests: false                      # test code is not committed (generated right before running)
+  ids: true                         # identifier constants are committed (the app build needs them)
+
+app:
+  launch: function                  # calls the launch function in patrol_test/launch.dart
+  # locale: en                      # app language during tests (passed as ctx.locale)
+
+# Patrol timeouts (the same names as PatrolTesterConfig). Patrol's defaults when omitted
+# config:
+#   visibleTimeout: 10s
+#   settlePolicy: trySettle
+
+messages:
+  locale: en                        # language of validation messages (ja / en)
+''';
+
+const _sampleScenarioEn = r'''
+feature: Sample
+
+scenarios:
+  - name: the app starts
+    steps:
+      - launch
+      # Examples:
+      # - tap: login_submit           # tap an identifier from test_ids.yaml
+      # - tap: Log in                 # tap visible text
+      # - enterText:
+      #     target: login_email
+      #     text: "${env.EMAIL}"      # passed with --dart-define=EMAIL=...
+      # - see: Welcome                # wait until visible, then check
+''';
+
+const _testIdsEn = '''
+# Identifier catalog: the app's keys, and the names scenarios use for elements
+# category:
+#   identifier: description
+#
+# auth:
+#   login_email: Email field on the login screen
+#   login_submit: Log in button
+''';
+
+String _launchEn(String appPackage) =>
+    '''
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/runtime.dart';
+
+// import 'package:$appPackage/main.dart';
+
+/// The launch function, called by the first `launch` of each scenario.
+///
+/// Run the same initialization as main() (Firebase, DI, ...), then show the
+/// app. Splitting main() into initialization and runApp lets this function
+/// call the initialization alone.
+@ScenarioLaunch()
+Future<void> launchApp(PatrolIntegrationTester \$, LaunchContext ctx) async {
+  // await bootstrap();                                    // initialization shared with main()
+  // await \$.pumpWidgetAndSettle(ctx.wrap(const MyApp())); // show the app
+  throw UnimplementedError(
+    'Write the app launch in patrol_test/launch.dart',
   );
 }
 ''';

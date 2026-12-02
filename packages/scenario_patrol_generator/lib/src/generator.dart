@@ -49,9 +49,15 @@ class GenerationResult {
 /// Parse → resolve → validate → emit, for the project at [root].
 ///
 /// If any error is found, nothing is emitted and every error is reported.
-GenerationResult runPipeline(String root) {
+///
+/// [messagesLocale] overrides `messages.locale` (for tests).
+GenerationResult runPipeline(String root, {String? messagesLocale}) {
   final diags = Diagnostics();
-  final config = ScenarioPatrolConfig.load(root, diags);
+  final config = ScenarioPatrolConfig.load(
+    root,
+    diags,
+    messagesLocale: messagesLocale,
+  );
   if (!config.usable) {
     return GenerationResult(config, diags, const {}, null, 0);
   }
@@ -173,9 +179,13 @@ class ProjectSteps {
 
 /// Loads what the schema is made of. Problems in the catalog or in custom
 /// steps are reported but do not stop it: completion helps fix them.
-ProjectSteps loadProjectSteps(String root) {
+ProjectSteps loadProjectSteps(String root, {String? messagesLocale}) {
   final diags = Diagnostics();
-  final config = ScenarioPatrolConfig.load(root, diags);
+  final config = ScenarioPatrolConfig.load(
+    root,
+    diags,
+    messagesLocale: messagesLocale,
+  );
   if (!config.usable) return ProjectSteps(config, diags, null, null, null);
   final msg = config.messages;
   final catalog = IdCatalog.load(config, diags, msg);

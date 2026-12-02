@@ -1,0 +1,416 @@
+import 'messages.dart';
+
+/// English messages (`messages.locale: en`).
+class EnMessages implements Messages {
+  const EnMessages();
+
+  @override
+  String get didYouMean => 'Did you mean';
+
+  @override
+  String yamlSyntax(String detail) => 'Invalid YAML: $detail';
+  @override
+  String get fullWidthSpace =>
+      'This line has a full-width space. Use ASCII spaces for indentation and around keys.';
+  @override
+  String get fullWidthColon =>
+      'This line has a full-width colon "：". Replace it with ":".';
+  @override
+  String get unquotedVariable =>
+      'Quote \${...} inside { }.\nExample: { target: login_email, text: "\${env.EMAIL}" }';
+  @override
+  String get emptyFile => 'The file is empty.';
+
+  @override
+  String expectedMap(String what) => 'Write $what as "key: value" pairs.';
+  @override
+  String expectedList(String what) =>
+      'Write $what as a list (lines starting with "- ").';
+  @override
+  String expectedString(String what) => 'Write $what as a string.';
+  @override
+  String expectedBool(String what) => 'Write $what as true or false.';
+  @override
+  String expectedInt(String what) => 'Write $what as an integer of 0 or more.';
+  @override
+  String expectedNumber(String what) => 'Write $what as a number.';
+  @override
+  String expectedPositiveNumber(String what) =>
+      'Write $what as a number greater than 0.';
+  @override
+  String missingKey(String key, String where) =>
+      '$where is missing the required key "$key".';
+  @override
+  String unknownKey(String key, String where) =>
+      '$where has no key named "$key".';
+  @override
+  String notYetSupported(String what, String stage) =>
+      '$what is planned for $stage and is not available in this version.';
+  @override
+  String duplicateScenario(String name) =>
+      'The scenario name "$name" is used twice. Duplicate names cannot be told apart in --name filters or reports.';
+  @override
+  String invalidPlatform(String value) =>
+      '"$value" is not a platform. Use one of android / ios / web / macos.';
+  @override
+  String invalidChoice(String value, List<String> options) =>
+      '"$value" is not allowed. Use one of ${options.join(' / ')}.';
+  @override
+  String get skipValue =>
+      'Write skip as true, or as the reason for skipping (a string).';
+
+  @override
+  String get stepShape =>
+      'Write each step as "name: value", one step per list item.';
+  @override
+  String get stepShapeHint =>
+      'Check that the value lines are indented correctly and that no "- " is missing.';
+  @override
+  String unknownStep(String name) => 'There is no step named "$name".';
+  @override
+  String plannedStep(String name, String stage) =>
+      '"$name" is planned for $stage and is not available in this version.';
+  @override
+  String stepNeedsValue(String step, String example) =>
+      '"$step" needs a value. Example: $example';
+  @override
+  String stepTakesNoValue(String step) => '"$step" takes no value.';
+  @override
+  String exampleHint(String example) => 'Example: $example';
+  @override
+  String get fileWhere => 'The top of the file';
+  @override
+  String get scenarioWhere => 'The scenario';
+  @override
+  String missingTarget(String step) =>
+      'Write the element for "$step" under target.';
+  @override
+  String permissionNotOnPlatform(String platforms) =>
+      'permission only works on android / ios; it does nothing on $platforms in platforms.';
+  @override
+  String screenshotNotOnPlatform(String platforms) =>
+      'With patrol 4.x, screenshot only works on android and web; it does nothing on $platforms in platforms (iOS is supported from patrol 5.0).';
+
+  @override
+  String nativeShortLooksLikeId(String raw) =>
+      'The short form of an OS UI element is always visible text. If "$raw" is visible text, write { text: $raw }; if it is an Android resource ID or an iOS identifier, write { id: $raw }.';
+  @override
+  String get nativeSelectorMixed =>
+      'text / textContains / id / index cannot be combined with android / ios. Use the former when both platforms match, or android / ios when they differ.';
+  @override
+  String get nativeSelectorNeedsOne =>
+      'Write one of text / textContains / id, or android / ios, to specify the element.';
+  @override
+  String nativeSelectorMissingPlatform(String platform) =>
+      'There is no selector for $platform. Add $platform: { ... }, or remove $platform from the scenario\'s platforms.';
+  @override
+  String unknownSelectorField(String field, String platform) =>
+      'The $platform selector has no field "$field".';
+  @override
+  String get patrolNotFound =>
+      'The patrol package was not found. Run flutter pub get in the project and try again.';
+  @override
+  String unknownPlatformMethod(String name, String? version) =>
+      '\$.platform has no method "$name"${version == null ? '' : ' (patrol $version)'}.';
+  @override
+  String unknownPlatformArgument(String method, String arg) =>
+      '"$method" has no argument "$arg".';
+  @override
+  String missingPlatformArgument(String method, String arg) =>
+      '"$method" needs the argument "$arg".';
+  @override
+  String nativeNotOnPlatform(String step, String platforms) =>
+      '"$step" drives Android / iOS UI, so it cannot be used on $platforms in platforms.';
+  @override
+  String platformOnlyStep(String step, String platform) =>
+      '"$step" is only available on $platform. Set the scenario\'s (or file\'s) platforms to [$platform].';
+  @override
+  String platformMethodPerPlatform(String name) =>
+      '"$name" takes different arguments on android and ios, so it can only be used in a scenario for one of them. Set platforms to [android] or [ios].';
+
+  static const _stepDescriptions = {
+    'launch': 'Start the app. Write it first in a scenario',
+    'tap': 'Tap an element (waits until it is visible)',
+    'longPress': 'Long-press an element (waits until it is visible)',
+    'enterText': 'Type into a text field. Write target and text',
+    'clear': 'Empty a text field',
+    'scrollTo': 'Scroll until an element is visible',
+    'swipe':
+        'Swipe on an element. direction is the way the finger moves (up / down / left / right)',
+    'pullToRefresh': 'Pull a list down to refresh it',
+    'see': 'Check that an element is visible (waits until it is)',
+    'notSee': 'Check that an element does not exist (does not wait)',
+    'seeCount': 'Check that exactly count elements exist (does not wait)',
+    'seeText': 'Check that the text an element shows equals text',
+    'waitUntilVisible':
+        'Wait until an element is visible (for engineers; use see otherwise)',
+    'waitUntilExists':
+        'Wait until an element exists, even off screen (for engineers)',
+    'waitGone': 'Wait until an element is gone (a loading indicator, ...)',
+    'pumpAndSettle': 'Wait until the screen settles (for engineers)',
+    'pump':
+        'Advance a fixed time, for animations that never settle (for engineers)',
+    'permission':
+        'Answer an OS permission dialog (allow / allowOnce / deny, or { location: fine | coarse }). Does nothing if no dialog is shown',
+    'screenshot': 'Take a screenshot. The value is added to the file name',
+    'log': 'Write a line to the Patrol log',
+    'nativeTap':
+        'Tap an element of OS UI (a WebView, another app, system settings, ...). The short form is visible text',
+    'nativeEnterText': 'Type into a text field of OS UI. Write target and text',
+    'openUrl': 'Open a URL (deep link)',
+    'pressHome': 'Go to the home screen',
+    'pressBack':
+        'Press the back button (Android only; set platforms to [android])',
+    'platform': "Call a method of Patrol's \$.platform (enableWifi, ...)",
+    'step': 'Call a custom step that an engineer wrote in Dart',
+  };
+  @override
+  String? stepDescription(String step) => _stepDescriptions[step];
+  @override
+  String get schemaFeature =>
+      'The feature name, used as the group name of the generated tests';
+  @override
+  String get schemaTags => 'Tags, for filtering with patrol test --tags';
+  @override
+  String get schemaPlatforms => 'Target platforms. All when omitted';
+  @override
+  String get schemaVars => r'Values used as ${name} in this file';
+  @override
+  String get schemaConfig =>
+      'Patrol timeouts and settling (the same names as PatrolTesterConfig)';
+  @override
+  String get schemaBackground => 'Steps run at the start of every scenario';
+  @override
+  String get schemaTeardown =>
+      'Steps run at the end of every scenario, even when a step fails';
+  @override
+  String get schemaScenarios => 'The scenarios. Each one becomes one test';
+  @override
+  String get schemaScenarioName =>
+      'The scenario name. Keep it unique in the file';
+  @override
+  String get schemaSkip =>
+      'true, or a reason as a string, to skip the scenario';
+  @override
+  String get schemaDuration => 'A duration with a unit: 500ms / 10s / 2m';
+  @override
+  String get schemaSettlePolicy =>
+      'Whether to wait for the screen to settle after the action (settle / trySettle / noSettle)';
+  @override
+  String get schemaVisibleText =>
+      'Visible text. Strings of only lowercase letters, digits and _ are identifiers, so write such visible text as { text: ... }';
+  @override
+  String get schemaText => 'Visible text (exact match)';
+  @override
+  String get schemaTextContains => 'Visible text (partial match)';
+  @override
+  String get schemaNativeText =>
+      'Visible text of OS UI (the short form is always visible text)';
+  @override
+  String get schemaNativeId => 'Android resource ID / iOS identifier';
+  @override
+  String schemaPlatformOnly(String platform) => '($platform only)';
+  @override
+  String schemaWritten(String path) => 'Wrote the JSON Schema to $path.';
+  @override
+  String get patrolNotFoundForSchema =>
+      'The patrol package was not found, so the schema has no list of platform: methods. Run it again after flutter pub get.';
+  @override
+  String get stepsBuiltIn => 'Built-in steps';
+  @override
+  String get stepsCustom => 'Custom steps (step:)';
+  @override
+  String stepsPlatform(String? version) =>
+      'Methods for platform:${version == null ? '' : ' (patrol $version)'}';
+
+  @override
+  String unknownIdentifier(String id, String catalog) =>
+      'The identifier "$id" is not in $catalog.';
+  @override
+  String textLooksLikeIdentifier(String id) =>
+      'Strings of only lowercase letters, digits and _ are identifiers. To use "$id" as visible text, write { text: $id }.';
+  @override
+  String get selectorNeedsOne =>
+      'Write exactly one of id / text / textContains to specify the element.';
+  @override
+  String selectorConflict(List<String> keys) =>
+      '${keys.join(' and ')} cannot be used together. Keep one of them.';
+  @override
+  String get selectorTypeNotYet =>
+      'Finding elements by type (widget type) is planned for a later version. Use id or text.';
+  @override
+  String undefinedVariable(String name) =>
+      'The variable "$name" is not defined. Add it to vars, or check its name.';
+  @override
+  String get unclosedVariable => '"\${" is not closed with "}".';
+  @override
+  String invalidVariable(String expression) =>
+      '"\${$expression}" is not a variable. Write \${name} or \${env.NAME}.';
+  @override
+  String invalidDuration(String value) =>
+      '"$value" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.';
+  @override
+  String get varValue => 'Write the values of vars as strings or numbers.';
+
+  @override
+  String unknownCustomStep(String name, String dirs) =>
+      'The custom step "$name" was not found. Check that a function annotated with @ScenarioStep(\'$name\') is in $dirs.';
+  @override
+  String missingStepArgument(String step, String arg) =>
+      'The custom step "$step" needs the argument "$arg".';
+  @override
+  String unknownStepArgument(String step, String arg) =>
+      'The custom step "$step" has no argument "$arg".';
+  @override
+  String wrongArgumentType(String arg, String type) =>
+      'Write ${typeName(type)} for the argument "$arg".';
+  @override
+  String typeName(String dartType) {
+    final list = RegExp(r'^List<(.+)>$').firstMatch(dartType);
+    if (list != null) return 'a list of ${_plural(list.group(1)!)}';
+    return switch (dartType) {
+      'String' => 'a string',
+      'int' => 'an integer',
+      'double' => 'a number',
+      'bool' => 'true or false',
+      'Duration' => 'a duration (500ms, 10s, ...)',
+      _ => dartType,
+    };
+  }
+
+  static String _plural(String dartType) => switch (dartType) {
+    'String' => 'strings',
+    'int' => 'integers',
+    'double' => 'numbers',
+    'bool' => 'booleans',
+    'Duration' => 'durations (500ms, 10s, ...)',
+    _ => dartType,
+  };
+
+  @override
+  String catalogMissing(String path) =>
+      'The identifier catalog $path does not exist. Create it, even if empty.';
+  @override
+  String get catalogCategory =>
+      'List "identifier: description" under each category.\nExample:\nauth:\n  login_submit: Log in button';
+  @override
+  String invalidIdentifierName(String name) =>
+      'Write the identifier "$name" in lowercase snake_case (for example login_submit).';
+  @override
+  String duplicateIdentifier(String name, String other) =>
+      'The identifier "$name" is already defined at $other. Identifiers must be unique across the catalog.';
+
+  @override
+  String duplicateIdConstName(
+    String name,
+    String other,
+    String location,
+    String constName,
+  ) =>
+      'The identifiers "$name" and "$other" ($location) would both become the constant TestIds.$constName. Rename one of them.';
+  @override
+  String duplicateOutput(String output, String other) =>
+      'This file and $other would both be written to $output. Rename one of them.';
+  @override
+  String pathOutsideProject(String key, String value) =>
+      '"$value" in $key points outside the project. Use a relative path inside the project.';
+  @override
+  String notGeneratedFile(String path) =>
+      '$path was not generated by scenario_patrol, so it is not overwritten. Configure another output path, or move this file.';
+  @override
+  String scenariosDirMissing(String dir) =>
+      'The scenario directory $dir does not exist. Check paths.scenarios in scenario_patrol.yaml.';
+  @override
+  String idsDartCollides(String idsDart, String scenario) =>
+      'paths.ids_dart ($idsDart) is the same file as the test generated from $scenario. Use another path.';
+  @override
+  String privateFunction(String name) =>
+      'The function $name starts with _, so generated tests cannot call it. Remove the leading _.';
+
+  @override
+  String configMissing(String path) => 'The config file $path does not exist.';
+  @override
+  String get configMissingHint =>
+      'Create it with dart run scenario_patrol init.';
+  @override
+  String widgetLaunchNeeds(String key) =>
+      'app.$key is required when app.launch is widget / main.';
+
+  @override
+  String dartParseError(String detail) => 'Cannot parse the Dart file: $detail';
+  @override
+  String get stepFirstParam =>
+      'The first parameter of a custom step must be PatrolIntegrationTester \$.';
+  @override
+  String get stepParamsNamed =>
+      'Every parameter of a custom step after the first must be named (inside { }).';
+  @override
+  String stepParamType(String name, String type) =>
+      'The type $type of the parameter "$name" cannot be passed from YAML. Use String / int / double / bool / Duration, or a List of them.';
+  @override
+  String get stepReturnType => 'A custom step must return Future<void>.';
+  @override
+  String stepNameFormat(String name) =>
+      'Write the step name "$name" in lowercase snake_case (for example add_to_cart).';
+  @override
+  String stepNameClash(String name) =>
+      'The step name "$name" is the same as a built-in step. Use another name.';
+  @override
+  String duplicateStepName(String name, String other) =>
+      'The step name "$name" is also used at $other.';
+  @override
+  String get annotationNeedsName =>
+      'Pass the step name to @ScenarioStep as a string. Example: @ScenarioStep(\'add_to_cart\')';
+  @override
+  String launchMissing(String dirs) =>
+      'No launch function annotated with @ScenarioLaunch was found in $dirs.';
+  @override
+  String get launchMissingHint =>
+      'dart run scenario_patrol init creates a patrol_test/launch.dart template.';
+  @override
+  String launchMultiple(String others) =>
+      'More than one function is annotated with @ScenarioLaunch ($others). Keep one.';
+  @override
+  String get launchSignature =>
+      'The launch function must have the form Future<void> name(PatrolIntegrationTester \$, LaunchContext ctx).';
+
+  @override
+  String noScenarios(String dir) => 'There are no scenarios (.yaml) in $dir.';
+  @override
+  String leftoverTests(int count, String dir) =>
+      'There are no scenarios, so the $count generated ${count == 1 ? 'test' : 'tests'} left in $dir ${count == 1 ? 'is' : 'are'} not deleted. Delete them by hand if they are no longer needed.';
+  @override
+  String checkOutdated(String path) =>
+      '$path does not match what the YAML generates.';
+  @override
+  String checkMissing(String path) => '$path has not been generated yet.';
+  @override
+  String checkStale(String path) => '$path has no YAML.';
+  @override
+  String get checkHint =>
+      'Run dart run scenario_patrol generate and commit the generated files.';
+  @override
+  String summary(int errors, int warnings) =>
+      '$errors ${errors == 1 ? 'error' : 'errors'}, $warnings ${warnings == 1 ? 'warning' : 'warnings'}';
+  @override
+  String generated(int tests, String idsPath) =>
+      'Generated $tests test ${tests == 1 ? 'file' : 'files'} and $idsPath.';
+  @override
+  String validated(int files) =>
+      'No problems in $files scenario ${files == 1 ? 'file' : 'files'}.';
+  @override
+  String get checkPassed => 'Generated files match the YAML.';
+  @override
+  String initCreated(String path) => 'Created: $path';
+  @override
+  String initSkipped(String path) => 'Skipped (already exists): $path';
+  @override
+  String initGitignore(String entry) => 'Added to .gitignore: $entry';
+  @override
+  String get initNext =>
+      'Next, write the app launch in patrol_test/launch.dart and run dart run scenario_patrol generate. '
+      'generate also writes the JSON Schema for completion in VS Code (needs the YAML extension by Red Hat).';
+  @override
+  String initVscodeExists(String path, String snippet) =>
+      '$path already exists, so it was left unchanged. For completion, add these settings:\n$snippet';
+}
