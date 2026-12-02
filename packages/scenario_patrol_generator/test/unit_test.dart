@@ -7,6 +7,7 @@ import 'package:scenario_patrol_generator/src/config/config.dart';
 import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
 import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
 import 'package:scenario_patrol_generator/src/model/values.dart';
+import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
 import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
 import 'package:scenario_patrol_generator/src/resolver/values.dart';
 import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
@@ -63,6 +64,44 @@ void main() {
       final r = reader();
       expect(r.text(loadYamlNode(r'Hi ${name'), 't'), isNull);
       expect(r.diags.hasErrors, isTrue);
+    });
+  });
+
+  group('YAML preflight', () {
+    List<String> check(String yaml) {
+      final diags = Diagnostics();
+      parseYaml('a.yaml', yaml, diags, const JaMessages());
+      return [for (final d in diags.all) d.message];
+    }
+
+    test('accepts symbols inside text', () {
+      expect(check('feature: "案内:　確認"\n'), isEmpty);
+      expect(check("feature: '案内:　確認'\n"), isEmpty);
+      expect(check('see: "例: { text: \${env.NAME} }"\n'), isEmpty);
+      expect(check('steps:\n  - see: 案内：確認\n'), isEmpty);
+      expect(check('feature: Login  # 全角　スペース：コメント\n'), isEmpty);
+      expect(check("feature: it's fine\n"), isEmpty);
+      expect(check('text: |\n  一行目：　全角\n  \${env.NAME}\nnext: ok\n'), isEmpty);
+    });
+
+    test('reports structural full-width characters', () {
+      expect(check('steps：\n  - launch\n'), [
+        const JaMessages().fullWidthColon,
+      ]);
+      expect(check('name:　value\n'), [const JaMessages().fullWidthSpace]);
+      expect(check('steps:\n　- launch\n'), [const JaMessages().fullWidthSpace]);
+    });
+
+    test('reports an unquoted variable in a flow map', () {
+      expect(check('- enterText: { target: a, text: \${env.X} }\n'), [
+        const JaMessages().unquotedVariable,
+      ]);
+    });
+
+    test('checks lines again after a block scalar ends', () {
+      expect(check('text: |\n  本文\nsteps：\n'), [
+        const JaMessages().fullWidthColon,
+      ]);
     });
   });
 

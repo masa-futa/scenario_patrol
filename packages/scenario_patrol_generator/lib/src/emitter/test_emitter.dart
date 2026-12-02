@@ -200,88 +200,9 @@ String emitTestIds(IdCatalog catalog) {
       out.writeln('/// ${entry.description.replaceAll('\n', ' ')}');
     }
     out.writeln(
-      'static const ${_constName(entry.name)} = Key(${dartString(entry.name)});',
+      'static const ${testIdConstName(entry.name)} = Key(${dartString(entry.name)});',
     );
   }
   out.writeln('}');
   return _formatter.format(out.toString());
 }
-
-String _constName(String snake) {
-  final parts = snake.split('_').where((s) => s.isNotEmpty).toList();
-  final name =
-      parts.first +
-      parts.skip(1).map((s) => s[0].toUpperCase() + s.substring(1)).join();
-  return _reserved.contains(name) ? '${name}Id' : name;
-}
-
-const _reserved = {
-  'abstract',
-  'as',
-  'assert',
-  'async',
-  'await',
-  'base',
-  'break',
-  'case',
-  'catch',
-  'class',
-  'const',
-  'continue',
-  'covariant',
-  'default',
-  'deferred',
-  'do',
-  'dynamic',
-  'else',
-  'enum',
-  'export',
-  'extends',
-  'extension',
-  'external',
-  'factory',
-  'false',
-  'final',
-  'finally',
-  'for',
-  'function',
-  'get',
-  'hide',
-  'if',
-  'implements',
-  'import',
-  'in',
-  'interface',
-  'is',
-  'late',
-  'library',
-  'mixin',
-  'new',
-  'null',
-  'of',
-  'on',
-  'operator',
-  'part',
-  'required',
-  'rethrow',
-  'return',
-  'sealed',
-  'set',
-  'show',
-  'static',
-  'super',
-  'switch',
-  'sync',
-  'this',
-  'throw',
-  'true',
-  'try',
-  'type',
-  'typedef',
-  'var',
-  'void',
-  'when',
-  'while',
-  'with',
-  'yield',
-};

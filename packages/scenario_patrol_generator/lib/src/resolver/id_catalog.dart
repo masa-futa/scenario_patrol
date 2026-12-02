@@ -56,6 +56,7 @@ class IdCatalog {
 
     final entries = <IdEntry>[];
     final seen = <String, IdEntry>{};
+    final constNames = <String, IdEntry>{};
     for (final MapEntry(key: categoryKey, value: categoryNode)
         in top.nodes.entries) {
       final category = (categoryKey as YamlNode).value.toString();
@@ -89,6 +90,22 @@ class IdCatalog {
           category,
           '${config.ids}:$line',
         );
+        // `switch` and `switch_id` both become `TestIds.switchId`.
+        final constName = testIdConstName(name);
+        final sameConst = constNames[constName];
+        if (sameConst != null) {
+          diags.error(
+            msg.duplicateIdConstName(
+              name,
+              sameConst.name,
+              sameConst.location,
+              constName,
+            ),
+            span: spanOf(keyNode),
+          );
+          continue;
+        }
+        constNames[constName] = entry;
         seen[name] = entry;
         entries.add(entry);
       }
@@ -96,3 +113,85 @@ class IdCatalog {
     return IdCatalog(config.ids, entries);
   }
 }
+
+/// The `TestIds` constant for identifier [snake]: `login_submit` →
+/// `loginSubmit`. Dart reserved words get an `Id` suffix (`switch` →
+/// `switchId`).
+String testIdConstName(String snake) {
+  final parts = snake.split('_').where((s) => s.isNotEmpty).toList();
+  final name =
+      parts.first +
+      parts.skip(1).map((s) => s[0].toUpperCase() + s.substring(1)).join();
+  return _reservedConstNames.contains(name) ? '${name}Id' : name;
+}
+
+const _reservedConstNames = {
+  'abstract',
+  'as',
+  'assert',
+  'async',
+  'await',
+  'base',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'covariant',
+  'default',
+  'deferred',
+  'do',
+  'dynamic',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'extension',
+  'external',
+  'factory',
+  'false',
+  'final',
+  'finally',
+  'for',
+  'function',
+  'get',
+  'hide',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'interface',
+  'is',
+  'late',
+  'library',
+  'mixin',
+  'new',
+  'null',
+  'of',
+  'on',
+  'operator',
+  'part',
+  'required',
+  'rethrow',
+  'return',
+  'sealed',
+  'set',
+  'show',
+  'static',
+  'super',
+  'switch',
+  'sync',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'type',
+  'typedef',
+  'var',
+  'void',
+  'when',
+  'while',
+  'with',
+  'yield',
+};

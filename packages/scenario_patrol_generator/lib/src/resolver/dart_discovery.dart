@@ -57,9 +57,13 @@ class LaunchFunction {
 
 /// What discovery found in the project's Dart files.
 class DartDiscovery {
-  DartDiscovery(this.steps, this.launch);
+  DartDiscovery(this.steps, this.launch, {this.rejectedSteps = const {}});
 
   final Map<String, CustomStep> steps;
+
+  /// Names of `@ScenarioStep` functions that were found but already reported
+  /// as invalid, so calls to them are not reported again as unknown.
+  final Set<String> rejectedSteps;
 
   /// Null when there is none, or more than one (both are errors).
   final LaunchFunction? launch;
@@ -86,13 +90,15 @@ DartDiscovery discoverDart(
   required bool needLaunch,
 }) {
   final steps = <String, CustomStep>{};
-  final functions = <String, String>{};
   final launches = <LaunchFunction>[];
+  final rejectedSteps = <String>{};
+  var rejectedLaunch = false;
 
   for (final relative in _dartFiles(config)) {
     final content = File(config.abs(relative)).readAsStringSync();
-    if (!content.contains('@ScenarioStep') &&
-        !content.contains('@ScenarioLaunch')) {
+    // Also matches prefixed annotations such as `@sp.ScenarioStep(...)`.
+    if (!content.contains('ScenarioStep') &&
+        !content.contains('ScenarioLaunch')) {
       continue;
     }
     final file = SourceFile.fromString(content, url: Uri.file(relative));
@@ -116,7 +122,8 @@ DartDiscovery discoverDart(
     for (final decl in result.unit.declarations) {
       if (decl is! FunctionDeclaration) continue;
       for (final annotation in decl.metadata) {
-        final name = annotation.name.name;
+        // `ScenarioStep`, or `sp.ScenarioStep` with an import prefix.
+        final name = annotation.name.name.split('.').last;
         if (name == 'ScenarioStep') {
           final step = _readStep(
             decl,
@@ -127,7 +134,13 @@ DartDiscovery discoverDart(
             msg,
             builtInSteps: builtInSteps,
           );
-          if (step == null) continue;
+          if (step == null) {
+            final name = _stringArgument(
+              annotation.arguments?.toSource() ?? '',
+            );
+            if (name != null) rejectedSteps.add(name);
+            continue;
+          }
           final previous = steps[step.name];
           if (previous != null) {
             diags.error(
@@ -136,19 +149,14 @@ DartDiscovery discoverDart(
             );
             continue;
           }
-          final otherFn = functions[step.function];
-          if (otherFn != null) {
-            diags.error(
-              msg.duplicateStepFunction(step.function, otherFn),
-              span: _nameSpan(file, decl),
-            );
-            continue;
-          }
-          functions[step.function] = step.location;
           steps[step.name] = step;
         } else if (name == 'ScenarioLaunch') {
           final launch = _readLaunch(decl, relative, file, diags, msg);
-          if (launch != null) launches.add(launch);
+          if (launch != null) {
+            launches.add(launch);
+          } else {
+            rejectedLaunch = true;
+          }
         }
       }
     }
@@ -157,11 +165,14 @@ DartDiscovery discoverDart(
   LaunchFunction? launch;
   if (needLaunch) {
     if (launches.isEmpty) {
-      diags.error(
-        msg.launchMissing(config.dartSearchDirs.join(', ')),
-        path: config.dartSearchDirs.first,
-        hint: msg.launchMissingHint,
-      );
+      // An invalid launch function was already reported where it is.
+      if (!rejectedLaunch) {
+        diags.error(
+          msg.launchMissing(config.dartSearchDirs.join(', ')),
+          path: config.dartSearchDirs.first,
+          hint: msg.launchMissingHint,
+        );
+      }
     } else if (launches.length > 1) {
       diags.error(
         msg.launchMultiple(launches.map((l) => l.location).join(', ')),
@@ -171,7 +182,7 @@ DartDiscovery discoverDart(
       launch = launches.single;
     }
   }
-  return DartDiscovery(steps, launch);
+  return DartDiscovery(steps, launch, rejectedSteps: rejectedSteps);
 }
 
 List<String> _dartFiles(ScenarioPatrolConfig config) {
@@ -216,6 +227,15 @@ CustomStep? _readStep(
     ok = false;
   } else if (builtInSteps.contains(name)) {
     diags.error(msg.stepNameClash(name), span: _span(file, annotation));
+    ok = false;
+  }
+
+  // Generated tests live in another library and cannot call private names.
+  if (decl.name.lexeme.startsWith('_')) {
+    diags.error(
+      msg.privateFunction(decl.name.lexeme),
+      span: _nameSpan(file, decl),
+    );
     ok = false;
   }
 
@@ -294,6 +314,14 @@ LaunchFunction? _readLaunch(
       _parameterType(params[1]) == 'LaunchContext';
   if (!ok) {
     diags.error(msg.launchSignature, span: _nameSpan(file, decl));
+    return null;
+  }
+  // Generated tests live in another library and cannot call private names.
+  if (decl.name.lexeme.startsWith('_')) {
+    diags.error(
+      msg.privateFunction(decl.name.lexeme),
+      span: _nameSpan(file, decl),
+    );
     return null;
   }
   return LaunchFunction(

@@ -65,6 +65,18 @@ GenerationResult runPipeline(String root) {
   if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
   }
+  // `login.yaml` and `login.yml` would both become `login_test.dart`.
+  final outputs = <String, String>{};
+  for (final path in paths) {
+    final output = testPathFor(config, path);
+    final other = outputs[output];
+    if (other != null) {
+      diags.error(msg.duplicateOutput(output, other), path: path);
+    } else {
+      outputs[output] = path;
+    }
+  }
+
   final files = <ScenarioFile>[];
   for (final path in paths) {
     final content = File(config.abs(path)).readAsStringSync();

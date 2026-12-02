@@ -18,3 +18,7 @@ Future<void> addToCart(
 /// Empties the cart.
 @ScenarioStep('clear_cart')
 Future<void> clearCart(PatrolIntegrationTester $) async {}
+
+/// A Dart function named like the generated `background` function.
+@ScenarioStep('refresh_background')
+Future<void> background(PatrolIntegrationTester $) async {}

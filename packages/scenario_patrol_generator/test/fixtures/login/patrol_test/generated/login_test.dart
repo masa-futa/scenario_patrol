@@ -5,7 +5,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
 import 'package:scenario_patrol/runtime.dart';
-import '../launch.dart';
+import '../launch.dart' as launch;
 
 const _env_EMAIL = String.fromEnvironment('EMAIL');
 const _env_PASSWORD = String.fromEnvironment('PASSWORD');
@@ -20,7 +20,7 @@ void main() {
   group('Login', () {
     Future<void> background(PatrolIntegrationTester $) async {
       // login.yaml:10  launch
-      await launchApp($, LaunchContext(locale: 'ja'));
+      await launch.launchApp($, LaunchContext(locale: 'ja'));
     }
 
     patrolTest(

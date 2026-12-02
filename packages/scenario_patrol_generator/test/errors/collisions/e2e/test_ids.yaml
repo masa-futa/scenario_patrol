@@ -1,0 +1,3 @@
+settings:
+  switch: Settings switch
+  switch_id: Another switch, which also becomes TestIds.switchId

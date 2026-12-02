@@ -65,6 +65,14 @@ abstract class Messages {
   String get catalogCategory;
   String invalidIdentifierName(String name);
   String duplicateIdentifier(String name, String other);
+  String duplicateIdConstName(
+    String name,
+    String other,
+    String location,
+    String constName,
+  );
+  String duplicateOutput(String output, String other);
+  String privateFunction(String name);
 
   // Config
   String configMissing(String path);
@@ -81,7 +89,6 @@ abstract class Messages {
   String stepNameFormat(String name);
   String stepNameClash(String name);
   String duplicateStepName(String name, String other);
-  String duplicateStepFunction(String name, String other);
   String get annotationNeedsName;
   String launchMissing(String dirs);
   String get launchMissingHint;
@@ -247,6 +254,21 @@ class JaMessages implements Messages {
       '識別子 "$name" は $other ですでに定義されています。識別子はカタログ全体で一意にしてください。';
 
   @override
+  String duplicateIdConstName(
+    String name,
+    String other,
+    String location,
+    String constName,
+  ) =>
+      '識別子 "$name" と "$other"（$location）は、どちらも定数 TestIds.$constName になります。どちらかの名前を変えてください。';
+  @override
+  String duplicateOutput(String output, String other) =>
+      'このファイルと $other は、どちらも $output に出力されます。どちらかのファイル名を変えてください。';
+  @override
+  String privateFunction(String name) =>
+      '関数 $name は _ で始まる非公開の関数なので、生成されたテストから呼べません。_ を外した名前にしてください。';
+
+  @override
   String configMissing(String path) => '設定ファイル $path がありません。';
   @override
   String get configMissingHint => 'dart run scenario_patrol init で作成できます。';
@@ -278,9 +300,6 @@ class JaMessages implements Messages {
   @override
   String duplicateStepName(String name, String other) =>
       'ステップ名 "$name" は $other でも使われています。';
-  @override
-  String duplicateStepFunction(String name, String other) =>
-      '関数名 $name が $other と重複しています。生成コードから両方を呼べるよう、別の名前にしてください。';
   @override
   String get annotationNeedsName =>
       '@ScenarioStep にはステップ名を文字列で渡してください。例: @ScenarioStep(\'add_to_cart\')';

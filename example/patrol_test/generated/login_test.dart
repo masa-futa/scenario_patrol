@@ -5,8 +5,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
 import 'package:scenario_patrol/runtime.dart';
-import '../launch.dart';
-import '../steps/auth_steps.dart';
+import '../launch.dart' as launch;
+import '../steps/auth_steps.dart' as auth_steps;
 
 const _env_EMAIL = String.fromEnvironment('EMAIL');
 const _env_PASSWORD = String.fromEnvironment('PASSWORD');
@@ -21,7 +21,7 @@ void main() {
   group('ログイン', () {
     Future<void> background(PatrolIntegrationTester $) async {
       // login.yaml:9  launch
-      await launchApp($, LaunchContext(locale: 'en'));
+      await launch.launchApp($, LaunchContext(locale: 'en'));
     }
 
     patrolTest('正しいパスワードでログインできる', tags: ['smoke'], skip: notOnPlatform, (
@@ -46,7 +46,7 @@ void main() {
     ) async {
       await background($);
       // login.yaml:26  step: { name: log_in, email: user@example.com, password: wrong }
-      await logIn($, email: 'user@example.com', password: 'wrong');
+      await auth_steps.logIn($, email: 'user@example.com', password: 'wrong');
       // login.yaml:30  see: "${wrong_password}"
       await expectVisible($('Incorrect password'));
       // login.yaml:31  notSee: home_greeting

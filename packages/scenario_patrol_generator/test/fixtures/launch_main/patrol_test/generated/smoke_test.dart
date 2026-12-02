@@ -14,7 +14,7 @@ void main() {
       skip: !isOnPlatform({ScenarioPlatform.web, ScenarioPlatform.macos}),
       ($) async {
         // smoke.yaml:6  launch
-        app.main();
+        await Future<void>.sync(() => app.main());
         await $.pumpAndSettle();
         // smoke.yaml:7  see: Hello
         await expectVisible($('Hello'));

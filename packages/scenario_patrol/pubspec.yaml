@@ -16,5 +16,8 @@ dependencies:
   patrol: ">=4.10.0 <6.0.0"
   scenario_patrol_generator: ^0.1.0-dev.1
 
+dev_dependencies:
+  patrol_finders: ">=3.6.0 <4.0.0"
+
 executables:
   scenario_patrol:

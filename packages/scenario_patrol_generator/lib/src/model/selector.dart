@@ -103,6 +103,9 @@ class FlutterSelector {
     }
     if (containing != null) {
       code = '$code.containing(${containing!.toDart(ctx)})';
+      // The ancestor finder behind `containing` repeats an element once per
+      // matching descendant; count each element once before `index`.
+      if (index != null) code = 'distinctMatches($code)';
     }
     if (index != null) code = '$code.at($index)';
     return code;

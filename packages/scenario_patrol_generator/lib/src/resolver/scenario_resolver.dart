@@ -96,14 +96,6 @@ class ScenarioResolver {
       if (c != null) testerConfig = testerConfig.merge(c);
     }
 
-    final fileCtx = _context(read, filePlatforms);
-    final background = top.nodes['background'] == null
-        ? <StepCall>[]
-        : _steps(top.nodes['background']!, 'background', fileCtx, source);
-    final teardown = top.nodes['teardown'] == null
-        ? <StepCall>[]
-        : _steps(top.nodes['teardown']!, 'teardown', fileCtx, source);
-
     final scenarios = <Scenario>[];
     final names = <String>{};
     if (top.nodes['scenarios'] case final n?) {
@@ -120,6 +112,20 @@ class ScenarioResolver {
         scenarios.add(scenario);
       }
     }
+
+    // background and teardown run in every scenario, so they are checked
+    // against every platform some scenario runs on, after scenario-level
+    // `platforms` overrides.
+    final sharedCtx = _context(
+      read,
+      _unionPlatforms([for (final s in scenarios) s.platforms], filePlatforms),
+    );
+    final background = top.nodes['background'] == null
+        ? <StepCall>[]
+        : _steps(top.nodes['background']!, 'background', sharedCtx, source);
+    final teardown = top.nodes['teardown'] == null
+        ? <StepCall>[]
+        : _steps(top.nodes['teardown']!, 'teardown', sharedCtx, source);
 
     if (diags.errorCount > errorsBefore || feature == null) return null;
     return ScenarioFile(
@@ -200,6 +206,17 @@ class ScenarioResolver {
       skipReason: skipReason,
       steps: steps,
     );
+  }
+
+  /// Every platform in [each]; null (all platforms) if any entry is null.
+  /// Falls back to [file] when there are no scenarios.
+  static Set<Platform>? _unionPlatforms(
+    List<Set<Platform>?> each,
+    Set<Platform>? file,
+  ) {
+    if (each.isEmpty) return file;
+    if (each.any((p) => p == null)) return null;
+    return {for (final p in each) ...p!};
   }
 
   StepContext _context(ValueReader read, Set<Platform>? platforms) =>

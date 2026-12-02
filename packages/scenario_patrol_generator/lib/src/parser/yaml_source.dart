@@ -58,33 +58,52 @@ YamlSource parseYaml(
   }
 }
 
-final _fullWidthColon = RegExp(r'^\s*(?:-\s*)?[^\s:#"]+：');
+/// `key：` written with a full-width colon where `key:` was meant: only at
+/// key position (followed by a space or the end of the line), so text such as
+/// `案内：確認` is left alone.
+final _fullWidthColon = RegExp(r'^\s*(?:-\s*)?[^\s:#"]+：(?:\s|$)');
 final _unquotedVariable = RegExp(r'[{,]\s*[A-Za-z_]\w*\s*:\s*(\$\{)');
 
+/// A key line that starts a block scalar (`text: |`, `text: >-`).
+final _blockScalarStart = RegExp(r'(?:^|[\s:-])[|>][-+0-9]*\s*(?:#.*)?$');
+
 void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
+  int? blockIndent;
   for (var line = 0; line < file.lines; line++) {
     final start = file.getOffset(line);
     final end = line + 1 < file.lines ? file.getOffset(line + 1) : file.length;
-    final text = file.getText(start, end);
+    final text = file.getText(start, end).replaceAll(RegExp(r'[\r\n]+$'), '');
+    final indent = text.length - text.trimLeft().length;
+
+    // Lines inside a block scalar are text, not structure.
+    if (blockIndent != null) {
+      if (text.trim().isEmpty || indent > blockIndent) continue;
+      blockIndent = null;
+    }
     if (text.trimLeft().startsWith('#')) continue;
 
-    // A full-width space in the indentation or right after "-" / ":".
-    final structural = RegExp(r'^[ 　]*　|^\s*-　|:　');
-    final m = structural.firstMatch(text);
+    // Quoted strings and comments are text: blank them out, keeping offsets.
+    final masked = _maskTextParts(text);
+    if (_blockScalarStart.hasMatch(masked.trimRight())) blockIndent = indent;
+
+    // A full-width space in the indentation, right after "-", or right after
+    // the colon of a key (`name:　value` would be read as one string).
+    final structural = RegExp(r'^[ 　]*　|^\s*-　|^\s*(?:-\s*)?[^\s:#]+:　');
+    final m = structural.firstMatch(masked);
     if (m != null) {
-      final at = start + text.indexOf('　', m.start);
+      final at = start + masked.indexOf('　', m.start);
       diags.error(msg.fullWidthSpace, span: file.span(at, at + 1));
       continue;
     }
 
-    final colon = _fullWidthColon.firstMatch(text);
+    final colon = _fullWidthColon.firstMatch(masked);
     if (colon != null) {
-      final at = start + colon.end - 1;
+      final at = start + masked.indexOf('：', colon.start);
       diags.error(msg.fullWidthColon, span: file.span(at, at + 1));
       continue;
     }
 
-    final variable = _unquotedVariable.firstMatch(text);
+    final variable = _unquotedVariable.firstMatch(masked);
     if (variable != null) {
       final at = start + variable.start + variable.group(0)!.length - 2;
       final close = text.indexOf('}', at - start);
@@ -94,4 +113,43 @@ void _preflight(SourceFile file, Diagnostics diags, Messages msg) {
       );
     }
   }
+}
+
+/// [line] with quoted strings and a trailing comment replaced by spaces.
+///
+/// A quote only opens a string where a YAML scalar can start (line start,
+/// after whitespace or `[ { , :`), so the apostrophe in `it's` is not one.
+String _maskTextParts(String line) {
+  final out = StringBuffer();
+  String? quote;
+  for (var i = 0; i < line.length; i++) {
+    final c = line[i];
+    final prev = i == 0 ? '' : line[i - 1];
+    if (quote != null) {
+      out.write(' ');
+      if (quote == '"' && c == r'\' && i + 1 < line.length) {
+        out.write(' ');
+        i++;
+      } else if (c == quote) {
+        if (quote == "'" && i + 1 < line.length && line[i + 1] == "'") {
+          out.write(' ');
+          i++;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    final atScalarStart = prev.isEmpty || RegExp(r'[\s\[{,:]').hasMatch(prev);
+    if ((c == '"' || c == "'") && atScalarStart) {
+      quote = c;
+      out.write(' ');
+    } else if (c == '#' && (prev.isEmpty || RegExp(r'\s').hasMatch(prev))) {
+      out.write(' ' * (line.length - i));
+      break;
+    } else {
+      out.write(c);
+    }
+  }
+  return out.toString();
 }

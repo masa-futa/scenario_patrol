@@ -24,10 +24,81 @@ class EmitContext {
 
   void addImport(String uri, {String? prefix}) => imports[uri] = prefix;
 
+  final Map<String, String> _projectPrefixes = {};
+
   /// Imports the Dart file at [projectPath] (relative to the project root)
-  /// with a path relative to the generated file.
-  void importProjectFile(String projectPath) {
+  /// with a path relative to the generated file, and returns its import
+  /// prefix.
+  ///
+  /// Custom steps and the launch function are always called through a
+  /// prefix (`cart_steps.addToCart($)`), so their names never clash with
+  /// the generated `background` / `teardown` functions, the runtime helpers
+  /// or each other. The prefix is the file name, made unique in this file.
+  String importProjectFile(String projectPath) {
+    final known = _projectPrefixes[projectPath];
+    if (known != null) return known;
+    var base = p.posix
+        .basenameWithoutExtension(projectPath)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+    if (!RegExp(r'^[a-z]').hasMatch(base)) base = 'f_$base';
+    var prefix = base;
+    for (var n = 2; !_prefixAvailable(prefix); n++) {
+      prefix = '${base}_$n';
+    }
+    _projectPrefixes[projectPath] = prefix;
     final from = p.posix.dirname(outputFile);
-    addImport(p.posix.relative(projectPath, from: from));
+    addImport(p.posix.relative(projectPath, from: from), prefix: prefix);
+    return prefix;
   }
+
+  bool _prefixAvailable(String prefix) =>
+      !_projectPrefixes.containsValue(prefix) &&
+      !imports.containsValue(prefix) &&
+      !_takenNames.contains(prefix);
+
+  /// Names a prefix must not shadow: Dart reserved words and the names the
+  /// generated file itself declares or uses.
+  static const _takenNames = {
+    'app',
+    'background',
+    'teardown',
+    'main',
+    'group',
+    'expect',
+    'notOnPlatform',
+    'assert',
+    'break',
+    'case',
+    'catch',
+    'class',
+    'const',
+    'continue',
+    'default',
+    'do',
+    'else',
+    'enum',
+    'extends',
+    'false',
+    'final',
+    'finally',
+    'for',
+    'if',
+    'in',
+    'is',
+    'new',
+    'null',
+    'rethrow',
+    'return',
+    'super',
+    'switch',
+    'this',
+    'throw',
+    'true',
+    'try',
+    'var',
+    'void',
+    'while',
+    'with',
+  };
 }

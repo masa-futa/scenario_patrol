@@ -50,6 +50,8 @@ class CustomStepDefinition extends StepDefinition {
     final stepName = ctx.read.string(nameNode, 'step');
     if (stepName == null) return null;
     final step = ctx.dart.steps[stepName];
+    // Already reported where the step is defined.
+    if (step == null && ctx.dart.rejectedSteps.contains(stepName)) return null;
     if (step == null) {
       ctx.diags.error(
         ctx.msg.unknownCustomStep(
@@ -154,8 +156,8 @@ class CustomStepCall extends ResolvedStep {
 
   @override
   String emit(EmitContext ctx) {
-    ctx.importProjectFile(step.file);
+    final prefix = ctx.importProjectFile(step.file);
     final named = namedArgs(args, ctx);
-    return 'await ${step.function}(\$${named.isEmpty ? '' : ', $named'});';
+    return 'await $prefix.${step.function}(\$${named.isEmpty ? '' : ', $named'});';
   }
 }

@@ -1,0 +1,32 @@
+e2e/scenarios/login.yaml:6:5 error
+  permission は android / ios でしか使えませんが、platforms に web が含まれています。
+
+  5 |   - launch
+  6 |   - permission: allow
+    |     ^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yml error
+  このファイルと e2e/scenarios/login.yaml は、どちらも patrol_test/generated/login_test.dart に出力されます。どちらかのファイル名を変えてください。
+
+e2e/test_ids.yaml:3:3 error
+  識別子 "switch_id" と "switch"（e2e/test_ids.yaml:2）は、どちらも定数 TestIds.switchId になります。どちらかの名前を変えてください。
+
+  2 |   switch: Settings switch
+  3 |   switch_id: Another switch, which also becomes TestIds.switchId
+    |   ^^^^^^^^^
+
+patrol_test/launch.dart:6:14 error
+  関数 _launchApp は _ で始まる非公開の関数なので、生成されたテストから呼べません。_ を外した名前にしてください。
+
+  5 | @ScenarioLaunch()
+  6 | Future<void> _launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {}
+    |              ^^^^^^^^^^
+
+patrol_test/steps/private_steps.dart:5:14 error
+  関数 _privateStep は _ で始まる非公開の関数なので、生成されたテストから呼べません。_ を外した名前にしてください。
+
+  4 | @ScenarioStep('private_step')
+  5 | Future<void> _privateStep(PatrolIntegrationTester $) async {}
+    |              ^^^^^^^^^^^^
+
+エラー 5 件、警告 0 件

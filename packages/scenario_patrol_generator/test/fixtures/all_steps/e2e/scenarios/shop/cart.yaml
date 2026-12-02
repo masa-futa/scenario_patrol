@@ -24,6 +24,14 @@ scenarios:
       - tap: { textContains: "Sale (50%)" }
       - tap: { text: Delete, within: { id: item_card }, index: 1 }
       - tap: { id: item_card, containing: Alice }
+      - tap: { id: item_card, containing: Sale, index: 1 }
+      - see: "案内:　確認"
+      - see: "例: { text: ${env.USER_NAME} }"
+      - enterText:
+          target: search_field
+          text: |
+            一行目：　全角の記号を含む
+            ${env.USER_NAME}
       - enterText:
           target: search_field
           text: "Hello ${env.USER_NAME}, it's 'quoted'"
@@ -47,6 +55,8 @@ scenarios:
     platforms: [ios]
     steps:
       - step: clear_cart
+      - step: refresh_background
+      - step: { name: share_cart, to: friend }
       - step:
           name: add_to_cart
           product: "${env.PRODUCT}"

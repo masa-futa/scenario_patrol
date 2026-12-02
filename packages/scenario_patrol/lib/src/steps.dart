@@ -1,3 +1,6 @@
+import 'dart:collection';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
 
@@ -40,4 +43,34 @@ void requireEnv(Map<String, String> values) {
   if (missing.isNotEmpty) {
     fail('Pass these values with --dart-define: ${missing.join(', ')}');
   }
+}
+
+/// [finder] with each element counted once, for `index` after `containing`.
+///
+/// Flutter's ancestor finder (behind Patrol's `containing`) adds an ancestor
+/// once for every matching descendant, so a card holding two matches would
+/// take two places and shift `.at(index)`. Generated code wraps the finder
+/// with this before `.at(index)`.
+PatrolFinder distinctMatches(PatrolFinder finder) =>
+    finder.tester(_DistinctFinder(finder.finder));
+
+class _DistinctFinder extends Finder {
+  _DistinctFinder(this._parent) : super(skipOffstage: _parent.skipOffstage);
+
+  final Finder _parent;
+
+  @override
+  String describeMatch(Plurality plurality) => _parent.describeMatch(plurality);
+
+  // Required by Flutter's legacy Finder API; delegates to the parent.
+  @override
+  // ignore: deprecated_member_use
+  String get description => _parent.description;
+
+  @override
+  Iterable<Element> get allCandidates => _parent.allCandidates;
+
+  @override
+  Iterable<Element> findInCandidates(Iterable<Element> candidates) =>
+      LinkedHashSet<Element>.of(_parent.findInCandidates(candidates));
 }
