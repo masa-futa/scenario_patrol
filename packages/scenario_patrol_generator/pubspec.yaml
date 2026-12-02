@@ -15,7 +15,9 @@ dependencies:
   path: ^1.9.0
   pub_semver: ^2.1.4
   source_span: ^1.10.0
-  yaml: ^3.1.2
+  # 3.1.4 reports self-referential collections (`&a [*a]`) as an error
+  # instead of building a cycle.
+  yaml: ^3.1.4
 
 dev_dependencies:
   test: ^1.25.0

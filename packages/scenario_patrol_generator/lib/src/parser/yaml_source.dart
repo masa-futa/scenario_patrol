@@ -77,7 +77,11 @@ YamlSource parseYaml(
 /// scalar (text, not structure), according to the parsed [root].
 List<bool> _textMask(YamlNode root, int length) {
   final mask = List<bool>.filled(length, false);
+  // Defensive: never visit a node twice, even if a collection contains
+  // itself through an alias.
+  final visited = Set<YamlNode>.identity();
   void walk(YamlNode node) {
+    if (!visited.add(node)) return;
     switch (node) {
       case YamlScalar(:final style)
           when style != ScalarStyle.PLAIN && style != ScalarStyle.ANY:

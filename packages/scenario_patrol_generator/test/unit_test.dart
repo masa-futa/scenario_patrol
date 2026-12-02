@@ -116,6 +116,19 @@ void main() {
       );
     });
 
+    test('survives a YAML alias that refers to itself', () {
+      // `yaml` can build a list that contains itself; walking it must stop.
+      final diags = Diagnostics();
+      final source = parseYaml(
+        'a.yaml',
+        'feature: &loop [*loop]\nscenarios: []\n',
+        diags,
+        const JaMessages(),
+      );
+      expect(source.root, isNull);
+      expect(diags.all.single.message, startsWith('YAML の書き方に誤りがあります'));
+    });
+
     test('checks lines again after a multi-line string ends', () {
       expect(check('feature: "一行目\n  二行目"\nsteps：\n'), [
         const JaMessages().fullWidthColon,
