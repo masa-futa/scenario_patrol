@@ -16,4 +16,4 @@ dart run scenario_patrol generate
 patrol test --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 ```
 
-Running on devices needs Patrol's native setup for Android and iOS, which this example does not include yet.
+Patrol's native setup is included: Android runs through `PatrolJUnitRunner` and [`MainActivityTest`](android/app/src/androidTest/java/dev/scenariopatrol/scenario_patrol_example/MainActivityTest.java), and iOS through the `RunnerUITests` target. The commands above need `patrol_cli` 4.8.0 or later and a running emulator or simulator. CI runs them on an Android emulator (the `e2e-android` job).
