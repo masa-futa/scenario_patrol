@@ -47,9 +47,9 @@ void main() {
       skip: notOnPlatform,
       ($) async {
         await background($);
-        // login.yaml:23  enterText: { target: login_email, text: user@example.com  }
+        // login.yaml:23  enterText: { target: login_email, text: user@example.com }
         await $(#login_email).enterText('user@example.com');
-        // login.yaml:24  enterText: { target: login_password, text: wrong  }
+        // login.yaml:24  enterText: { target: login_password, text: wrong }
         await $(#login_password).enterText('wrong');
         // login.yaml:25  tap: login_submit
         await $(#login_submit).tap();

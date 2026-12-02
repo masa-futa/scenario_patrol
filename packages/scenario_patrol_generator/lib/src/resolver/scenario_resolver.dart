@@ -326,6 +326,7 @@ class ScenarioResolver {
           : '{ ${entries.join(', ')} }';
     }
     if (node is YamlList) return '[${node.nodes.map(_flow).join(', ')}]';
-    return node.span.text.replaceAll(RegExp(r'\s*\n\s*'), ' ');
+    // A plain scalar's span in a flow map can include trailing spaces.
+    return node.span.text.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
   }
 }

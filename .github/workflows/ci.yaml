@@ -22,6 +22,14 @@ jobs:
       - name: Generator tests
         working-directory: packages/scenario_patrol_generator
         run: dart test
+      - name: Runtime platform checks (as Patrol's build-time discovery runs them)
+        working-directory: packages/scenario_patrol
+        run: |
+          for platform in android ios; do
+            flutter test test/platform_test.dart \
+              --dart-define=PATROL_TEST_DISCOVERY=true \
+              --dart-define=PATROL_TEST_DISCOVERY_PLATFORM=$platform
+          done
       - name: Example tests are up to date
         working-directory: example
         run: dart run scenario_patrol generate --check

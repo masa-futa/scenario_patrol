@@ -421,7 +421,7 @@ Native actions without an alias are called by writing the `$.platform` method na
 | `step: name` / `step: { name, ...args }` | Call a custom step | Call to the engineer's Dart function | MVP |
 | `repeat: { times, steps }` | Repeat | `for` loop | v0.3 |
 | `ifVisible: { target, then, else }` | Run if visible now (does not wait) | `if (T.visible) { ... }` | v0.3 |
-| `onPlatform: { android: [...], ios: [...], web: [...], macos: [...] }` | Branch per platform | `switch (currentScenarioPlatform()) { ... }` (runtime helper; checks `kIsWeb` first, because `defaultTargetPlatform` reports the host OS on web and `dart:io`'s `Platform` is unavailable there) | v0.3 |
+| `onPlatform: { android: [...], ios: [...], web: [...], macos: [...] }` | Branch per platform | `switch (currentScenarioPlatform()) { ... }` (runtime helper built on Patrol's `patrolTargetPlatform`; `defaultTargetPlatform` reports the host OS on web, and `dart:io`'s `Platform` is unavailable there) | v0.3 |
 | `optional: [...]` | Continue on failure | `try { ... } catch (_) {}` plus a log | v0.3 |
 
 iOS foldable simulator actions, `$.platform.web` (added in 4.0) and `$.platform.macos` (added in 4.11) work in Patrol, but their APIs are still changing, so we will consider them after 1.0. Until then, scenarios with `web` or `macos` in `platforms` can only use Flutter actions and assertions.
@@ -757,23 +757,21 @@ void requireEnv(Map<String, String> values) {
 
 enum ScenarioPlatform { android, ios, web, macos }
 
-/// The platform the test is running on. Checks kIsWeb first, because
-/// defaultTargetPlatform reports the host OS on web.
+/// The platform the test run targets, from Patrol's patrolTargetPlatform
+/// (added in patrol 4.10.0), matched by name (iOS → ios).
 ScenarioPlatform currentScenarioPlatform() {
-  if (kIsWeb) return ScenarioPlatform.web;
-  return switch (defaultTargetPlatform) {
-    TargetPlatform.android => ScenarioPlatform.android,
-    TargetPlatform.iOS => ScenarioPlatform.ios,
-    TargetPlatform.macOS => ScenarioPlatform.macos,
-    final other => throw UnsupportedError('scenario_patrol does not support $other'),
-  };
+  final name = patrolTargetPlatform.name.toLowerCase();
+  for (final platform in ScenarioPlatform.values) {
+    if (platform.name == name) return platform;
+  }
+  throw UnsupportedError('scenario_patrol does not support $name');
 }
 
 bool isOnPlatform(Set<ScenarioPlatform> platforms) =>
     platforms.contains(currentScenarioPlatform());
 ```
 
-`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})`, evaluated at run time (the example shares one value because every scenario in the file has the same platforms). Scenarios without `platforms` get no `skip`. `teardown` becomes a `finally` block in each test, so it runs even when a step fails. `patrolTearDown` is not used because its callback receives no `PatrolIntegrationTester`, which teardown steps need.
+`patrolTest` accepts `tags` (a list of strings) and `skip` (a bool), so tags are passed through and, when `platforms` is set, each scenario gets `skip: !isOnPlatform({...})` (the example shares one value because every scenario in the file has the same platforms). The platform comes from Patrol's `patrolTargetPlatform`, not `defaultTargetPlatform`: build-time test discovery registers the tests once on the host to build the manifest, where `defaultTargetPlatform` is always android, and a `skip` that differs between the host and the device keeps the test from ever running. Scenarios without `platforms` get no `skip`. `teardown` becomes a `finally` block in each test, so it runs even when a step fails. `patrolTearDown` is not used because its callback receives no `PatrolIntegrationTester`, which teardown steps need.
 
 ## Packages, quality and publishing
 

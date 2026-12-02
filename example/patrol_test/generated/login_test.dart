@@ -59,7 +59,7 @@ void main() {
       await background($);
       // login.yaml:35  tap: login_submit
       await $(#login_submit).tap();
-      // login.yaml:36  see: { textContains: email  }
+      // login.yaml:36  see: { textContains: email }
       await expectVisible($(RegExp(RegExp.escape('email'))));
     });
   });

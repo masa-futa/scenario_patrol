@@ -1,24 +1,30 @@
-import 'package:flutter/foundation.dart';
+import 'package:patrol/patrol.dart';
 
 /// Platforms that scenarios can target with `platforms:`.
 enum ScenarioPlatform { android, ios, web, macos }
 
-/// The platform the test is running on.
+/// The platform the test run targets.
 ///
-/// Checks [kIsWeb] first, because [defaultTargetPlatform] reports the host
-/// operating system on web.
+/// Uses Patrol's [patrolTargetPlatform] rather than `defaultTargetPlatform`
+/// or `dart:io`'s `Platform`. Build-time test discovery registers tests once
+/// on the host to build the manifest, and those getters would describe the
+/// host there (`defaultTargetPlatform` is always android under
+/// `flutter test`). A `skip:` that disagreed between the host and the device
+/// would keep a test from ever running.
+///
+/// Matched by name (`iOS` → `ios`) rather than with an exhaustive switch, so
+/// that a platform added to [PatrolTargetPlatform] in a later Patrol version
+/// does not break compilation across the supported range.
 ScenarioPlatform currentScenarioPlatform() {
-  if (kIsWeb) return ScenarioPlatform.web;
-  return switch (defaultTargetPlatform) {
-    TargetPlatform.android => ScenarioPlatform.android,
-    TargetPlatform.iOS => ScenarioPlatform.ios,
-    TargetPlatform.macOS => ScenarioPlatform.macos,
-    final other => throw UnsupportedError(
-      'scenario_patrol does not support $other',
-    ),
-  };
+  final name = patrolTargetPlatform.name.toLowerCase();
+  for (final platform in ScenarioPlatform.values) {
+    if (platform.name == name) return platform;
+  }
+  throw UnsupportedError('scenario_patrol does not support $name');
 }
 
-/// Whether the test is running on one of [platforms].
+/// Whether the test run targets one of [platforms].
+///
+/// Generated code passes the result to `patrolTest(skip: ...)`.
 bool isOnPlatform(Set<ScenarioPlatform> platforms) =>
     platforms.contains(currentScenarioPlatform());

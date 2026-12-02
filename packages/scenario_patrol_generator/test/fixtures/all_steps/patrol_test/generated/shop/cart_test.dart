@@ -41,7 +41,7 @@ void main() {
         await background($);
         // cart.yaml:18  tap: checkout
         await $(#checkout).tap();
-        // cart.yaml:19  tap: { target: checkout, settlePolicy: noSettle, visibleTimeout: 500ms  }
+        // cart.yaml:19  tap: { target: checkout, settlePolicy: noSettle, visibleTimeout: 500ms }
         await $(#checkout).tap(
           settlePolicy: SettlePolicy.noSettle,
           visibleTimeout: Duration(milliseconds: 500),
@@ -50,15 +50,15 @@ void main() {
         await $('Log in').tap();
         // cart.yaml:21  tap: ログイン
         await $('ログイン').tap();
-        // cart.yaml:22  tap: { text: ok  }
+        // cart.yaml:22  tap: { text: ok }
         await $('ok').tap();
-        // cart.yaml:23  tap: { key: switch  }
+        // cart.yaml:23  tap: { key: switch }
         await $(Key('switch')).tap();
         // cart.yaml:24  tap: { textContains: "Sale (50%)" }
         await $(RegExp(RegExp.escape('Sale (50%)'))).tap();
-        // cart.yaml:25  tap: { text: Delete, within: { id: item_card  }, index: 1  }
+        // cart.yaml:25  tap: { text: Delete, within: { id: item_card }, index: 1 }
         await $(#item_card).$('Delete').at(1).tap();
-        // cart.yaml:26  tap: { id: item_card, containing: Alice  }
+        // cart.yaml:26  tap: { id: item_card, containing: Alice }
         await $(#item_card).containing($('Alice')).tap();
         // cart.yaml:27  enterText: { target: search_field, text: "Hello ${env.USER_NAME}, it's 'quoted'", hideKeyboard: false }
         await $(#search_field).enterText(
@@ -76,13 +76,13 @@ void main() {
         );
         // cart.yaml:38  see: Thanks
         await expectVisible($('Thanks'));
-        // cart.yaml:39  see: { target: checkout, timeout: 2s  }
+        // cart.yaml:39  see: { target: checkout, timeout: 2s }
         await expectVisible($(#checkout), timeout: Duration(seconds: 2));
         // cart.yaml:40  notSee: Error
         expect($('Error'), findsNothing);
         // cart.yaml:41  waitUntilVisible: checkout
         await $(#checkout).waitUntilVisible();
-        // cart.yaml:42  waitUntilVisible: { target: checkout, timeout: 1m  }
+        // cart.yaml:42  waitUntilVisible: { target: checkout, timeout: 1m }
         await $(#checkout).waitUntilVisible(timeout: Duration(minutes: 1));
         // cart.yaml:43  pumpAndSettle
         await $.pumpAndSettle();
