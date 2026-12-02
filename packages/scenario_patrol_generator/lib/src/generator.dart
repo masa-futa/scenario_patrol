@@ -61,6 +61,14 @@ GenerationResult runPipeline(String root) {
     diags: diags,
     msg: msg,
   );
+  // A mistyped directory must not look like "no scenarios", which would let
+  // `generate` delete every generated test.
+  if (!Directory(config.abs(config.scenarios)).existsSync()) {
+    diags.error(
+      msg.scenariosDirMissing(config.scenarios),
+      path: configFileName,
+    );
+  }
   final paths = _scenarioFiles(config);
   if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
@@ -75,6 +83,14 @@ GenerationResult runPipeline(String root) {
     } else {
       outputs[output] = path;
     }
+  }
+
+  // The identifier constants must not land on a test file either.
+  if (outputs[config.idsDart] case final other?) {
+    diags.error(
+      msg.idsDartCollides(config.idsDart, other),
+      path: configFileName,
+    );
   }
 
   final files = <ScenarioFile>[];
@@ -113,7 +129,11 @@ List<String> _scenarioFiles(ScenarioPatrolConfig config) {
 
 /// Files under the output directory that a previous run generated but this
 /// run did not (their YAML was deleted or renamed).
+///
+/// Nothing is stale when no scenario file was read: deleting every generated
+/// test should take an explicit action, not an empty directory.
 List<String> staleTests(GenerationResult result) {
+  if (result.files == 0) return const [];
   final config = result.config;
   final dir = Directory(config.abs(config.output));
   if (!dir.existsSync()) return const [];

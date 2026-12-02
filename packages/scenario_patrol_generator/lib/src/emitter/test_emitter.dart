@@ -104,7 +104,7 @@ String emitTestFile(
     if (!file.config.isEmpty) args.add('config: _config');
 
     if (scenario.skipReason != null) {
-      body.writeln('// skip: ${scenario.skipReason!.replaceAll('\n', ' ')}');
+      body.writeln('// skip: ${_line(scenario.skipReason!)}');
     }
     body.writeln('patrolTest(${args.join(', ')}, (\$) async {');
     final scenarioEnv = <String>{
@@ -133,7 +133,7 @@ String emitTestFile(
   body.writeln('}');
 
   final out = StringBuffer()
-    ..writeln('$generatedMarker $generatorVersion from ${file.path}')
+    ..writeln('$generatedMarker $generatorVersion from ${_line(file.path)}')
     ..writeln(
       '// source-hash: ${file.sourceHash} — DO NOT EDIT. '
       'Edit the YAML and run `dart run scenario_patrol generate`.',
@@ -161,9 +161,12 @@ String emitTestFile(
   return _formatter.format(out.toString());
 }
 
+/// [text] on one line, so that it cannot end a `//` comment early.
+String _line(String text) => text.replaceAll(RegExp(r'[\r\n]+'), ' ');
+
 void _writeSteps(StringBuffer body, List<StepCall> steps, EmitContext ctx) {
   for (final call in steps) {
-    body.writeln('// ${call.source}');
+    body.writeln('// ${_line(call.source)}');
     body.writeln(call.step.emit(ctx));
   }
 }
@@ -176,16 +179,16 @@ String _isOnPlatform(Set<Platform> platforms) {
 /// Writes `lib/test_ids.g.dart` from the identifier catalog.
 String emitTestIds(IdCatalog catalog) {
   final out = StringBuffer()
-    ..writeln('$generatedMarker $generatorVersion from ${catalog.path}')
+    ..writeln('$generatedMarker $generatorVersion from ${_line(catalog.path)}')
     ..writeln(
-      '// DO NOT EDIT. Edit ${catalog.path} and run `dart run scenario_patrol generate`.',
+      '// DO NOT EDIT. Edit ${_line(catalog.path)} and run `dart run scenario_patrol generate`.',
     )
     ..writeln('// ignore_for_file: type=lint')
     ..writeln()
     ..writeln("import 'package:flutter/foundation.dart';")
     ..writeln()
     ..writeln(
-      '/// Identifiers from ${catalog.path}. Use them as widget keys in the',
+      '/// Identifiers from ${_line(catalog.path)}. Use them as widget keys in the',
     )
     ..writeln(r'/// app; generated tests find them with `$(#name)`.')
     ..writeln('abstract final class TestIds {');
@@ -194,10 +197,10 @@ String emitTestIds(IdCatalog catalog) {
     if (entry.category != category) {
       if (category != null) out.writeln();
       category = entry.category;
-      out.writeln('// ${entry.category}');
+      out.writeln('// ${_line(entry.category)}');
     }
     if (entry.description.isNotEmpty) {
-      out.writeln('/// ${entry.description.replaceAll('\n', ' ')}');
+      out.writeln('/// ${_line(entry.description)}');
     }
     out.writeln(
       'static const ${testIdConstName(entry.name)} = Key(${dartString(entry.name)});',

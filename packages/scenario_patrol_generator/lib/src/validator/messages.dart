@@ -72,7 +72,11 @@ abstract class Messages {
     String constName,
   );
   String duplicateOutput(String output, String other);
+  String idsDartCollides(String idsDart, String scenario);
   String privateFunction(String name);
+  String pathOutsideProject(String key, String value);
+  String notGeneratedFile(String path);
+  String scenariosDirMissing(String dir);
 
   // Config
   String configMissing(String path);
@@ -264,6 +268,18 @@ class JaMessages implements Messages {
   @override
   String duplicateOutput(String output, String other) =>
       'このファイルと $other は、どちらも $output に出力されます。どちらかのファイル名を変えてください。';
+  @override
+  String pathOutsideProject(String key, String value) =>
+      '$key の "$value" はプロジェクトの外を指しています。プロジェクト内の相対パスを書いてください。';
+  @override
+  String notGeneratedFile(String path) =>
+      '$path は scenario_patrol が生成したファイルではないため、上書きしません。別の出力先を設定するか、このファイルを移動してください。';
+  @override
+  String scenariosDirMissing(String dir) =>
+      'シナリオのディレクトリ $dir がありません。scenario_patrol.yaml の paths.scenarios を確認してください。';
+  @override
+  String idsDartCollides(String idsDart, String scenario) =>
+      'paths.ids_dart の $idsDart は、$scenario から生成されるテストと同じファイルです。別のパスにしてください。';
   @override
   String privateFunction(String name) =>
       '関数 $name は _ で始まる非公開の関数なので、生成されたテストから呼べません。_ を外した名前にしてください。';

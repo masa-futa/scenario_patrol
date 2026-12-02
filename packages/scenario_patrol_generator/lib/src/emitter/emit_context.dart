@@ -57,48 +57,25 @@ class EmitContext {
       !imports.containsValue(prefix) &&
       !_takenNames.contains(prefix);
 
-  /// Names a prefix must not shadow: Dart reserved words and the names the
-  /// generated file itself declares or uses.
+  /// Names a prefix cannot be or must not shadow: Dart reserved words,
+  /// built-in identifiers (`get`, `extension`, ... cannot be import
+  /// prefixes), `await` / `yield`, and the names the generated file itself
+  /// declares or uses.
   static const _takenNames = {
-    'app',
-    'background',
-    'teardown',
-    'main',
-    'group',
-    'expect',
+    // Generated code
+    'app', 'background', 'teardown', 'main', 'group', 'expect',
     'notOnPlatform',
-    'assert',
-    'break',
-    'case',
-    'catch',
-    'class',
-    'const',
-    'continue',
-    'default',
-    'do',
-    'else',
-    'enum',
-    'extends',
-    'false',
-    'final',
-    'finally',
-    'for',
-    'if',
-    'in',
-    'is',
-    'new',
-    'null',
-    'rethrow',
-    'return',
-    'super',
-    'switch',
-    'this',
-    'throw',
-    'true',
-    'try',
-    'var',
-    'void',
-    'while',
-    'with',
+    // Reserved words
+    'assert', 'break', 'case', 'catch', 'class', 'const', 'continue',
+    'default', 'do', 'else', 'enum', 'extends', 'false', 'final', 'finally',
+    'for', 'if', 'in', 'is', 'new', 'null', 'rethrow', 'return', 'super',
+    'switch', 'this', 'throw', 'true', 'try', 'var', 'void', 'while', 'with',
+    // Built-in identifiers
+    'abstract', 'as', 'covariant', 'deferred', 'dynamic', 'export',
+    'extension', 'external', 'factory', 'function', 'get', 'implements',
+    'import', 'interface', 'late', 'library', 'mixin', 'operator', 'part',
+    'required', 'set', 'static', 'typedef',
+    // Not usable as identifiers inside async / generator functions
+    'await', 'yield',
   };
 }

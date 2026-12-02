@@ -6,3 +6,6 @@ shop:
 settings:
   switch: Settings switch (a Dart keyword)
   step_2_next: Next button on step 2
+  hash_code: Becomes hashCodeId, because TestIds cannot redeclare Object.hashCode
+"line\nbreak":
+  promo_banner: The category name has a line break

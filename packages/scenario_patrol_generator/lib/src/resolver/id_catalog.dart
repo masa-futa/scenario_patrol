@@ -116,13 +116,16 @@ class IdCatalog {
 
 /// The `TestIds` constant for identifier [snake]: `login_submit` →
 /// `loginSubmit`. Dart reserved words get an `Id` suffix (`switch` →
-/// `switchId`).
+/// `switchId`), and so do `Object`'s members, which a static constant
+/// cannot share a name with (`hash_code` → `hashCodeId`).
 String testIdConstName(String snake) {
   final parts = snake.split('_').where((s) => s.isNotEmpty).toList();
   final name =
       parts.first +
       parts.skip(1).map((s) => s[0].toUpperCase() + s.substring(1)).join();
-  return _reservedConstNames.contains(name) ? '${name}Id' : name;
+  return _reservedConstNames.contains(name) || _objectMembers.contains(name)
+      ? '${name}Id'
+      : name;
 }
 
 const _reservedConstNames = {
@@ -195,3 +198,5 @@ const _reservedConstNames = {
   'with',
   'yield',
 };
+
+const _objectMembers = {'hashCode', 'runtimeType', 'toString', 'noSuchMethod'};

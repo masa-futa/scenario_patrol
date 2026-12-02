@@ -57,6 +57,7 @@ scenarios:
       - step: clear_cart
       - step: refresh_background
       - step: { name: share_cart, to: friend }
+      - step: get_coupon
       - step:
           name: add_to_cart
           product: "${env.PRODUCT}"

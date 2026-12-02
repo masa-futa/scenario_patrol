@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:args/command_runner.dart';
 
+import '../emitter/test_emitter.dart';
 import '../generator.dart';
 import '../validator/diagnostic.dart';
 import '../version.dart';
@@ -85,6 +86,25 @@ class _GenerateCommand extends Command<int> {
 
   int _write(GenerationResult result) {
     final config = result.config;
+    // Only files the generator wrote may be replaced: refuse before writing
+    // anything if a planned output is a hand-written file.
+    final foreign = [
+      for (final path in [...result.tests.keys, config.idsDart])
+        if (_isForeign(config.abs(path))) path,
+    ];
+    if (foreign.isNotEmpty) {
+      final msg = result.messages;
+      for (final path in foreign) {
+        context.err.writeln(
+          formatDiagnostic(
+            Diagnostic(Severity.error, msg.notGeneratedFile(path), path: path),
+            didYouMean: msg.didYouMean,
+          ),
+        );
+      }
+      context.err.writeln(msg.summary(foreign.length, 0));
+      return 1;
+    }
     for (final MapEntry(:key, :value) in result.tests.entries) {
       _writeFile(config.abs(key), value);
     }
@@ -124,6 +144,13 @@ class _GenerateCommand extends Command<int> {
     if (diags.hasErrors) return 1;
     context.out.writeln(msg.checkPassed);
     return 0;
+  }
+
+  static bool _isForeign(String path) {
+    final file = File(path);
+    if (!file.existsSync()) return false;
+    final content = file.readAsStringSync();
+    return content.isNotEmpty && !content.startsWith(generatedMarker);
   }
 
   void _writeFile(String path, String content) {

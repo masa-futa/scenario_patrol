@@ -1,0 +1,5 @@
+feature: Login
+scenarios:
+  - name: starts
+    steps:
+      - launch

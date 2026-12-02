@@ -177,6 +177,71 @@ void main() {
     }
   });
 
+  group('generate safeguards', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      // A launch function that compiles is not needed: only discovery runs.
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    File file(String path) => File(p.join(dir.path, path));
+
+    test('never overwrites a file it did not generate', () async {
+      final handWritten = file('patrol_test/generated/sample_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// my own test\n');
+      final code = await runCli(
+        ['generate'],
+        root: dir.path,
+        out: out,
+        err: out,
+      );
+      expect(code, 1);
+      expect(handWritten.readAsStringSync(), '// my own test\n');
+      expect(file('lib/test_ids.g.dart').existsSync(), isFalse);
+    });
+
+    test('a missing scenario directory is an error', () {
+      file(
+        'scenario_patrol.yaml',
+      ).writeAsStringSync('paths:\n  scenarios: e2e/scenario\n');
+      final result = runPipeline(dir.path);
+      expect(result.ok, isFalse);
+    });
+
+    test('an empty scenario directory deletes no generated test', () async {
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      final generated = file('patrol_test/generated/sample_test.dart');
+      expect(generated.existsSync(), isTrue);
+
+      file('e2e/scenarios/sample.yaml').deleteSync();
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(generated.existsSync(), isTrue);
+    });
+
+    test('a removed scenario deletes its generated test', () async {
+      file('e2e/scenarios/other.yaml').writeAsStringSync(
+        'feature: Other\nscenarios:\n  - name: starts\n    steps:\n      - launch\n',
+      );
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      final other = file('patrol_test/generated/other_test.dart');
+      expect(other.existsSync(), isTrue);
+
+      file('e2e/scenarios/other.yaml').deleteSync();
+      expect(await runCli(['generate'], root: dir.path, out: out, err: out), 0);
+      expect(other.existsSync(), isFalse);
+      expect(
+        file('patrol_test/generated/sample_test.dart').existsSync(),
+        isTrue,
+      );
+    });
+  });
+
   group('init', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('scenario_patrol_'));

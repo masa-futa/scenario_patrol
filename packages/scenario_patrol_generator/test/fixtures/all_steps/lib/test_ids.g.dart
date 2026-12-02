@@ -26,4 +26,11 @@ abstract final class TestIds {
 
   /// Next button on step 2
   static const step2Next = Key('step_2_next');
+
+  /// Becomes hashCodeId, because TestIds cannot redeclare Object.hashCode
+  static const hashCodeId = Key('hash_code');
+
+  // line break
+  /// The category name has a line break
+  static const promoBanner = Key('promo_banner');
 }

@@ -129,7 +129,21 @@ class ScenarioPatrolConfig {
         for (final key in keys) {
           if (nodeFor(m, key) case final v?) {
             final s = read.string(v, 'paths.$key');
-            if (s != null) paths[key] = _normalize(s);
+            if (s == null) continue;
+            final normalized = _normalize(s);
+            // Generation writes and deletes files under these paths, so they
+            // must stay inside the project.
+            if (p.posix.isAbsolute(normalized) ||
+                RegExp(r'^[A-Za-z]:').hasMatch(normalized) ||
+                normalized == '..' ||
+                normalized.startsWith('../')) {
+              diags.error(
+                msg.pathOutsideProject('paths.$key', s),
+                span: spanOf(v),
+              );
+              continue;
+            }
+            paths[key] = normalized;
           }
         }
       }
