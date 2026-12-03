@@ -177,7 +177,15 @@ String _line(String text) => text.replaceAll(RegExp(r'[\r\n]+'), ' ');
 void _writeSteps(StringBuffer body, List<StepCall> steps, EmitContext ctx) {
   for (final call in steps) {
     body.writeln('// ${_line(call.source)}');
-    body.writeln(call.step.emit(ctx));
+    final code = call.step.emit(ctx);
+    if (call.step.envInFailures.isEmpty) {
+      body.writeln(code);
+    } else {
+      body
+        ..writeln('await hideSecrets(() async {')
+        ..writeln(code)
+        ..writeln('});');
+    }
   }
 }
 

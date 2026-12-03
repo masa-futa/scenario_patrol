@@ -62,8 +62,12 @@ class TextSelector extends SelectorBase {
   TextSelector(this.text);
   final DartText text;
 
+  // A text with a `--dart-define` value goes through `secretText`, which
+  // leaves the value out of the finder's description in Patrol's step log.
   @override
-  String toDart(EmitContext ctx) => '\$(${text.toDart(ctx)})';
+  String toDart(EmitContext ctx) => text.env.isEmpty
+      ? '\$(${text.toDart(ctx)})'
+      : '\$(secretText(${text.toDart(ctx)}))';
 }
 
 /// `$(RegExp(RegExp.escape('Log')))`: visible text containing a string.
@@ -75,8 +79,9 @@ class TextContainsSelector extends SelectorBase {
   final DartText text;
 
   @override
-  String toDart(EmitContext ctx) =>
-      '\$(RegExp(RegExp.escape(${text.toDart(ctx)})))';
+  String toDart(EmitContext ctx) => text.env.isEmpty
+      ? '\$(RegExp(RegExp.escape(${text.toDart(ctx)})))'
+      : '\$(secretText(${text.toDart(ctx)}, contains: true))';
 }
 
 /// A selector with its modifiers: `within`, `containing` and `index`.

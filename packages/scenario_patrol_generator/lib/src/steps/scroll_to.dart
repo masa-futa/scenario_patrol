@@ -51,6 +51,9 @@ class ScrollToStep extends ResolvedStep {
   Set<String> get env => {...target.env, ...?view?.env};
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) {
     if (args.containsKey('scrollDirection')) {
       ctx.addImport('package:flutter/widgets.dart');

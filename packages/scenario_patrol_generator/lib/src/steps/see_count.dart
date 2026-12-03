@@ -40,6 +40,9 @@ class SeeCountStep extends ResolvedStep {
   Set<String> get env => target.env;
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) {
     var finder = target.toDart(ctx);
     // An element holding several matches must count once, as with index.

@@ -75,12 +75,13 @@ Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, 
 | Step | What happens to an env value |
 | --- | --- |
 | `seeText` | A failure message leaves out both texts when the field is obscured (a password field) or the step uses an env value |
-| Other steps whose target is a text with an env value (`tap: "${env.NAME}"`, `see: ...`) | Patrol's step log and failure messages name the text it searched for |
+| Other steps whose target is a text with an env value (`tap: "${env.NAME}"`, `see: ...`, also inside `within` and `containing`) | Patrol's step log describes the target as "text from a --dart-define value", and a failure message names only the error type |
+| `nativeTap`, `nativeEnterText`, `platform:` with an env value | Patrol's step log names only the method, and a failure message names only the error type |
 | `log`, `screenshot` | Written to the Patrol log or into screenshot names as is. Validation warns |
-| `openUrl` | Handed to the OS, which opens it in another app or the browser |
+| `openUrl` | Patrol's step log names only the method, and a failure message names only the error type. The OS still opens the URL in another app or the browser |
 | `enterText`, `nativeEnterText` | Typed into the app. A text field that is not obscured shows it on screen, so failure screenshots and videos can show it |
 
-`--dart-define` values are compiled into the test build, so treat the built app as secret too.
+Failure messages hide the value by leaving out the whole message; rerun with a value that is not secret to see it. Some output stays outside these helpers: Flutter's warning when a tap lands on another widget, which lists the widget found, and the device's own logs (logcat, the Xcode console). `--dart-define` values are compiled into the test build, so treat the built app as secret too.
 
 ## Packages
 

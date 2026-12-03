@@ -35,6 +35,9 @@ class WaitGoneStep extends ResolvedStep {
   Set<String> get env => target.env;
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) {
     final named = namedArgs(args, ctx);
     return 'await waitUntilGone(${target.toDart(ctx)}'

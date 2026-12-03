@@ -34,6 +34,9 @@ class WaitUntilVisibleStep extends ResolvedStep {
   Set<String> get env => target.env;
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) =>
       'await ${target.toDart(ctx)}.waitUntilVisible(${namedArgs(args, ctx)});';
 }
