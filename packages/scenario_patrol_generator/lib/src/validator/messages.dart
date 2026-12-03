@@ -127,6 +127,12 @@ abstract class Messages {
   String privateFunction(String name);
   String pathOutsideProject(String key, String value);
   String notGeneratedFile(String path);
+  String pathReserved(String key, String value);
+  String outputOutsideProject(String path);
+  String outputFailed(String path, String reason);
+  String patrolUnreadable(String path, String reason);
+  String patrolUnreadableForSchema(String path, String reason);
+  String initVscodeSkipped(String config);
   String scenariosDirMissing(String dir);
 
   // Config
@@ -552,4 +558,22 @@ class JaMessages implements Messages {
   @override
   String initVscodeExists(String path, String snippet) =>
       '$path は既にあるので変更していません。入力補完を使うには、次の設定を追加してください:\n$snippet';
+  @override
+  String pathReserved(String key, String value) =>
+      '$key の "$value" には、scenario_patrol が入力補完用の JSON Schema を書き出します。別のパスにしてください。';
+  @override
+  String outputOutsideProject(String path) =>
+      '$path は、シンボリックリンクをたどるとプロジェクトの外にあるため、書き込みも削除もしません。リンクを外すか、プロジェクト内の別のパスを設定してください。';
+  @override
+  String outputFailed(String path, String reason) =>
+      '$path を変更できませんでした（$reason）。この実行で変更したファイルは元に戻しました。';
+  @override
+  String patrolUnreadable(String path, String reason) =>
+      'patrol パッケージのファイル $path を読めませんでした（$reason）。flutter pub get をやり直してから、もう一度試してください。';
+  @override
+  String patrolUnreadableForSchema(String path, String reason) =>
+      'patrol パッケージのファイル $path を読めなかったため（$reason）、platform: のメソッド一覧を入れずに書き出しました。flutter pub get をやり直してから、もう一度実行してください。';
+  @override
+  String initVscodeSkipped(String config) =>
+      '$config を読めないため、.vscode/settings.json は作りませんでした。上のエラーを直してから、もう一度 init を実行してください。';
 }

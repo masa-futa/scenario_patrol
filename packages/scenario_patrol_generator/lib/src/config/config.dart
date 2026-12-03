@@ -7,6 +7,7 @@ import '../model/model.dart';
 import '../model/values.dart';
 import '../parser/yaml_source.dart';
 import '../resolver/values.dart';
+import '../schema/schema.dart' show schemaPath;
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 
@@ -161,6 +162,12 @@ class ScenarioPatrolConfig {
                 msg.pathOutsideProject('paths.$key', s),
                 span: spanOf(v),
               );
+              continue;
+            }
+            // `generate` would read the catalog from, or write the
+            // constants to, the file it then replaces with the schema.
+            if (normalized == schemaPath) {
+              diags.error(msg.pathReserved('paths.$key', s), span: spanOf(v));
               continue;
             }
             paths[key] = normalized;

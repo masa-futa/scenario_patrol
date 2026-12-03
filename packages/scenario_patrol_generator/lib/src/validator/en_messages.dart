@@ -424,4 +424,22 @@ class EnMessages implements Messages {
   @override
   String initVscodeExists(String path, String snippet) =>
       '$path already exists, so it was left unchanged. For completion, add these settings:\n$snippet';
+  @override
+  String pathReserved(String key, String value) =>
+      '"$value" in $key is where scenario_patrol writes the JSON Schema for completion. Use another path.';
+  @override
+  String outputOutsideProject(String path) =>
+      '$path is outside the project once symbolic links are followed, so it is neither written nor deleted. Remove the link, or configure another path inside the project.';
+  @override
+  String outputFailed(String path, String reason) =>
+      'Could not change $path ($reason). The files this run changed were restored.';
+  @override
+  String patrolUnreadable(String path, String reason) =>
+      'Could not read $path in the patrol package ($reason). Run flutter pub get again, then retry.';
+  @override
+  String patrolUnreadableForSchema(String path, String reason) =>
+      'Could not read $path in the patrol package ($reason), so the schema has no list of platform: methods. Run flutter pub get again, then retry.';
+  @override
+  String initVscodeSkipped(String config) =>
+      '$config cannot be read, so .vscode/settings.json was not created. Fix the errors above, then run init again.';
 }

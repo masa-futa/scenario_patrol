@@ -13,6 +13,21 @@ import '../validator/messages.dart';
 /// patrol version, so it is not committed.
 const schemaPath = '.scenario_patrol/schema.json';
 
+/// The schema's `title`, which marks a file at [schemaPath] as written by
+/// scenario_patrol (JSON has no comments for the marker tests carry).
+const schemaTitle = 'scenario_patrol scenario';
+
+/// Whether [content] is a schema scenario_patrol wrote, and so may be
+/// replaced.
+bool isGeneratedSchema(String content) {
+  try {
+    final json = jsonDecode(content);
+    return json is Map && json['title'] == schemaTitle;
+  } on FormatException {
+    return false;
+  }
+}
+
 typedef Json = Map<String, Object?>;
 
 /// Builds the JSON Schema that gives editors completion and inline errors
@@ -239,7 +254,7 @@ class SchemaBuilder {
 
     return {
       r'$schema': 'http://json-schema.org/draft-07/schema#',
-      'title': 'scenario_patrol scenario',
+      'title': schemaTitle,
       'type': 'object',
       'properties': {
         'feature': {'type': textTypes, 'description': msg.schemaFeature},

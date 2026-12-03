@@ -347,13 +347,33 @@ class PatrolApiSource {
   final PatrolApi? Function() _load;
   var _loaded = false;
   PatrolApi? _api;
+  FileSystemException? _readError;
 
-  /// Null when the project's patrol package cannot be found.
+  /// Null when the project's patrol package cannot be found or read.
   PatrolApi? get api {
     if (!_loaded) {
-      _api = _load();
       _loaded = true;
+      try {
+        _api = _load();
+      } on FileSystemException catch (e) {
+        // A file of the package that cannot be read is reported where the
+        // API is needed, instead of stopping the whole run.
+        _readError = e;
+      }
     }
     return _api;
   }
+
+  /// Why [api] is null although the package was found: a file of it could
+  /// not be read.
+  FileSystemException? get readError {
+    api;
+    return _readError;
+  }
+}
+
+/// [PatrolApiSource.readError] as the file and the reason, for messages.
+extension PatrolReadErrorText on FileSystemException {
+  String get pathText => path ?? '';
+  String get reasonText => osError?.message ?? message;
 }
