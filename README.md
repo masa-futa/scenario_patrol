@@ -64,7 +64,7 @@ See [example/](example/) for a small app with its scenarios and the generated te
 | Recording | `screenshot`, `log` |
 | Custom | `step` for custom steps written in Dart |
 
-Every step also accepts the named parameters of the Patrol method it maps to (`settlePolicy`, `visibleTimeout`, ...). `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
+Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
 
 ## Packages
 
