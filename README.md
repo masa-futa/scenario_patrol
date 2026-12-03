@@ -76,7 +76,7 @@ Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, 
 | --- | --- |
 | `seeText` | A failure message leaves out both texts when the field is obscured (a password field) or the step uses an env value |
 | Other steps whose target is a text with an env value (`tap: "${env.NAME}"`, `see: ...`, also inside `within` and `containing`) | Patrol's step log describes the target as "text from a --dart-define value", and a failure message names only the error type |
-| `nativeTap`, `nativeEnterText`, `platform:` with an env value | Patrol's step log names only the method, and a failure message names only the error type |
+| `nativeTap`, `nativeEnterText`, `platform:` with an env value | Patrol's step log names only the method, and a failure message names only the error type. A method that writes its argument out keeps it: `platform: { takeNativeScreenshot: ... }` puts it into the screenshot name, without a warning |
 | `log`, `screenshot` | Written to the Patrol log or into screenshot names as is. Validation warns |
 | `openUrl` | Patrol's step log names only the method, and a failure message names only the error type. The OS still opens the URL in another app or the browser |
 | `enterText`, `nativeEnterText` | Typed into the app. A text field that is not obscured shows it on screen, so failure screenshots and videos can show it |
