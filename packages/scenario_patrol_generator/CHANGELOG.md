@@ -1,5 +1,6 @@
-## Unreleased
+## 0.2.0-dev.2
 
+- Point the README and the pub.dev Example tab to `scenario_patrol`, the package apps add.
 - `seeText` whose target or expected text uses an env value generates `secret: true`, which keeps the value out of its failure messages. `log` / `screenshot` warn when they use an env value, since they write it out as is.
 
 ## 0.2.0-dev.1

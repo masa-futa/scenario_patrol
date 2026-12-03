@@ -1,5 +1,7 @@
-## Unreleased
+## 0.2.0-dev.2
 
+- Depend on exactly the same version of `scenario_patrol_generator`, so generated tests always match the runtime helpers they call (`expectText(..., secret: true)` needs this version).
+- Add an example for the pub.dev Example tab, and explain how this package relates to `scenario_patrol_generator`.
 - `expectText` takes `secret:` and leaves both texts out of its failure message when it is set or the field is obscured; with `secret:`, Patrol does not log the wait and a timeout leaves the target out too. These messages no longer print the matched widget, whose description includes a text field's contents.
 
 ## 0.2.0-dev.1
