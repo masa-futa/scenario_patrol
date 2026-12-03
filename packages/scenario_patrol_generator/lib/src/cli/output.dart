@@ -17,6 +17,9 @@ class OutputPlan {
   /// Paths relative to [root] to delete.
   final deletes = <String>[];
 
+  /// The write that failed, if undoing it failed too.
+  String? _failedRestore;
+
   /// Called after each change [apply] makes, with its path. For tests, to
   /// change the project while a plan runs.
   void Function(String path)? afterChange;
@@ -59,6 +62,7 @@ class OutputPlan {
   /// once every change is made, so that undoing puts the same file back.
   /// Directories a write creates are removed again if they are empty.
   void apply() {
+    _failedRestore = null;
     final done = <_Change>[];
     void attempt(String path, _Change? Function() action) {
       try {
@@ -67,7 +71,11 @@ class OutputPlan {
           afterChange?.call(path);
         }
       } on FileSystemException catch (e) {
-        throw OutputFailure(path, e, notRestored: _undo(done));
+        throw OutputFailure(
+          path,
+          e,
+          notRestored: [?_failedRestore, ..._undo(done)],
+        );
       }
     }
 
@@ -106,8 +114,12 @@ class OutputPlan {
       file.writeAsStringSync(content, flush: true);
     } on FileSystemException {
       // This write is the run's own, even half done: undo it as it is.
-      _restore(file, original);
-      _removeEmpty(created);
+      try {
+        _restore(file, original);
+        _removeEmpty(created);
+      } on FileSystemException {
+        _failedRestore = path;
+      }
       rethrow;
     }
     return _Change.write(path, realPath(file.path), original, content, created);
@@ -150,15 +162,12 @@ class OutputPlan {
   }
 
   /// Writes [original] back to [file], or deletes it if it did not exist.
+  /// Throws if that fails.
   static void _restore(File file, List<int>? original) {
-    try {
-      if (original == null) {
-        if (file.existsSync()) file.deleteSync();
-      } else {
-        file.writeAsBytesSync(original, flush: true);
-      }
-    } on FileSystemException {
-      // Reported by the caller's undo, which checks the result.
+    if (original == null) {
+      if (file.existsSync()) file.deleteSync();
+    } else {
+      file.writeAsBytesSync(original, flush: true);
     }
   }
 

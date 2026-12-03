@@ -932,6 +932,25 @@ scenarios:
         expect(messages.where((m) => m.contains('old_test')), isEmpty);
       });
 
+      test('custom steps are not looked for through it either', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'generated'),
+        ).createSync(elsewhere.path, recursive: true);
+        final locked = File(p.join(elsewhere.path, 'steps.dart'))
+          ..writeAsStringSync('// ScenarioStep\n');
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(
+          messages,
+          contains(ja.outputOutsideProject('patrol_test/generated')),
+        );
+        // Reading it would have warned that it cannot be read.
+        expect(messages.where((m) => m.contains('steps.dart')), isEmpty);
+      });
+
       test('a test that cannot be read is left alone', () async {
         expect((await run(['generate'])).$1, 0);
         final locked = file('patrol_test/generated/locked_test.dart')
@@ -1018,6 +1037,30 @@ scenarios:
             p.join(dir.path, 'patrol_test', 'generated'),
           ).listSync().map((e) => p.basename(e.path)),
           isNot(contains(startsWith('.old_test.dart'))),
+        );
+      });
+
+      test('undo reports a file it could not restore', () {
+        Directory(p.join(dir.path, 'out')).createSync();
+        final plan = failingPlan()
+          ..writes['out/a.txt'] = 'ours'
+          ..writes['blocked'] = 'fails';
+        // The new file cannot be removed again from a read-only directory.
+        plan.afterChange = (path) {
+          if (path == 'out/a.txt') {
+            Process.runSync('chmod', ['555', p.join(dir.path, 'out')]);
+          }
+        };
+        addTearDown(
+          () => Process.runSync('chmod', ['755', p.join(dir.path, 'out')]),
+        );
+        expect(
+          plan.apply,
+          throwsA(
+            isA<OutputFailure>().having((e) => e.notRestored, 'notRestored', [
+              'out/a.txt',
+            ]),
+          ),
         );
       });
 

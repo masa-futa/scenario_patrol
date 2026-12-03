@@ -71,6 +71,14 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   }
   final msg = config.messages;
 
+  // Generated tests are looked for, read and deleted under the output
+  // directory, and custom steps are looked for next to it, so it must not
+  // lead out of the project through a link. Nothing is read if it does.
+  if (!isInsideProject(config.root, config.abs(config.output))) {
+    diags.error(msg.outputOutsideProject(config.output), path: configFileName);
+    return GenerationResult(config, diags, const {}, null, 0);
+  }
+
   final catalog = IdCatalog.load(config, diags, msg);
   final dart = discoverDart(
     config,
@@ -97,14 +105,8 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
       path: configFileName,
     );
   }
-  // Generated tests are looked for, read and deleted under the output
-  // directory, so it must not lead out of the project through a link.
-  final outputInside = isInsideProject(config.root, config.abs(config.output));
-  if (!outputInside) {
-    diags.error(msg.outputOutsideProject(config.output), path: configFileName);
-  }
   final paths = _scenarioFiles(config);
-  if (paths.isEmpty && outputInside) {
+  if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
     // Kept on purpose (see staleTests), but say so: `generate --check` would
     // otherwise pass while they are still run.
