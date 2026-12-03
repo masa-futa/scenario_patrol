@@ -155,6 +155,16 @@ void main() {
     expect(secret, isNot(contains('token-')));
     expect(secret, contains('--dart-define'));
 
+    final missing = await _failureMessage(
+      () => expectText(
+        $('token-0000'),
+        'token-0000',
+        secret: true,
+        timeout: const Duration(milliseconds: 200),
+      ),
+    );
+    expect(missing, isNot(contains('token-')));
+
     final plain = await _failureMessage(
       () => expectText($(#token), 'token-9999'),
     );

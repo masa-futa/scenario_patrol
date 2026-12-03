@@ -61,8 +61,9 @@ Future<void> waitUntilGone(PatrolFinder finder, {Duration? timeout}) async {
 ///
 /// Generated for the `seeText` step. The failure message leaves out both
 /// texts when the field is obscured (a password field) or when [secret] is
-/// set, which the generator does when the expected text uses a
-/// `--dart-define` value: CI logs are often readable by more people than the
+/// set, which the generator does when the target or the expected text uses
+/// a `--dart-define` value. With [secret], a timeout leaves the target out
+/// too: CI logs are often readable by more people than the
 /// values themselves.
 Future<void> expectText(
   PatrolFinder finder,
@@ -70,21 +71,35 @@ Future<void> expectText(
   Duration? timeout,
   bool secret = false,
 }) async {
-  final found = await finder.waitUntilVisible(timeout: timeout);
+  final PatrolFinder found;
+  try {
+    found = await finder.waitUntilVisible(timeout: timeout);
+  } on WaitUntilVisibleTimeoutException {
+    if (!secret) rethrow;
+    // Patrol's message quotes the finder, whose text may be the secret.
+    fail(
+      'No visible widget matched the target within the timeout. The target '
+      'is left out of this message because the step uses a --dart-define '
+      'value.',
+    );
+  }
   final (actual, obscured) = _readText(found.evaluate().first);
   if (!secret && !obscured) {
     expect(actual, expected, reason: 'Text shown by $finder');
     return;
   }
   if (actual != expected) {
-    final why = obscured
-        ? 'the field is obscured'
-        : 'the expected text uses a --dart-define value';
-    // `$finder` would list the matched widgets, and a text field's
-    // description includes its controller's text.
-    final what = finder.finder.describeMatch(Plurality.one);
+    // `$finder` lists the matched widgets, and a text field's description
+    // includes its controller's text. A secret step may also search for a
+    // secret text, so name the finder only when the step has none.
+    final what = secret
+        ? 'the matched widget'
+        : 'the ${finder.finder.describeMatch(Plurality.one)}';
+    final why = secret
+        ? 'the step uses a --dart-define value'
+        : 'the field is obscured';
     fail(
-      'Text shown by the $what does not match the expected text. '
+      'Text shown by $what does not match the expected text. '
       'Both texts are left out of this message because $why.',
     );
   }

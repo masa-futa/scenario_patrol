@@ -1,6 +1,6 @@
 ## Unreleased
 
-- `seeText` with an env value generates `secret: true`, and `log` / `screenshot` warn when they use an env value, so `--dart-define` secrets stay out of CI logs.
+- `seeText` whose target or expected text uses an env value generates `secret: true`, which keeps the value out of its failure messages. `log` / `screenshot` warn when they use an env value, since they write it out as is.
 
 ## 0.2.0-dev.1
 
