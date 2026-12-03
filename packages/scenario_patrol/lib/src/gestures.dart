@@ -62,8 +62,8 @@ Future<void> waitUntilGone(PatrolFinder finder, {Duration? timeout}) async {
 /// Generated for the `seeText` step. The failure message leaves out both
 /// texts when the field is obscured (a password field) or when [secret] is
 /// set, which the generator does when the target or the expected text uses
-/// a `--dart-define` value. With [secret], a timeout leaves the target out
-/// too: CI logs are often readable by more people than the
+/// a `--dart-define` value. With [secret], Patrol does not log the wait and a
+/// timeout leaves the target out too: CI logs are often readable by more people than the
 /// values themselves.
 Future<void> expectText(
   PatrolFinder finder,
@@ -73,7 +73,11 @@ Future<void> expectText(
 }) async {
   final PatrolFinder found;
   try {
-    found = await finder.waitUntilVisible(timeout: timeout);
+    // Patrol logs the wait with the finder, whose text may be the secret.
+    found = await finder.waitUntilVisible(
+      timeout: timeout,
+      enablePatrolLog: !secret,
+    );
   } on WaitUntilVisibleTimeoutException {
     if (!secret) rethrow;
     // Patrol's message quotes the finder, whose text may be the secret.

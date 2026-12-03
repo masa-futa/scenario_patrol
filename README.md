@@ -73,7 +73,7 @@ Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, 
 | Step | What happens to an env value |
 | --- | --- |
 | `seeText` | A failure message leaves out both texts when the field is obscured (a password field) or the step uses an env value |
-| Other steps whose target is a text with an env value (`tap: "${env.NAME}"`, `see: ...`) | Patrol's failure message names the text it searched for |
+| Other steps whose target is a text with an env value (`tap: "${env.NAME}"`, `see: ...`) | Patrol's step log and failure messages name the text it searched for |
 | `log`, `screenshot` | Written to the Patrol log or into screenshot names as is. Validation warns |
 | `openUrl` | Handed to the OS, which opens it in another app or the browser |
 | `enterText`, `nativeEnterText` | Typed into the app. A text field that is not obscured shows it on screen, so failure screenshots and videos can show it |
