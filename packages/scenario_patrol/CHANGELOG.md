@@ -1,3 +1,7 @@
+## Unreleased
+
+- `expectText` takes `secret:` and leaves both texts out of its failure message when it is set or the field is obscured. That message names the finder only, since the matched widget's description includes a text field's contents.
+
 ## 0.2.0-dev.1
 
 - Add `PermissionAnswer.allowOnce` and the `selectLocationPrecision` runtime helper.

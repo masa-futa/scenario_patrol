@@ -59,35 +59,59 @@ Future<void> waitUntilGone(PatrolFinder finder, {Duration? timeout}) async {
 /// field, or else the first of those inside it (a button's label, ...),
 /// skipping icons.
 ///
-/// Generated for the `seeText` step.
+/// Generated for the `seeText` step. The failure message leaves out both
+/// texts when the field is obscured (a password field) or when [secret] is
+/// set, which the generator does when the expected text uses a
+/// `--dart-define` value: CI logs are often readable by more people than the
+/// values themselves.
 Future<void> expectText(
   PatrolFinder finder,
   String expected, {
   Duration? timeout,
+  bool secret = false,
 }) async {
   final found = await finder.waitUntilVisible(timeout: timeout);
-  expect(
-    textOf(found.evaluate().first),
-    expected,
-    reason: 'Text shown by $finder',
-  );
+  final (actual, obscured) = _readText(found.evaluate().first);
+  if (!secret && !obscured) {
+    expect(actual, expected, reason: 'Text shown by $finder');
+    return;
+  }
+  if (actual != expected) {
+    final why = obscured
+        ? 'the field is obscured'
+        : 'the expected text uses a --dart-define value';
+    // `$finder` would list the matched widgets, and a text field's
+    // description includes its controller's text.
+    final what = finder.finder.describeMatch(Plurality.one);
+    fail(
+      'Text shown by the $what does not match the expected text. '
+      'Both texts are left out of this message because $why.',
+    );
+  }
 }
 
 /// The text shown by [element], or by the first text widget inside it;
 /// null if there is none.
 @visibleForTesting
-String? textOf(Element element) {
-  String? read(Widget widget) => switch (widget) {
-    Text(:final data?) => data,
-    Text(:final textSpan?) => textSpan.toPlainText(),
-    RichText(:final text) => text.toPlainText(),
-    EditableText(:final controller) => controller.text,
+String? textOf(Element element) => _readText(element).$1;
+
+/// The text shown by [element] (see [textOf]), and whether it comes from an
+/// obscured text field.
+(String?, bool) _readText(Element element) {
+  (String?, bool)? read(Widget widget) => switch (widget) {
+    Text(:final data?) => (data, false),
+    Text(:final textSpan?) => (textSpan.toPlainText(), false),
+    RichText(:final text) => (text.toPlainText(), false),
+    EditableText(:final controller, :final obscureText) => (
+      controller.text,
+      obscureText,
+    ),
     _ => null,
   };
 
   final own = read(element.widget);
   if (own != null) return own;
-  String? found;
+  (String?, bool)? found;
   void visit(Element child) {
     if (found != null) return;
     // An icon draws its glyph with RichText; it is never the label.
@@ -97,5 +121,5 @@ String? textOf(Element element) {
   }
 
   element.visitChildren(visit);
-  return found;
+  return found ?? (null, false);
 }

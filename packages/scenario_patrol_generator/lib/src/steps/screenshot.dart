@@ -23,6 +23,12 @@ class ScreenshotDefinition extends StepDefinition {
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
     final tag = ctx.read.text(value!, 'screenshot');
     if (tag == null) return null;
+    if (tag.env.isNotEmpty) {
+      ctx.diags.warning(
+        ctx.msg.envValueWritten('screenshot', tag.env.join(', ')),
+        span: spanOf(stepNode),
+      );
+    }
     final platforms = ctx.platforms;
     if (platforms != null) {
       final noop = [

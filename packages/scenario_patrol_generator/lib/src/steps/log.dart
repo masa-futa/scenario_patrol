@@ -3,6 +3,7 @@ import 'package:yaml/yaml.dart';
 import '../emitter/emit_context.dart';
 import '../model/model.dart';
 import '../model/values.dart';
+import '../resolver/values.dart';
 import 'step_definition.dart';
 
 /// `log: message` → `$.log(message)`: writes a line to the Patrol log.
@@ -17,7 +18,14 @@ class LogDefinition extends StepDefinition {
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
     final text = ctx.read.text(value!, 'log');
-    return text == null ? null : LogStep(text);
+    if (text == null) return null;
+    if (text.env.isNotEmpty) {
+      ctx.diags.warning(
+        ctx.msg.envValueWritten('log', text.env.join(', ')),
+        span: spanOf(stepNode),
+      );
+    }
+    return LogStep(text);
   }
 }
 

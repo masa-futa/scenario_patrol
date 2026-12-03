@@ -1,3 +1,7 @@
+## Unreleased
+
+- `seeText` with an env value generates `secret: true`, and `log` / `screenshot` warn when they use an env value, so `--dart-define` secrets stay out of CI logs.
+
 ## 0.2.0-dev.1
 
 - Add English messages (`messages.locale: en`), including schema descriptions and `steps` output, and `init --locale en` for English templates.

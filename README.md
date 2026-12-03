@@ -66,6 +66,19 @@ See [example/](example/) for a small app with its scenarios and the generated te
 
 Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
 
+### Secret values
+
+Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, never in YAML. Some steps can still make them readable to anyone who can read CI logs or artifacts:
+
+| Step | What happens to an env value |
+| --- | --- |
+| `seeText` | A failure message leaves out both texts when the field is obscured (a password field) or the expected text uses an env value |
+| `log`, `screenshot` | Written to the Patrol log or into screenshot names as is. Validation warns |
+| `openUrl` | Handed to the OS, which opens it in another app or the browser |
+| `enterText`, `nativeEnterText` | Typed into the app. A text field that is not obscured shows it on screen, so failure screenshots and videos can show it |
+
+`--dart-define` values are compiled into the test build, so treat the built app as secret too.
+
 ## Packages
 
 | Package | |

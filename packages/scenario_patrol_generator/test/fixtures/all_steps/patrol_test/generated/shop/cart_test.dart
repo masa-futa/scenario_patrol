@@ -136,7 +136,7 @@ void main() {
           findsNWidgets(0),
         );
         // cart.yaml:74  seeText: { target: checkout, text: "Pay ${env.PRODUCT}" }
-        await expectText($(#checkout), 'Pay ${_env_PRODUCT}');
+        await expectText($(#checkout), 'Pay ${_env_PRODUCT}', secret: true);
         // cart.yaml:77  seeText: { target: checkout, text: Pay, timeout: 5s }
         await expectText($(#checkout), 'Pay', timeout: Duration(seconds: 5));
         // cart.yaml:78  waitUntilExists: product_list
