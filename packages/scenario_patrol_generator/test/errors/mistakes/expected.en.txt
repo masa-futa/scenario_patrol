@@ -1,0 +1,307 @@
+e2e/scenarios/gestures.yaml:7:16 error
+  Write "swipe" as "key: value" pairs.
+  Example: swipe: { target: photo_carousel, direction: left }
+
+  6 |       - launch
+  7 |       - swipe: login_submit
+    |                ^^^^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:8:51 error
+  "diagonal" is not allowed. Use one of up / down / left / right.
+
+  7 |       - swipe: login_submit
+  8 |       - swipe: { target: login_submit, direction: diagonal }
+    |                                                   ^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:9:65 error
+  Write distance as a number greater than 0.
+
+  8 |       - swipe: { target: login_submit, direction: diagonal }
+  9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
+    |                                                                 ^^^^
+
+e2e/scenarios/gestures.yaml:10:19 error
+  Write "seeCount" as "key: value" pairs.
+  Example: seeCount: { target: cart_item, count: 2 }
+
+   9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
+  10 |       - seeCount: login_submit
+     |                   ^^^^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:11:50 error
+  Write count as an integer of 0 or more.
+
+  10 |       - seeCount: login_submit
+  11 |       - seeCount: { target: login_submit, count: many }
+     |                                                  ^^^^^
+
+e2e/scenarios/gestures.yaml:12:18 error
+  "seeText" is missing the required key "text".
+
+  11 |       - seeCount: { target: login_submit, count: many }
+  12 |       - seeText: { target: login_submit }
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/gestures.yaml:13:15 error
+  "soon" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.
+
+  12 |       - seeText: { target: login_submit }
+  13 |       - pump: soon
+     |               ^^^^
+
+e2e/scenarios/gestures.yaml:14:9 warning
+  With patrol 4.x, screenshot only works on android and web; it does nothing on ios in platforms (iOS is supported from patrol 5.0).
+
+  13 |       - pump: soon
+  14 |       - screenshot: home
+     |         ^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:2:22 error
+  "iso" is not a platform. Use one of android / ios / web / macos.
+
+  1 | feature: Login
+  2 | platforms: [android, iso]
+    |                      ^^^
+
+e2e/scenarios/login.yaml:3:1 error
+  "given" is planned for v0.3 and is not available in this version.
+
+  2 | platforms: [android, iso]
+  3 | given: [logged_in_user]
+    | ^^^^^
+
+e2e/scenarios/login.yaml:10:14 error
+  The identifier "login_sumbit" is not in e2e/test_ids.yaml.
+  Did you mean: login_submit
+  Strings of only lowercase letters, digits and _ are identifiers. To use "login_sumbit" as visible text, write { text: login_sumbit }.
+
+   9 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
+  10 |       - tap: login_sumbit
+     |              ^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:11:14 error
+  The identifier "ok" is not in e2e/test_ids.yaml.
+  Strings of only lowercase letters, digits and _ are identifiers. To use "ok" as visible text, write { text: ok }.
+
+  10 |       - tap: login_sumbit
+  11 |       - tap: ok
+     |              ^^
+
+e2e/scenarios/login.yaml:12:9 error
+  There is no step named "taps".
+  Did you mean: tap
+
+  11 |       - tap: ok
+  12 |       - taps: Log in
+     |         ^^^^
+
+e2e/scenarios/login.yaml:13:9 error
+  "include" is planned for v0.3 and is not available in this version.
+
+  12 |       - taps: Log in
+  13 |       - include: login_flow
+     |         ^^^^^^^
+
+e2e/scenarios/login.yaml:14:15 error
+  The variable "greting" is not defined. Add it to vars, or check its name.
+
+  13 |       - include: login_flow
+  14 |       - see: "${greting}"
+     |               ^^^^^^^^^^
+
+e2e/scenarios/login.yaml:15:20 error
+  Write "enterText" as "key: value" pairs.
+  Example: enterText: { target: login_email, text: user@example.com }
+
+  14 |       - see: "${greting}"
+  15 |       - enterText: login_email
+     |                    ^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:16:23 error
+  The custom step "add_to_kart" was not found. Check that a function annotated with @ScenarioStep('add_to_kart') is in patrol_test.
+  Did you mean: add_to_cart
+
+  15 |       - enterText: login_email
+  16 |       - step: { name: add_to_kart, product: Limited set }
+     |                       ^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:17:23 error
+  The custom step "add_to_cart" needs the argument "product".
+
+  16 |       - step: { name: add_to_kart, product: Limited set }
+  17 |       - step: { name: add_to_cart, quantity: two }
+     |                       ^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:17:46 error
+  Write an integer for the argument "quantity".
+
+  16 |       - step: { name: add_to_kart, product: Limited set }
+  17 |       - step: { name: add_to_cart, quantity: two }
+     |                                              ^^^^
+
+e2e/scenarios/login.yaml:18:21 error
+  "maybe" is not allowed. Use one of allow / allowOnce / deny.
+
+  17 |       - step: { name: add_to_cart, quantity: two }
+  18 |       - permission: maybe
+     |                     ^^^^^
+
+e2e/scenarios/login.yaml:19:14 error
+  id and text cannot be used together. Keep one of them.
+
+  18 |       - permission: maybe
+  19 |       - tap: { text: Delete, id: login_submit }
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:20:52 error
+  Write maxScrolls as an integer of 0 or more.
+
+  19 |       - tap: { text: Delete, id: login_submit }
+  20 |       - scrollTo: { target: cart_list, maxScrolls: many }
+     |                                                    ^^^^^
+
+e2e/scenarios/login.yaml:21:17 error
+  "launch" takes no value.
+
+  20 |       - scrollTo: { target: cart_list, maxScrolls: many }
+  21 |       - launch: now
+     |                 ^^^
+
+e2e/scenarios/login.yaml:24:5 error
+  "examples" is planned for v0.3 and is not available in this version.
+
+  23 |   - name: typos
+  24 |     examples:
+     |     ^^^^^^^^
+
+e2e/scenarios/native.yaml:7:20 warning
+  The short form of an OS UI element is always visible text. If "agree_button" is visible text, write { text: agree_button }; if it is an Android resource ID or an iOS identifier, write { id: agree_button }.
+
+  6 |       - launch
+  7 |       - nativeTap: agree_button
+    |                    ^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:8:20 error
+  text / textContains / id / index cannot be combined with android / ios. Use the former when both platforms match, or android / ios when they differ.
+
+  7 |       - nativeTap: agree_button
+  8 |       - nativeTap: { text: Agree, android: { text: Agree } }
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:9:33 error
+  The android selector has no field "resourceNam".
+  Did you mean: resourceName
+
+  8 |       - nativeTap: { text: Agree, android: { text: Agree } }
+  9 |       - nativeTap: { android: { resourceNam: "com.example:id/agree" } }
+    |                                 ^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:10:20 error
+  There is no selector for ios. Add ios: { ... }, or remove ios from the scenario's platforms.
+
+   9 |       - nativeTap: { android: { resourceNam: "com.example:id/agree" } }
+  10 |       - nativeTap: { android: { resourceName: "com.example:id/agree" } }
+     |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:11:20 error
+  Write one of text / textContains / id, or android / ios, to specify the element.
+
+  10 |       - nativeTap: { android: { resourceName: "com.example:id/agree" } }
+  11 |       - nativeTap: { index: 1 }
+     |                    ^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:12:26 error
+  Write "nativeEnterText" as "key: value" pairs.
+  Example: nativeEnterText: { target: { text: Email }, text: user@example.com }
+
+  11 |       - nativeTap: { index: 1 }
+  12 |       - nativeEnterText: { text: Email }
+     |                          ^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:13:9 error
+  "pressBack" is only available on android. Set the scenario's (or file's) platforms to [android].
+
+  12 |       - nativeEnterText: { text: Email }
+  13 |       - pressBack
+     |         ^^^^^^^^^
+
+e2e/scenarios/native.yaml:14:19 error
+  $.platform has no method "enableWiFi" (patrol 4.12.0).
+  Did you mean: enableWifi, disableWifi
+
+  13 |       - pressBack
+  14 |       - platform: enableWiFi
+     |                   ^^^^^^^^^^
+
+e2e/scenarios/native.yaml:15:9 error
+  "platform: closeHeadsUpNotification" is only available on ios. Set the scenario's (or file's) platforms to [ios].
+
+  14 |       - platform: enableWiFi
+  15 |       - platform: closeHeadsUpNotification
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:16:47 error
+  Write index as an integer of 0 or more.
+
+  15 |       - platform: closeHeadsUpNotification
+  16 |       - platform: { tapOnNotificationByIndex: first }
+     |                                               ^^^^^^
+
+e2e/scenarios/native.yaml:17:38 error
+  "setMockLocation" needs the argument "longitude".
+
+  16 |       - platform: { tapOnNotificationByIndex: first }
+  17 |       - platform: { setMockLocation: { latitude: 35.68 } }
+     |                                      ^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:18:34 error
+  "swipeBack" has no argument "dz".
+  Did you mean: dy
+
+  17 |       - platform: { setMockLocation: { latitude: 35.68 } }
+  18 |       - platform: { swipeBack: { dz: 0.3 } }
+     |                                  ^^
+
+e2e/scenarios/native.yaml:19:33 error
+  "exact" is not allowed. Use one of fine / coarse.
+
+  18 |       - platform: { swipeBack: { dz: 0.3 } }
+  19 |       - permission: { location: exact }
+     |                                 ^^^^^^
+
+e2e/scenarios/native.yaml:25:9 error
+  "nativeTap" drives Android / iOS UI, so it cannot be used on web in platforms.
+
+  24 |       - launch
+  25 |       - nativeTap: { text: OK }
+     |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:26:9 error
+  "openUrl" drives Android / iOS UI, so it cannot be used on web in platforms.
+
+  25 |       - nativeTap: { text: OK }
+  26 |       - openUrl: "myapp://cart"
+     |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/syntax.yaml:4:10 error
+  This line has a full-width colon "：". Replace it with ":".
+
+  3 |   - name: full-width colon
+  4 |     steps：
+    |          ^^
+
+patrol_test/steps/cart_steps.dart:12:1 error
+  Write the step name "BadName" in lowercase snake_case (for example add_to_cart).
+
+  11 | 
+  12 | @ScenarioStep('BadName')
+     | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+patrol_test/steps/cart_steps.dart:13:50 error
+  The type Object of the parameter "anything" cannot be passed from YAML. Use String / int / double / bool / Duration, or a List of them.
+
+  12 | @ScenarioStep('BadName')
+  13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
+     |                                                  ^^^^^^^^^^^^^^^^
+
+40 errors, 2 warnings

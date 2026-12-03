@@ -11,11 +11,14 @@ import '../version.dart';
 import 'init.dart';
 
 /// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage.
+///
+/// [messagesLocale] overrides `messages.locale` (for tests).
 Future<int> runCli(
   List<String> args, {
   String? root,
   IOSink? out,
   IOSink? err,
+  String? messagesLocale,
 }) async {
   final runner = CommandRunner<int>(
     'scenario_patrol',
@@ -25,6 +28,7 @@ Future<int> runCli(
     root: root ?? Directory.current.path,
     out: out ?? stdout,
     err: err ?? stderr,
+    messagesLocale: messagesLocale,
   );
   runner
     ..addCommand(_GenerateCommand(context))
@@ -41,8 +45,14 @@ Future<int> runCli(
 }
 
 class _CliContext {
-  _CliContext({required this.root, required this.out, required this.err});
+  _CliContext({
+    required this.root,
+    required this.out,
+    required this.err,
+    this.messagesLocale,
+  });
   final String root;
+  final String? messagesLocale;
   final IOSink out;
   final IOSink err;
 
@@ -83,7 +93,10 @@ class _GenerateCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final result = runPipeline(context.root);
+    final result = runPipeline(
+      context.root,
+      messagesLocale: context.messagesLocale,
+    );
     if (!context.report(result)) return 1;
     return argResults!.flag('check') ? _check(result) : _write(result);
   }
@@ -184,7 +197,10 @@ class _ValidateCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final result = runPipeline(context.root);
+    final result = runPipeline(
+      context.root,
+      messagesLocale: context.messagesLocale,
+    );
     if (!context.report(result)) return 1;
     context.out.writeln(result.messages.validated(result.files));
     return 0;
@@ -203,7 +219,10 @@ class _SchemaCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final project = loadProjectSteps(context.root);
+    final project = loadProjectSteps(
+      context.root,
+      messagesLocale: context.messagesLocale,
+    );
     final msg = project.messages;
     for (final d in project.diags.sorted) {
       context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
@@ -233,7 +252,10 @@ class _StepsCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final project = loadProjectSteps(context.root);
+    final project = loadProjectSteps(
+      context.root,
+      messagesLocale: context.messagesLocale,
+    );
     final msg = project.messages;
     for (final d in project.diags.sorted) {
       context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));

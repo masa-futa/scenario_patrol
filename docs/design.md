@@ -526,7 +526,7 @@ config:                             # PatrolTesterConfig for every file (same ke
   settlePolicy: trySettle
 
 messages:
-  locale: ja                        # language of validation messages (ja / en; en arrives in v0.2)
+  locale: ja                        # language of validation messages and schema descriptions (ja, the default / en)
 ```
 
 There is no timeout setting of our own: timeouts are always `PatrolTesterConfig` values under Patrol's names. A file's `config` overrides the project's `config` key by key, and a step's named parameters (`visibleTimeout`, ...) override both. `app.locale` (the app's language during tests) and `messages.locale` (the language of validation messages) are separate settings.
@@ -586,7 +586,7 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 
 | Command | Description |
 | --- | --- |
-| `init` | Create the config file, directories, a sample scenario, the identifier catalog, the launch function template and VS Code settings for completion |
+| `init` | Create the config file, directories, a sample scenario, the identifier catalog, the launch function template and VS Code settings for completion (`--locale en` for English templates and messages) |
 | `generate` | Validate the YAML and generate test code, identifier constants and the JSON Schema (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
 | `validate` | Validate only, without generating (for PR CI; exits 1 on errors) |
 | `steps` | List available steps (built-in and custom) with descriptions |
@@ -664,7 +664,7 @@ e2e/scenarios/login.yaml:18:14 error
 - Always give the file, line and column, what is wrong, and how to fix it
 - Suggest similar names by edit distance
 - Do not stop at the first error; report every error in the file at once
-- Messages exist in English and Japanese, selected by `messages.locale`
+- Messages exist in English and Japanese, selected by `messages.locale` (`ja` by default). Problems in `scenario_patrol.yaml` itself are reported in that language too, when the file can be read far enough to find it. `init --locale en` writes English templates and `messages.locale: en`
 - `--format json` produces machine-readable output for CI, such as PR comments
 
 ## Generated code

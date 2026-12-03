@@ -1,0 +1,11 @@
+scenario_patrol.yaml error
+  paths.ids_dart (patrol_test/generated/login_test.dart) is the same file as the test generated from e2e/scenarios/login.yaml. Use another path.
+
+scenario_patrol.yaml:2:10 error
+  "../shared/steps" in paths.steps points outside the project. Use a relative path inside the project.
+
+  1 | paths:
+  2 |   steps: ../shared/steps
+    |          ^^^^^^^^^^^^^^^
+
+2 errors, 0 warnings

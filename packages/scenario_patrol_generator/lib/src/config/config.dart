@@ -83,28 +83,48 @@ class ScenarioPatrolConfig {
 
   /// Loads `scenario_patrol.yaml` from [root]. Problems go to [diags]; the
   /// returned config uses defaults for anything that could not be read.
-  static ScenarioPatrolConfig load(String root, Diagnostics diags) {
+  ///
+  /// [messagesLocale] overrides `messages.locale` (for tests).
+  static ScenarioPatrolConfig load(
+    String root,
+    Diagnostics diags, {
+    String? messagesLocale,
+  }) {
     final file = File(p.join(root, configFileName));
-    const msg = JaMessages();
-    if (!file.existsSync()) {
+    final text = file.existsSync() ? file.readAsStringSync() : null;
+    // Problems in the config itself are reported in its own language too.
+    final msgLocale = messagesLocale ?? _peekLocale(text) ?? 'ja';
+    final msg = Messages.forLocale(msgLocale);
+    if (text == null) {
       diags.error(
         msg.configMissing(configFileName),
         path: configFileName,
         hint: msg.configMissingHint,
       );
-      return ScenarioPatrolConfig(root: root, usable: false);
+      return ScenarioPatrolConfig(
+        root: root,
+        usable: false,
+        messagesLocale: msgLocale,
+      );
     }
-    final source = parseYaml(
-      configFileName,
-      file.readAsStringSync(),
-      diags,
-      msg,
-    );
+    final source = parseYaml(configFileName, text, diags, msg);
     final node = source.root;
-    if (node == null) return ScenarioPatrolConfig(root: root, usable: false);
+    if (node == null) {
+      return ScenarioPatrolConfig(
+        root: root,
+        usable: false,
+        messagesLocale: msgLocale,
+      );
+    }
     final read = ValueReader(diags, msg);
     final top = read.map(node, configFileName);
-    if (top == null) return ScenarioPatrolConfig(root: root, usable: false);
+    if (top == null) {
+      return ScenarioPatrolConfig(
+        root: root,
+        usable: false,
+        messagesLocale: msgLocale,
+      );
+    }
     checkKeys(
       top,
       diags,
@@ -213,16 +233,12 @@ class ScenarioPatrolConfig {
       testerConfig = readTesterConfig(n, read, diags, msg) ?? testerConfig;
     }
 
-    const messagesLocale = 'ja';
     if (nodeFor(top, 'messages') case final n?) {
       final m = read.map(n, 'messages');
       if (m != null) {
         checkKeys(m, diags, msg, where: 'messages', allowed: const ['locale']);
         if (nodeFor(m, 'locale') case final v?) {
-          final l = read.choice(v, const ['ja', 'en']);
-          if (l == 'en') {
-            diags.warning(msg.messagesLocaleNotYet, span: spanOf(v));
-          }
+          read.choice(v, Messages.locales);
         }
       }
     }
@@ -243,8 +259,21 @@ class ScenarioPatrolConfig {
       appImport: appImport,
       appWidget: appWidget,
       testerConfig: testerConfig,
-      messagesLocale: messagesLocale,
+      messagesLocale: msgLocale,
     );
+  }
+
+  /// `messages.locale` if the file parses and names a known language.
+  static String? _peekLocale(String? text) {
+    if (text == null) return null;
+    try {
+      final yaml = loadYaml(text);
+      final messages = yaml is Map ? yaml['messages'] : null;
+      final locale = messages is Map ? messages['locale'] : null;
+      return Messages.locales.contains(locale) ? locale as String : null;
+    } on Object {
+      return null;
+    }
   }
 }
 

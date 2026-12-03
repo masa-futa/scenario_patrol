@@ -43,7 +43,7 @@ dev_dependencies:
 ```
 
 ```bash
-dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings
+dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
 dart run scenario_patrol validate   # check the YAML (for PR CI)
 dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart, lib/test_ids.g.dart and the JSON Schema
 dart run scenario_patrol steps      # list the steps a scenario can use
@@ -54,9 +54,17 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 
 See [example/](example/) for a small app with its scenarios and the generated tests.
 
-## v0.1 steps
+## Steps
 
-`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission: allow | deny`, and `step` for custom steps written in Dart. Every step also accepts the named parameters of the Patrol method it maps to (`settlePolicy`, `visibleTimeout`, ...).
+| Kind | Steps |
+| --- | --- |
+| Flutter actions | `launch`, `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `swipe`, `pullToRefresh` |
+| Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
+| Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
+| Recording | `screenshot`, `log` |
+| Custom | `step` for custom steps written in Dart |
+
+Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
 
 ## Packages
 
