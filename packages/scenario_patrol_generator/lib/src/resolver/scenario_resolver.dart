@@ -157,6 +157,9 @@ class ScenarioResolver {
   /// stays for every later test on it, even after a failure. Warns once per
   /// method when the file's `teardown` does not set that setting again.
   void _warnUnrestoredSettings(List<StepCall> steps, List<StepCall> teardown) {
+    // Without a `platform:` step there is nothing to check, and the patrol
+    // source is not read (a `platform:` step has already read it).
+    if (!steps.any((call) => call.step is PlatformStep)) return;
     final api = patrol.api;
     if (api == null) return;
     // `Wifi` for `enableWifi`, when patrol has both enableWifi and

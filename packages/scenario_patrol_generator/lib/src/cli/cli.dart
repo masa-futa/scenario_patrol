@@ -388,9 +388,10 @@ String _reason(FileSystemException e) => e.osError?.message ?? e.message;
 /// errors stay unhandled, as before.
 void _ignoreBrokenPipe(IOSink sink) {
   sink.done.catchError((Object error, StackTrace stack) {
-    // EPIPE: 32 on Linux and macOS, 232 (ERROR_NO_DATA) on Windows.
+    // EPIPE: 32 on Linux and macOS; ERROR_BROKEN_PIPE (109) or
+    // ERROR_NO_DATA (232) on Windows.
     if (error is FileSystemException &&
-        const [32, 232].contains(error.osError?.errorCode)) {
+        const [32, 109, 232].contains(error.osError?.errorCode)) {
       return;
     }
     Error.throwWithStackTrace(error, stack);
