@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0-dev.1
 
 - Add `PermissionAnswer.allowOnce` and the `selectLocationPrecision` runtime helper.
 - Add `ignoreSemanticsEnabledChanges`, which generated tests run in `setUp` so that Android turning on accessibility mid-test no longer fails a test with "A SemanticsHandle was active at the end of the test".

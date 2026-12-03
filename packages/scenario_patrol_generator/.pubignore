@@ -1,0 +1,4 @@
+# Test inputs: sample projects whose Dart files import packages (patrol,
+# the sample app) that this package does not depend on.
+test/fixtures/
+test/errors/
