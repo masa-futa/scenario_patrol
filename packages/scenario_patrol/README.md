@@ -15,6 +15,8 @@ This package provides:
 
 ## Getting started
 
+scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_cli` and add Patrol's native configuration as in [Patrol's setup guide](https://patrol.leancode.co/documentation).
+
 ```yaml
 # pubspec.yaml
 dev_dependencies:
