@@ -694,6 +694,7 @@ scenarios:
       final (code, err) = await run(['generate']);
       expect(code, 1);
       expect(err, contains('lib/test_ids.g.dart'));
+      expect(err, contains(ja.outputRestored));
       expect(
         file('patrol_test/generated/sample_test.dart').existsSync(),
         isFalse,
@@ -734,6 +735,30 @@ scenarios:
         file('patrol_test/generated/sample_test.dart').existsSync(),
         isFalse,
       );
+    });
+
+    test('a stale test that is a planned output through a link', () async {
+      expect((await run(['generate'])).$1, 0);
+      final old = file('patrol_test/generated/old_test.dart')
+        ..writeAsStringSync('$generatedMarker old\n');
+      Link(
+        p.join(dir.path, 'alias'),
+      ).createSync(p.join(dir.path, 'patrol_test', 'generated'));
+      file(
+        'scenario_patrol.yaml',
+      ).writeAsStringSync('paths:\n  ids_dart: alias/old_test.dart\n');
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(
+        err,
+        contains(
+          ja.outputSameFile(
+            'patrol_test/generated/old_test.dart',
+            'alias/old_test.dart',
+          ),
+        ),
+      );
+      expect(old.readAsStringSync(), '$generatedMarker old\n');
     });
 
     test('an output that cannot be read is an error, not a crash', () async {

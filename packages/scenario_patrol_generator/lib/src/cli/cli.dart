@@ -94,7 +94,13 @@ class _CliContext {
       return true;
     } on OutputFailure catch (e) {
       reportOutput(
-        Diagnostics()..error(msg.outputFailed(e.path, e.reason), path: e.path),
+        Diagnostics()..error(
+          msg.outputFailed(e.path, e.reason),
+          path: e.path,
+          hint: e.notRestored.isEmpty
+              ? msg.outputRestored
+              : msg.outputNotRestored(e.notRestored.join(', ')),
+        ),
         msg,
       );
       return false;

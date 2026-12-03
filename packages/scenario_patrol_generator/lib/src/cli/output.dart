@@ -25,13 +25,14 @@ class OutputPlan {
       if (!isInsideProject(root, abs(path))) path,
   ];
 
-  /// Planned writes that land on the same file once symbolic links are
-  /// resolved, as (path, the earlier path): the later write would replace
-  /// the earlier one.
+  /// Planned changes that land on the same file once symbolic links are
+  /// resolved, as (path, the earlier path): a later write would replace an
+  /// earlier one, and a delete would remove a file just written. Either
+  /// would also defeat the undo, which keeps one original per path.
   List<(String, String)> get sameFile {
     final seen = <String, String>{};
     final pairs = <(String, String)>[];
-    for (final path in writes.keys) {
+    for (final path in [...writes.keys, ...deletes]) {
       final real = realPath(abs(path));
       if (real == null) continue;
       final other = seen[real];
