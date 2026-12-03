@@ -584,6 +584,110 @@ scenarios:
     });
   });
 
+  group('device settings after native steps (#14)', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      // A stand-in patrol package with a setting it can turn on and off.
+      File(
+          p.join(
+            dir.path,
+            'patrol_pkg',
+            'lib',
+            'src',
+            'platform',
+            'mobile.dart',
+          ),
+        )
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+class MobileAutomator {
+  Future<void> enableWifi() async {}
+  Future<void> disableWifi() async {}
+  Future<void> setMockLocation(double latitude, double longitude) async {}
+}
+''');
+      File(
+        p.join(dir.path, 'patrol_pkg', 'pubspec.yaml'),
+      ).writeAsStringSync('name: patrol\nversion: 4.12.0\n');
+      File(p.join(dir.path, '.dart_tool', 'package_config.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {'name': 'patrol', 'rootUri': '../patrol_pkg'},
+            ],
+          }),
+        );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    List<String> warnings(String yaml) {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync(yaml);
+      final result = runPipeline(dir.path);
+      expect(
+        result.ok,
+        isTrue,
+        reason: '${result.diags.all.map((d) => d.message)}',
+      );
+      return [
+        for (final d in result.diags.all)
+          if (d.severity == Severity.warning) d.message,
+      ];
+    }
+
+    test('warns once when teardown does not set the setting again', () {
+      final found = warnings('''
+feature: Offline
+platforms: [android]
+scenarios:
+  - name: one
+    steps:
+      - platform: disableWifi
+  - name: two
+    steps:
+      - platform: disableWifi
+''');
+      expect(found, [ja.deviceSettingNotRestored('disableWifi', 'Wifi')]);
+    });
+
+    test('does not warn when teardown sets it', () {
+      final found = warnings('''
+feature: Offline
+platforms: [android]
+background:
+  - platform: disableWifi
+teardown:
+  - platform: enableWifi
+scenarios:
+  - name: one
+    steps:
+      - launch
+''');
+      expect(found, isEmpty);
+    });
+
+    test('does not warn for a method without a counterpart', () {
+      final found = warnings('''
+feature: Map
+platforms: [android]
+scenarios:
+  - name: one
+    steps:
+      - platform: { setMockLocation: { latitude: 35.68, longitude: 139 } }
+''');
+      expect(found, isEmpty);
+    });
+  });
+
   group('file writes (#13)', () {
     late Directory dir;
     late Directory elsewhere;

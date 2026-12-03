@@ -23,6 +23,12 @@ Future<int> runCli(
   IOSink? err,
   String? messagesLocale,
 }) async {
+  // `scenario_patrol steps | head` closes the pipe before the output ends.
+  // Writing on then fails with "Broken pipe", which would end the command
+  // with an unhandled exception; the reader wants no more output, so the
+  // rest is dropped instead.
+  if (out == null) _ignoreBrokenPipe(stdout);
+  if (err == null) _ignoreBrokenPipe(stderr);
   final runner = CommandRunner<int>(
     'scenario_patrol',
     'Generates Patrol E2E tests from YAML scenarios. ($generatorVersion)',
@@ -377,3 +383,16 @@ class _StepsCommand extends Command<int> {
 }
 
 String _reason(FileSystemException e) => e.osError?.message ?? e.message;
+
+/// Lets writes to [sink] after the reader closed the pipe be dropped. Other
+/// errors stay unhandled, as before.
+void _ignoreBrokenPipe(IOSink sink) {
+  sink.done.catchError((Object error, StackTrace stack) {
+    // EPIPE: 32 on Linux and macOS, 232 (ERROR_NO_DATA) on Windows.
+    if (error is FileSystemException &&
+        const [32, 232].contains(error.osError?.errorCode)) {
+      return;
+    }
+    Error.throwWithStackTrace(error, stack);
+  });
+}

@@ -101,9 +101,8 @@ class ScenarioPatrolConfig {
         readError = e;
       }
     }
-    // Problems in the config itself are reported in its own language too.
-    final msgLocale = messagesLocale ?? _peekLocale(text) ?? 'ja';
-    final msg = Messages.forLocale(msgLocale);
+    var msgLocale = messagesLocale ?? 'ja';
+    var msg = Messages.forLocale(msgLocale);
     if (text == null) {
       if (readError == null) {
         diags.error(
@@ -126,7 +125,17 @@ class ScenarioPatrolConfig {
         messagesLocale: msgLocale,
       );
     }
-    final source = parseYaml(configFileName, text, diags, msg);
+    // Problems in the config itself are reported in its own language too.
+    final source = parseYaml(
+      configFileName,
+      text,
+      diags,
+      msg,
+      messagesFor: (root) {
+        msgLocale = messagesLocale ?? _localeOf(root) ?? 'ja';
+        return msg = Messages.forLocale(msgLocale);
+      },
+    );
     final node = source.root;
     if (node == null) {
       return ScenarioPatrolConfig(
@@ -288,17 +297,11 @@ class ScenarioPatrolConfig {
     );
   }
 
-  /// `messages.locale` if the file parses and names a known language.
-  static String? _peekLocale(String? text) {
-    if (text == null) return null;
-    try {
-      final yaml = loadYaml(text);
-      final messages = yaml is Map ? yaml['messages'] : null;
-      final locale = messages is Map ? messages['locale'] : null;
-      return Messages.locales.contains(locale) ? locale as String : null;
-    } on Object {
-      return null;
-    }
+  /// `messages.locale` of a parsed config, if it names a known language.
+  static String? _localeOf(YamlNode? root) {
+    final messages = root is YamlMap ? root['messages'] : null;
+    final locale = messages is Map ? messages['locale'] : null;
+    return Messages.locales.contains(locale) ? locale as String : null;
   }
 }
 

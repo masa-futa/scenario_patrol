@@ -33,6 +33,7 @@ YamlSource parseYaml(
   Diagnostics diags,
   Messages msg, {
   bool allowEmpty = false,
+  Messages Function(YamlNode? root)? messagesFor,
 }) {
   final file = SourceFile.fromString(content, url: Uri.file(path));
 
@@ -43,6 +44,9 @@ YamlSource parseYaml(
   } on YamlException catch (e) {
     syntaxError = e;
   }
+  // A file can name the language of its own messages (the config's
+  // `messages.locale`); it is read from this parse, not a second one.
+  if (messagesFor != null) msg = messagesFor(root);
 
   // When YAML parses, its scalars tell exactly which characters are quoted
   // or block text; only if it does not, fall back to reading quotes line by

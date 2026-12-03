@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 import '../config/config.dart';
 import '../model/model.dart';
 import '../parser/yaml_source.dart';
+import '../steps/platform_step.dart';
 import '../steps/registry.dart';
 import '../steps/step_definition.dart';
 import '../validator/diagnostic.dart';
@@ -130,6 +131,11 @@ class ScenarioResolver {
         ? <StepCall>[]
         : _steps(top.nodes['teardown']!, 'teardown', sharedCtx, source);
 
+    _warnUnrestoredSettings([
+      ...background,
+      for (final s in scenarios) ...s.steps,
+    ], teardown);
+
     if (diags.errorCount > errorsBefore || feature == null) return null;
     return ScenarioFile(
       path: source.path,
@@ -145,6 +151,42 @@ class ScenarioResolver {
       teardown: teardown,
       scenarios: scenarios,
     );
+  }
+
+  /// `platform: enableWifi` and the like change the device, and the change
+  /// stays for every later test on it, even after a failure. Warns once per
+  /// method when the file's `teardown` does not set that setting again.
+  void _warnUnrestoredSettings(List<StepCall> steps, List<StepCall> teardown) {
+    final api = patrol.api;
+    if (api == null) return;
+    // `Wifi` for `enableWifi`, when patrol has both enableWifi and
+    // disableWifi.
+    String? setting(StepCall call) {
+      final step = call.step;
+      if (step is! PlatformStep) return null;
+      final m = RegExp(
+        r'^(?:enable|disable)([A-Z]\w*)$',
+      ).firstMatch(step.method.name);
+      final name = m?.group(1);
+      if (name == null) return null;
+      final methods = api.allMethods;
+      return methods.contains('enable$name') && methods.contains('disable$name')
+          ? name
+          : null;
+    }
+
+    final restored = {for (final call in teardown) ?setting(call)};
+    final warned = <String>{};
+    for (final call in steps) {
+      final name = setting(call);
+      if (name == null || restored.contains(name)) continue;
+      final method = (call.step as PlatformStep).method.name;
+      if (!warned.add(method)) continue;
+      diags.warning(
+        msg.deviceSettingNotRestored(method, name),
+        span: call.span,
+      );
+    }
   }
 
   Scenario? _scenario(
@@ -323,6 +365,7 @@ class ScenarioResolver {
           '  ${_oneLine(node)}',
       step: step,
       env: step.env,
+      span: spanOf(node),
     );
   }
 

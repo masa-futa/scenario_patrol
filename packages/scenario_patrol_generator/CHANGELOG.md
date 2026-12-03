@@ -6,6 +6,9 @@
 - `paths.ids` and `paths.ids_dart` cannot be `.scenario_patrol/schema.json`. `generate` and `schema` refuse to replace a file there that is not a schema scenario_patrol wrote.
 - A file of the patrol package that cannot be read is reported as an error at a `platform:` step, and as a warning when the schema is written without the `platform:` methods. It used to stop the run.
 - A `scenario_patrol.yaml` that exists but cannot be read is reported as an error instead of stopping the run. When it cannot be read, `init` shows why and does not create `.vscode/settings.json`, which would point at the default scenario directory. Run `init` again once the config reads.
+- Warn when a scenario turns a device setting on or off with `platform:` (`disableWifi`, `enableAirplaneMode`, ... : a method with an `enable` / `disable` pair) and the file's `teardown` does not set it again, since the change stays for later tests on the device.
+- `scenario_patrol steps | head` and other commands whose output pipe closes early end quietly instead of with a `Broken pipe` stack trace.
+- Read `scenario_patrol.yaml` once: `messages.locale` comes from the same parse as the rest of the config.
 
 ## 0.2.0-dev.2
 

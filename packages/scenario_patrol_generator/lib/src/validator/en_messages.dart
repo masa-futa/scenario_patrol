@@ -454,4 +454,7 @@ class EnMessages implements Messages {
   @override
   String initVscodeSkipped(String config) =>
       '$config cannot be read, so .vscode/settings.json was not created. Fix the errors above, then run init again.';
+  @override
+  String deviceSettingNotRestored(String method, String setting) =>
+      '$method changes the device, and the change stays for later tests on it, even after a failure. Call enable$setting or disable$setting in teardown to set it back to the state other tests expect.';
 }

@@ -78,6 +78,7 @@ As of 4.12.0, `$.platform.mobile` has about 40 methods (notifications, device se
 - Step and argument names are the Dart method and parameter names. Descriptions come from the first paragraph of Dart doc comments; Japanese descriptions are bundled for commonly used steps
 - Unknown methods (which include methods missing from the resolved patrol version) are validation errors that name the version and suggest close names. Platform-only methods are checked against `platforms` as described in "Other native actions"
 - A few frequently used steps (`permission`, `pressHome`, ...) get short aliases owned by the generator, as listed in the step catalog; everything else comes from the imported list
+- Device settings outlive a test: a method changes the device, not the app, and later tests on a reused device inherit it, even after a failure. When a method has an `enable` / `disable` pair in the resolved patrol (`enableWifi` / `disableWifi`, ...), validation warns once per method if a scenario or `background` calls it and the file's `teardown` calls neither of the pair. It cannot know the device's original state, so it only asks `teardown` to set the setting again ([#14](https://github.com/masa-futa/scenario_patrol/issues/14))
 
 ```yaml
 - platform: enableWifi                        # no arguments

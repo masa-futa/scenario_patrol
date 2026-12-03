@@ -68,6 +68,27 @@ See [example/](example/) for a small app with its scenarios and the generated te
 
 Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
 
+### Device settings
+
+`platform:` steps such as `disableWifi`, `enableAirplaneMode` or `setMockLocation` change the device, not the app, and the change stays for every later test on that device, even after a failure. Set them back in `teardown`, which runs at the end of every scenario in the file, failed or not:
+
+```yaml
+feature: Offline mode
+platforms: [android]
+
+teardown:
+  - platform: enableWifi
+
+scenarios:
+  - name: shows the offline banner
+    steps:
+      - launch
+      - platform: disableWifi
+      - see: offline_banner
+```
+
+Validation warns when a scenario turns a setting on or off (a method with an `enable` / `disable` pair in your patrol version) and `teardown` does not set it again. Settings without such a pair, such as `setMockLocation`, are not checked.
+
 ### Secret values
 
 Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, never in YAML. Some steps can still make them readable to anyone who can read CI logs or artifacts:
