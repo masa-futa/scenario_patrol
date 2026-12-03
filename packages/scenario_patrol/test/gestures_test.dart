@@ -18,6 +18,15 @@ Future<void> _expectFailure(Future<void> Function() body) async {
   fail('Expected a TestFailure');
 }
 
+Future<String> _failureMessage(Future<void> Function() body) async {
+  try {
+    await body();
+  } on TestFailure catch (e) {
+    return e.message ?? '';
+  }
+  fail('Expected a TestFailure');
+}
+
 void main() {
   patrolWidgetTest('swipeOn moves the finger the given way', ($) async {
     final moves = <Offset>[];
@@ -112,5 +121,53 @@ void main() {
     await expectText($(#icon_submit), 'Log in');
     await expectText($(#email), 'a@example.com');
     await _expectFailure(() => expectText($(#total), 'Total: 4'));
+  });
+
+  patrolWidgetTest('expectText leaves secret values out of failures', (
+    $,
+  ) async {
+    await $.pumpWidget(
+      _app(
+        Column(
+          children: [
+            const Text('token-1234', key: Key('token')),
+            TextField(
+              key: const Key('password'),
+              obscureText: true,
+              controller: TextEditingController(text: 'hunter2'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await expectText($(#password), 'hunter2');
+    final obscured = await _failureMessage(
+      () => expectText($(#password), 'hunter3'),
+    );
+    expect(obscured, isNot(contains('hunter')));
+    expect(obscured, contains('obscured'));
+
+    await expectText($(#token), 'token-1234', secret: true);
+    final secret = await _failureMessage(
+      () => expectText($(#token), 'token-9999', secret: true),
+    );
+    expect(secret, isNot(contains('token-')));
+    expect(secret, contains('--dart-define'));
+
+    final missing = await _failureMessage(
+      () => expectText(
+        $('token-0000'),
+        'token-0000',
+        secret: true,
+        timeout: const Duration(milliseconds: 200),
+      ),
+    );
+    expect(missing, isNot(contains('token-')));
+
+    final plain = await _failureMessage(
+      () => expectText($(#token), 'token-9999'),
+    );
+    expect(plain, contains('token-9999'));
   });
 }

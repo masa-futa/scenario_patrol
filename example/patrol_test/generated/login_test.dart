@@ -77,7 +77,7 @@ void main() {
       // login.yaml:44  enterText: { target: login_email, text: "${env.EMAIL}" }
       await $(#login_email).enterText(_env_EMAIL);
       // login.yaml:47  seeText: { target: login_email, text: "${env.EMAIL}" }
-      await expectText($(#login_email), _env_EMAIL);
+      await expectText($(#login_email), _env_EMAIL, secret: true);
       // login.yaml:50  enterText: { target: login_password, text: "${env.PASSWORD}" }
       await $(#login_password).enterText(_env_PASSWORD);
       // login.yaml:53  tap: login_submit
@@ -85,7 +85,11 @@ void main() {
       // login.yaml:54  waitGone: login_submit
       await waitUntilGone($(#login_submit));
       // login.yaml:55  seeText: { target: home_greeting, text: "Welcome, ${env.EMAIL}" }
-      await expectText($(#home_greeting), 'Welcome, ${_env_EMAIL}');
+      await expectText(
+        $(#home_greeting),
+        'Welcome, ${_env_EMAIL}',
+        secret: true,
+      );
       // login.yaml:58  seeCount: { target: home_greeting, count: 1 }
       expect($(#home_greeting), findsNWidgets(1));
       // login.yaml:61  log: ログインできた
@@ -104,7 +108,7 @@ void main() {
       // login.yaml:69  platform: openApp
       await $.platform.mobile.openApp();
       // login.yaml:70  seeText: { target: login_email, text: "${env.EMAIL}" }
-      await expectText($(#login_email), _env_EMAIL);
+      await expectText($(#login_email), _env_EMAIL, secret: true);
     });
   });
 }

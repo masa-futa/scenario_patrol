@@ -50,6 +50,7 @@ abstract class Messages {
   String permissionNotOnPlatform(String platforms);
   String screenshotNotOnPlatform(String platforms);
   String screenshotWebNeedsPatrol412(String version);
+  String envValueWritten(String step, String names);
 
   // Native steps
   String nativeShortLooksLikeId(String raw);
@@ -252,6 +253,10 @@ class JaMessages implements Messages {
   @override
   String screenshotWebNeedsPatrol412(String version) =>
       'screenshot は web では patrol 4.12 から撮れます。このプロジェクトの patrol $version では何もしません。';
+
+  @override
+  String envValueWritten(String step, String names) =>
+      '$step は値をログや成果物にそのまま書き出すので、--dart-define の値（$names）が CI のログなどから読めるようになります。秘密の値でないことを確かめてください。';
 
   @override
   String nativeShortLooksLikeId(String raw) =>

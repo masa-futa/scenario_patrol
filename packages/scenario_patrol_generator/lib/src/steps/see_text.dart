@@ -45,7 +45,12 @@ class SeeTextStep extends ResolvedStep {
 
   @override
   String emit(EmitContext ctx) {
-    final named = namedArgs(args, ctx);
+    // A failure message must not print a `--dart-define` value, whether the
+    // target or the expected text uses it.
+    final named = namedArgs({
+      ...args,
+      if (env.isNotEmpty) 'secret': DartLiteral('true'),
+    }, ctx);
     return 'await expectText(${target.toDart(ctx)}, ${text.toDart(ctx)}'
         "${named.isEmpty ? '' : ', $named'});";
   }

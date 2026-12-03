@@ -1,3 +1,7 @@
+## Unreleased
+
+- `seeText` whose target or expected text uses an env value generates `secret: true`, which keeps the value out of its failure messages. `log` / `screenshot` warn when they use an env value, since they write it out as is.
+
 ## 0.2.0-dev.1
 
 - Add English messages (`messages.locale: en`), including schema descriptions and `steps` output, and `init --locale en` for English templates.

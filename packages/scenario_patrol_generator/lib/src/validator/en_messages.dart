@@ -99,6 +99,10 @@ class EnMessages implements Messages {
       'screenshot works on web from patrol 4.12; with this project\'s patrol $version it does nothing there.';
 
   @override
+  String envValueWritten(String step, String names) =>
+      '$step writes its value to logs or artifacts as is, so the --dart-define value ($names) becomes readable there (CI logs, ...). Make sure it is not a secret.';
+
+  @override
   String nativeShortLooksLikeId(String raw) =>
       'The short form of an OS UI element is always visible text. If "$raw" is visible text, write { text: $raw }; if it is an Android resource ID or an iOS identifier, write { id: $raw }.';
   @override

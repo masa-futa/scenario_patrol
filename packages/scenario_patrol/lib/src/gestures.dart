@@ -59,35 +59,78 @@ Future<void> waitUntilGone(PatrolFinder finder, {Duration? timeout}) async {
 /// field, or else the first of those inside it (a button's label, ...),
 /// skipping icons.
 ///
-/// Generated for the `seeText` step.
+/// Generated for the `seeText` step. The failure message leaves out both
+/// texts when the field is obscured (a password field) or when [secret] is
+/// set, which the generator does when the target or the expected text uses
+/// a `--dart-define` value. With [secret], Patrol does not log the wait and a
+/// timeout leaves the target out too: CI logs are often readable by more people than the
+/// values themselves.
 Future<void> expectText(
   PatrolFinder finder,
   String expected, {
   Duration? timeout,
+  bool secret = false,
 }) async {
-  final found = await finder.waitUntilVisible(timeout: timeout);
-  expect(
-    textOf(found.evaluate().first),
-    expected,
-    reason: 'Text shown by $finder',
-  );
+  final PatrolFinder found;
+  try {
+    // Patrol logs the wait with the finder, whose text may be the secret.
+    found = await finder.waitUntilVisible(
+      timeout: timeout,
+      enablePatrolLog: !secret,
+    );
+  } on WaitUntilVisibleTimeoutException {
+    if (!secret) rethrow;
+    // Patrol's message quotes the finder, whose text may be the secret.
+    fail(
+      'No visible widget matched the target within the timeout. The target '
+      'is left out of this message because the step uses a --dart-define '
+      'value.',
+    );
+  }
+  final (actual, obscured) = _readText(found.evaluate().first);
+  if (!secret && !obscured) {
+    expect(actual, expected, reason: 'Text shown by $finder');
+    return;
+  }
+  if (actual != expected) {
+    // `$finder` lists the matched widgets, and a text field's description
+    // includes its controller's text. A secret step may also search for a
+    // secret text, so name the finder only when the step has none.
+    final what = secret
+        ? 'the matched widget'
+        : 'the ${finder.finder.describeMatch(Plurality.one)}';
+    final why = secret
+        ? 'the step uses a --dart-define value'
+        : 'the field is obscured';
+    fail(
+      'Text shown by $what does not match the expected text. '
+      'Both texts are left out of this message because $why.',
+    );
+  }
 }
 
 /// The text shown by [element], or by the first text widget inside it;
 /// null if there is none.
 @visibleForTesting
-String? textOf(Element element) {
-  String? read(Widget widget) => switch (widget) {
-    Text(:final data?) => data,
-    Text(:final textSpan?) => textSpan.toPlainText(),
-    RichText(:final text) => text.toPlainText(),
-    EditableText(:final controller) => controller.text,
+String? textOf(Element element) => _readText(element).$1;
+
+/// The text shown by [element] (see [textOf]), and whether it comes from an
+/// obscured text field.
+(String?, bool) _readText(Element element) {
+  (String?, bool)? read(Widget widget) => switch (widget) {
+    Text(:final data?) => (data, false),
+    Text(:final textSpan?) => (textSpan.toPlainText(), false),
+    RichText(:final text) => (text.toPlainText(), false),
+    EditableText(:final controller, :final obscureText) => (
+      controller.text,
+      obscureText,
+    ),
     _ => null,
   };
 
   final own = read(element.widget);
   if (own != null) return own;
-  String? found;
+  (String?, bool)? found;
   void visit(Element child) {
     if (found != null) return;
     // An icon draws its glyph with RichText; it is never the label.
@@ -97,5 +140,5 @@ String? textOf(Element element) {
   }
 
   element.visitChildren(visit);
-  return found;
+  return found ?? (null, false);
 }

@@ -184,7 +184,7 @@ scenarios:
 - `${env.NAME}`: reads `--dart-define=NAME=value` at run time (generated as `String.fromEnvironment`). The generator collects every env value a scenario uses; if one is empty at run time, the scenario fails first with a message naming the missing values
 - `${example.column}`: a value from the current `examples` row
 - When a sub-flow parameter has the same name as a file variable, the parameter wins and validation warns
-- Never write secrets such as passwords in YAML; always pass them through `env`
+- Never write secrets such as passwords in YAML; always pass them through `env`. Steps that would print an env value avoid it or warn: `seeText` (`expectText(..., secret: true)`) leaves both texts out of its failure message when the expected text uses `env` or the field is obscured, and `log` / `screenshot` warn when they use `env`, because they write their value as is. The README lists what each step does with an env value ([#12](https://github.com/masa-futa/scenario_patrol/issues/12))
 
 ### Data-driven tests (examples)
 
