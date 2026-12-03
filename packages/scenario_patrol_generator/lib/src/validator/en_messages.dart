@@ -434,11 +434,10 @@ class EnMessages implements Messages {
   String outputFailed(String path, String reason) =>
       'Could not change $path ($reason).';
   @override
-  String get outputRestored =>
-      'The contents of the files this run changed were restored (new directories may remain).';
+  String get outputRestored => 'The changes this run made were undone.';
   @override
   String outputNotRestored(String paths) =>
-      'These files could not be restored; check them with git: $paths';
+      'These files were not restored, because restoring failed or something else changed them meanwhile; check them with git: $paths';
   @override
   String outputSameFile(String path, String other) =>
       '$path and $other are the same file once symbolic links are followed, so the later write would replace the earlier one. Use another path.';
@@ -457,4 +456,7 @@ class EnMessages implements Messages {
   @override
   String deviceSettingNotRestored(String method, String setting) =>
       '$method changes the device, and the change stays for later tests on it, even after a failure. Call enable$setting or disable$setting in teardown to set it back to the state other tests expect.';
+  @override
+  String dartFileUnreadable(String path, String reason) =>
+      'Could not read $path ($reason). Custom steps and launch functions in it are not available.';
 }

@@ -127,6 +127,7 @@ abstract class Messages {
   String privateFunction(String name);
   String pathOutsideProject(String key, String value);
   String notGeneratedFile(String path);
+  String dartFileUnreadable(String path, String reason);
   String deviceSettingNotRestored(String method, String setting);
   String pathReserved(String key, String value);
   String outputOutsideProject(String path);
@@ -573,11 +574,10 @@ class JaMessages implements Messages {
   String outputFailed(String path, String reason) =>
       '$path を変更できませんでした（$reason）。';
   @override
-  String get outputRestored =>
-      'この実行で変更したファイルの内容は元に戻しました（新しく作ったディレクトリは残ることがあります）。';
+  String get outputRestored => 'この実行での変更は元に戻しました。';
   @override
   String outputNotRestored(String paths) =>
-      '次のファイルは元に戻せませんでした。git などで確認してください: $paths';
+      '次のファイルは元に戻していません。戻せなかったか、途中でほかから変更されていたためです。git などで確認してください: $paths';
   @override
   String outputSameFile(String path, String other) =>
       '$path と $other は、シンボリックリンクをたどると同じファイルです。あとから書くほうが先の内容を消すので、別のパスにしてください。';
@@ -596,4 +596,7 @@ class JaMessages implements Messages {
   @override
   String deviceSettingNotRestored(String method, String setting) =>
       '$method は端末の設定を変え、その変更は同じ端末で後に動くテストにも残ります（失敗したときも）。teardown で enable$setting か disable$setting を呼び、ほかのテストが前提にする状態に戻してください。';
+  @override
+  String dartFileUnreadable(String path, String reason) =>
+      '$path を読めませんでした（$reason）。このファイルのカスタムステップや起動関数は使えません。';
 }

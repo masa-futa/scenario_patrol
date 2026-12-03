@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'cli/output.dart' show isInsideProject;
 import 'config/config.dart';
 import 'emitter/test_emitter.dart';
 import 'model/model.dart';
@@ -95,6 +96,13 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
       msg.scenariosDirMissing(config.scenarios),
       path: configFileName,
     );
+  }
+  // Generated tests are looked for, read and deleted under the output
+  // directory, and custom steps are looked for next to it, so it must not
+  // lead out of the project through a link. Nothing under it is read if it
+  // does (see generatedTests and discoverDart); the rest is still checked.
+  if (!isInsideProject(config.root, config.abs(config.output))) {
+    diags.error(msg.outputOutsideProject(config.output), path: configFileName);
   }
   final paths = _scenarioFiles(config);
   if (paths.isEmpty) {
@@ -255,6 +263,8 @@ List<String> staleTests(GenerationResult result) {
 List<String> generatedTests(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.output));
   if (!dir.existsSync()) return const [];
+  // `runPipeline` reports an output directory outside the project.
+  if (!isInsideProject(config.root, dir.path)) return const [];
   final found = <String>[];
   // Links are not followed: a stale test is deleted, and a link could lead
   // outside the project.
@@ -264,8 +274,14 @@ List<String> generatedTests(ScenarioPatrolConfig config) {
         .relative(entity.path, from: config.root)
         .replaceAll(r'\', '/');
     if (relative == config.idsDart) continue;
-    if (entity.readAsStringSync().startsWith(generatedMarker)) {
-      found.add(relative);
+    // A file that cannot be read cannot be shown to be generated, so it is
+    // left alone like a hand-written one.
+    try {
+      if (entity.readAsStringSync().startsWith(generatedMarker)) {
+        found.add(relative);
+      }
+    } on FileSystemException {
+      continue;
     }
   }
   return found..sort();

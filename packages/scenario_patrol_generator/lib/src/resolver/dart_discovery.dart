@@ -5,6 +5,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
+import '../cli/output.dart' show isInsideProject;
 import '../config/config.dart';
 import '../emitter/test_emitter.dart' show generatedMarker;
 import '../validator/diagnostic.dart';
@@ -96,7 +97,17 @@ DartDiscovery discoverDart(
   var rejectedLaunch = false;
 
   for (final relative in _dartFiles(config)) {
-    final content = File(config.abs(relative)).readAsStringSync();
+    final String content;
+    try {
+      content = File(config.abs(relative)).readAsStringSync();
+    } on FileSystemException catch (e) {
+      // Steps in it cannot be offered; the rest of the project still can.
+      diags.warning(
+        msg.dartFileUnreadable(relative, e.osError?.message ?? e.message),
+        path: relative,
+      );
+      continue;
+    }
     // Also matches prefixed annotations such as `@sp.ScenarioStep(...)`.
     // Generated tests are skipped by their header rather than by directory,
     // so that `paths.output: .` does not hide the whole project.
@@ -191,6 +202,11 @@ DartDiscovery discoverDart(
 
 List<String> _dartFiles(ScenarioPatrolConfig config) {
   final files = <String>{};
+  // An output directory that leads out of the project is reported by
+  // `runPipeline`; nothing under it is read.
+  final skip = isInsideProject(config.root, config.abs(config.output))
+      ? null
+      : config.output;
   for (final dir in config.dartSearchDirs) {
     final directory = Directory(config.abs(dir));
     if (!directory.existsSync()) continue;
@@ -199,6 +215,7 @@ List<String> _dartFiles(ScenarioPatrolConfig config) {
       final relative = p
           .relative(entity.path, from: config.root)
           .replaceAll(r'\', '/');
+      if (skip != null && p.posix.isWithin(skip, relative)) continue;
       // Tool and build output (.dart_tool/, build/) is never user code.
       final segments = p.posix.split(relative);
       if (segments.any((s) => s.startsWith('.') && s != '.' && s != '..') ||
