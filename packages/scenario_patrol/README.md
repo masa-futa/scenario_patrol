@@ -2,6 +2,11 @@
 
 Runtime support for [scenario_patrol](https://github.com/masa-futa/scenario_patrol), which generates [Patrol](https://patrol.leancode.co/) E2E tests from YAML scenarios.
 
+| Package | What it is | Add it to your app |
+| --- | --- | --- |
+| [scenario_patrol](https://pub.dev/packages/scenario_patrol) | Runtime helpers, annotations and the `dart run scenario_patrol` command | Yes, in `dev_dependencies` |
+| [scenario_patrol_generator](https://pub.dev/packages/scenario_patrol_generator) | Reads, validates and turns YAML scenarios into Patrol tests | No: `scenario_patrol` depends on the exact matching version |
+
 This package provides:
 
 - `@ScenarioStep` and `@ScenarioLaunch` annotations (`package:scenario_patrol/annotations.dart`)
@@ -14,10 +19,10 @@ This package provides:
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.2.0-dev.1
+  scenario_patrol: ^0.2.0-dev.2
 ```
 
-It brings in `scenario_patrol_generator`. Then:
+It brings in the matching `scenario_patrol_generator`. Then:
 
 ```bash
 dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
@@ -25,7 +30,7 @@ dart run scenario_patrol generate   # write the Patrol tests and the JSON Schema
 patrol test
 ```
 
-The [repository README](https://github.com/masa-futa/scenario_patrol#readme) lists the steps a scenario can use, and [example/](https://github.com/masa-futa/scenario_patrol/tree/main/example) is a small app with its scenarios and generated tests.
+The [Example tab](https://pub.dev/packages/scenario_patrol/example) walks through one scenario from YAML to the generated test. The [repository README](https://github.com/masa-futa/scenario_patrol#readme) lists the steps a scenario can use, and [example/](https://github.com/masa-futa/scenario_patrol/tree/main/example) is a small app with its scenarios and generated tests.
 
 ## Custom steps
 

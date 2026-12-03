@@ -2,7 +2,14 @@
 
 The generator behind [scenario_patrol](https://github.com/masa-futa/scenario_patrol): it parses YAML scenarios, validates them (every error, with file, line and a suggested fix) and writes [Patrol](https://patrol.leancode.co/) tests.
 
-It is pure Dart and does not depend on Flutter. Apps normally depend on `scenario_patrol`, which pulls this package in and provides the `dart run scenario_patrol` command.
+It is pure Dart and does not depend on Flutter. Apps do not add it themselves:
+
+| Package | What it is | Add it to your app |
+| --- | --- | --- |
+| [scenario_patrol](https://pub.dev/packages/scenario_patrol) | Runtime helpers, annotations and the `dart run scenario_patrol` command | Yes, in `dev_dependencies` |
+| [scenario_patrol_generator](https://pub.dev/packages/scenario_patrol_generator) | Reads, validates and turns YAML scenarios into Patrol tests | No: `scenario_patrol` depends on the exact matching version |
+
+See the [scenario_patrol example](https://pub.dev/packages/scenario_patrol/example) for how scenarios look.
 
 ## Pipeline
 
