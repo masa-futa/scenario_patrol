@@ -96,7 +96,17 @@ DartDiscovery discoverDart(
   var rejectedLaunch = false;
 
   for (final relative in _dartFiles(config)) {
-    final content = File(config.abs(relative)).readAsStringSync();
+    final String content;
+    try {
+      content = File(config.abs(relative)).readAsStringSync();
+    } on FileSystemException catch (e) {
+      // Steps in it cannot be offered; the rest of the project still can.
+      diags.warning(
+        msg.dartFileUnreadable(relative, e.osError?.message ?? e.message),
+        path: relative,
+      );
+      continue;
+    }
     // Also matches prefixed annotations such as `@sp.ScenarioStep(...)`.
     // Generated tests are skipped by their header rather than by directory,
     // so that `paths.output: .` does not hide the whole project.

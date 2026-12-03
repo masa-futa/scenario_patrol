@@ -739,12 +739,8 @@ scenarios:
       ).createSync(elsewhere.path, recursive: true);
       final (code, err) = await run(['generate']);
       expect(code, 1);
-      expect(
-        err,
-        contains(
-          ja.outputOutsideProject('patrol_test/generated/sample_test.dart'),
-        ),
-      );
+      // The directory itself is reported, before anything in it is read.
+      expect(err, contains(ja.outputOutsideProject('patrol_test/generated')));
       expect(elsewhere.listSync(), isEmpty);
       expect(file('lib/test_ids.g.dart').existsSync(), isFalse);
     });
@@ -914,6 +910,149 @@ scenarios:
       );
       expect(file('new.txt').existsSync(), isFalse);
       expect(file('e2e/test_ids.yaml').readAsStringSync(), before);
+    });
+
+    group('(#21)', () {
+      test('an output directory outside is reported before it is read', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'generated'),
+        ).createSync(elsewhere.path, recursive: true);
+        File(
+          p.join(elsewhere.path, 'old_test.dart'),
+        ).writeAsStringSync('$generatedMarker old\n');
+        // No scenario: the leftover check would list the directory.
+        file('e2e/scenarios/sample.yaml').deleteSync();
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(
+          messages,
+          contains(ja.outputOutsideProject('patrol_test/generated')),
+        );
+        expect(messages.where((m) => m.contains('old_test')), isEmpty);
+      });
+
+      test('a test that cannot be read is left alone', () async {
+        expect((await run(['generate'])).$1, 0);
+        final locked = file('patrol_test/generated/locked_test.dart')
+          ..writeAsStringSync('$generatedMarker old\n');
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+        expect((await run(['generate'])).$1, 0);
+        expect(locked.existsSync(), isTrue);
+      });
+
+      /// A plan whose last write fails: a directory is where it writes.
+      OutputPlan failingPlan() {
+        Directory(p.join(dir.path, 'blocked')).createSync();
+        return OutputPlan(dir.path);
+      }
+
+      test('undo leaves a file that changed meanwhile', () {
+        final plan = failingPlan()
+          ..writes['e2e/test_ids.yaml'] = 'ours'
+          ..writes['blocked'] = 'fails';
+        plan.afterChange = (path) {
+          if (path == 'e2e/test_ids.yaml') {
+            file(path).writeAsStringSync('theirs');
+          }
+        };
+        expect(
+          plan.apply,
+          throwsA(
+            isA<OutputFailure>().having((e) => e.notRestored, 'notRestored', [
+              'e2e/test_ids.yaml',
+            ]),
+          ),
+        );
+        expect(file('e2e/test_ids.yaml').readAsStringSync(), 'theirs');
+      });
+
+      test('undo does not follow a path that now leads elsewhere', () {
+        final plan = failingPlan()
+          ..writes['out/a.txt'] = 'ours'
+          ..writes['blocked'] = 'fails';
+        plan.afterChange = (path) {
+          if (path != 'out/a.txt') return;
+          // The directory is swapped for a link to somewhere else.
+          Directory(
+            p.join(dir.path, 'out'),
+          ).renameSync(p.join(dir.path, 'moved'));
+          Link(p.join(dir.path, 'out')).createSync(elsewhere.path);
+          File(p.join(elsewhere.path, 'a.txt')).writeAsStringSync('ours');
+        };
+        expect(
+          plan.apply,
+          throwsA(
+            isA<OutputFailure>().having((e) => e.notRestored, 'notRestored', [
+              'out/a.txt',
+            ]),
+          ),
+        );
+        expect(File(p.join(elsewhere.path, 'a.txt')).existsSync(), isTrue);
+      });
+
+      test('undo puts a deleted file back as it was', () {
+        final old = file('patrol_test/generated/old_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        Process.runSync('chmod', ['600', old.path]);
+        // The second delete fails: there is nothing to delete.
+        final plan = OutputPlan(dir.path)
+          ..deletes.add('patrol_test/generated/old_test.dart')
+          ..deletes.add('patrol_test/generated/missing_test.dart');
+        expect(
+          plan.apply,
+          throwsA(
+            isA<OutputFailure>().having(
+              (e) => e.notRestored,
+              'notRestored',
+              isEmpty,
+            ),
+          ),
+        );
+        expect(old.readAsStringSync(), '$generatedMarker old\n');
+        expect(old.statSync().modeString(), 'rw-------');
+        expect(
+          Directory(
+            p.join(dir.path, 'patrol_test', 'generated'),
+          ).listSync().map((e) => p.basename(e.path)),
+          isNot(contains(startsWith('.old_test.dart'))),
+        );
+      });
+
+      test('undo removes the directories a write created', () {
+        final plan = failingPlan()
+          ..writes['new/deep/a.txt'] = 'a'
+          ..writes['blocked'] = 'fails';
+        expect(
+          plan.apply,
+          throwsA(
+            isA<OutputFailure>().having(
+              (e) => e.notRestored,
+              'notRestored',
+              isEmpty,
+            ),
+          ),
+        );
+        expect(Directory(p.join(dir.path, 'new')).existsSync(), isFalse);
+      });
+
+      test('a successful run removes the files it moved aside', () {
+        final old = file('patrol_test/generated/old_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        OutputPlan(dir.path)
+          ..deletes.add('patrol_test/generated/old_test.dart')
+          ..apply();
+        expect(old.existsSync(), isFalse);
+        expect(
+          Directory(
+            p.join(dir.path, 'patrol_test', 'generated'),
+          ).listSync().map((e) => p.basename(e.path)),
+          isNot(contains(startsWith('.old_test.dart'))),
+        );
+      });
     });
 
     group('an unreadable file in the patrol package', () {

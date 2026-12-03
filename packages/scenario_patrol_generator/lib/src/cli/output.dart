@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -15,6 +16,10 @@ class OutputPlan {
 
   /// Paths relative to [root] to delete.
   final deletes = <String>[];
+
+  /// Called after each change [apply] makes, with its path. For tests, to
+  /// change the project while a plan runs.
+  void Function(String path)? afterChange;
 
   String abs(String relative) => p.join(root, p.joinAll(relative.split('/')));
 
@@ -47,56 +52,198 @@ class OutputPlan {
 
   /// Applies the plan. A file whose content is already [writes]' is left
   /// alone. If a change fails, the changes made so far are undone and the
-  /// [OutputFailure] names the file that failed, and any file that could not
-  /// be restored.
+  /// [OutputFailure] names the file that failed, and any file that was not
+  /// restored.
+  ///
+  /// A deleted file is first moved aside, next to itself, and removed only
+  /// once every change is made, so that undoing puts the same file back.
+  /// Directories a write creates are removed again if they are empty.
   void apply() {
-    // Original content of each changed file; null if it did not exist.
-    final undo = <String, List<int>?>{};
-    void attempt(String path, void Function() action) {
+    final done = <_Change>[];
+    void attempt(String path, _Change? Function() action) {
       try {
-        action();
+        if (action() case final change?) {
+          done.add(change);
+          afterChange?.call(path);
+        }
       } on FileSystemException catch (e) {
-        throw OutputFailure(path, e, notRestored: _undo(undo));
+        throw OutputFailure(path, e, notRestored: _undo(done));
       }
     }
 
     for (final MapEntry(key: path, value: content) in writes.entries) {
-      final file = File(abs(path));
-      attempt(path, () {
-        final existed = file.existsSync();
-        if (existed && file.readAsStringSync() == content) return;
-        undo[path] = existed ? file.readAsBytesSync() : null;
-        file.parent.createSync(recursive: true);
-        file.writeAsStringSync(content, flush: true);
-      });
+      attempt(path, () => _write(path, content));
     }
     for (final path in deletes) {
-      final file = File(abs(path));
       attempt(path, () {
-        undo[path] = file.readAsBytesSync();
-        file.deleteSync();
+        final file = File(abs(path));
+        final real = realPath(file.path);
+        final aside = _asidePath(file.path);
+        file.renameSync(aside);
+        return _Change.delete(path, real, aside);
       });
+    }
+    // Every change is made: the files moved aside are no longer needed.
+    for (final change in done) {
+      if (change.aside case final aside?) {
+        try {
+          File(aside).deleteSync();
+        } on FileSystemException {
+          // Left behind under a name no command reads; harmless.
+        }
+      }
     }
   }
 
-  /// Restores [undo]; returns the paths that could not be restored.
-  List<String> _undo(Map<String, List<int>?> undo) {
-    final failed = <String>[];
-    for (final MapEntry(key: path, value: bytes) in undo.entries) {
-      final file = File(abs(path));
+  _Change? _write(String path, String content) {
+    final file = File(abs(path));
+    final existed = file.existsSync();
+    if (existed && file.readAsStringSync() == content) return null;
+    final original = existed ? file.readAsBytesSync() : null;
+    final created = _missingDirs(file.parent);
+    try {
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(content, flush: true);
+    } on FileSystemException {
+      // This write is the run's own, even half done: undo it as it is.
+      _restore(file, original);
+      _removeEmpty(created);
+      rethrow;
+    }
+    return _Change.write(path, realPath(file.path), original, content, created);
+  }
+
+  /// Undoes [done], last change first. A file is put back only if it is
+  /// still what this run left there, at the same place: if something else
+  /// changed it meanwhile, or a link now leads elsewhere, it is left alone.
+  /// Returns the paths that were not restored.
+  List<String> _undo(List<_Change> done) {
+    final skipped = <String>[];
+    for (final change in done.reversed) {
+      final file = File(abs(change.path));
       try {
-        if (bytes == null) {
-          if (file.existsSync()) file.deleteSync();
-        } else {
-          file.parent.createSync(recursive: true);
-          file.writeAsBytesSync(bytes, flush: true);
+        if (realPath(file.path) != change.real) {
+          skipped.add(change.path);
+          continue;
         }
+        if (change.aside case final aside?) {
+          // Deleted: move the same file back, unless the path is taken.
+          if (file.existsSync()) {
+            skipped.add(change.path);
+          } else {
+            File(aside).renameSync(file.path);
+          }
+          continue;
+        }
+        final current = file.existsSync() ? file.readAsBytesSync() : null;
+        if (current == null || !_sameBytes(current, change.written!)) {
+          skipped.add(change.path);
+          continue;
+        }
+        _restore(file, change.original);
+        _removeEmpty(change.created);
       } on FileSystemException {
-        failed.add(path);
+        skipped.add(change.path);
       }
     }
-    return failed;
+    return skipped;
   }
+
+  /// Writes [original] back to [file], or deletes it if it did not exist.
+  static void _restore(File file, List<int>? original) {
+    try {
+      if (original == null) {
+        if (file.existsSync()) file.deleteSync();
+      } else {
+        file.writeAsBytesSync(original, flush: true);
+      }
+    } on FileSystemException {
+      // Reported by the caller's undo, which checks the result.
+    }
+  }
+
+  /// [dir] and its ancestors that do not exist yet, deepest first.
+  static List<Directory> _missingDirs(Directory dir) {
+    final missing = <Directory>[];
+    var current = dir;
+    while (!current.existsSync()) {
+      missing.add(current);
+      final parent = current.parent;
+      if (parent.path == current.path) break;
+      current = parent;
+    }
+    return missing;
+  }
+
+  /// Removes the directories in [dirs] (deepest first) that are empty.
+  static void _removeEmpty(List<Directory> dirs) {
+    for (final dir in dirs) {
+      try {
+        dir.deleteSync();
+      } on FileSystemException {
+        // Not empty (something else wrote there), or already gone.
+        return;
+      }
+    }
+  }
+
+  /// A free name next to [path] for keeping a deleted file until the run
+  /// succeeds. It does not end in `.dart`, so no command reads it.
+  static String _asidePath(String path) {
+    final dir = p.dirname(path);
+    final name = p.basename(path);
+    for (var i = 0; ; i++) {
+      final aside = p.join(
+        dir,
+        '.$name.scenario_patrol-undo${i == 0 ? '' : i}',
+      );
+      if (FileSystemEntity.typeSync(aside, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        return aside;
+      }
+    }
+  }
+
+  static bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// A change [OutputPlan.apply] made, with what undoing it needs.
+class _Change {
+  _Change.write(
+    this.path,
+    this.real,
+    this.original,
+    String content,
+    this.created,
+  ) : written = utf8.encode(content),
+      aside = null;
+  _Change.delete(this.path, this.real, this.aside)
+    : original = null,
+      written = null,
+      created = const [];
+
+  final String path;
+
+  /// Where [path] led when the change was made.
+  final String? real;
+
+  /// Content before a write; null if the file did not exist.
+  final List<int>? original;
+
+  /// Content a write left.
+  final List<int>? written;
+
+  /// Directories a write created, deepest first.
+  final List<Directory> created;
+
+  /// Where a deleted file was moved.
+  final String? aside;
 }
 
 /// A change in an [OutputPlan] that could not be made.

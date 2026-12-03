@@ -1,3 +1,9 @@
+## Unreleased
+
+- An output directory (`paths.output`) that leads out of the project through a symbolic link is an error, reported before anything in it is read.
+- A file in the output or custom step directories that cannot be read no longer stops the run: a generated test is left alone, and a Dart file is skipped with a warning.
+- Undoing a failed run puts back only the files that are still as the run left them, at the same place; a file that something else changed meanwhile, or whose path now leads elsewhere, is reported instead of overwritten. A stale test is moved aside until the run succeeds, so undoing puts the same file back, and directories the run created are removed again.
+
 ## 0.2.0-dev.3
 
 - A target whose text uses an env value (`tap: "${env.NAME}"`, also inside `within` and `containing`) is found with `secretText`, which keeps the value out of Patrol's step log. Such a step, and a native step or `openUrl` that uses an env value, runs through `hideSecrets`, so its failure message names only the error type.
