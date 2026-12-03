@@ -1,6 +1,7 @@
-## Unreleased
+## 0.2.0-dev.3
 
 - Add the runtime helpers `secretText` and `hideSecrets`. `secretText` finds a text like `$(...)` but describes itself without it, and `hideSecrets` replaces a failure with one that names only the error type.
+- Depend on `scenario_patrol_generator` 0.2.0-dev.3, whose generated tests call these helpers when a step uses an env value.
 
 ## 0.2.0-dev.2
 

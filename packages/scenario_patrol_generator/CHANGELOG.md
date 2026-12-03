@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0-dev.3
 
 - A target whose text uses an env value (`tap: "${env.NAME}"`, also inside `within` and `containing`) is found with `secretText`, which keeps the value out of Patrol's step log. Such a step, and a native step or `openUrl` that uses an env value, runs through `hideSecrets`, so its failure message names only the error type.
 - `generate`, `schema` and `init` check every file they would change before changing any, and write nothing when one of them is outside the project, or two of them are the same file, once symbolic links are followed. `generate` no longer follows links when it looks for stale tests.
