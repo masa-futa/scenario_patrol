@@ -647,10 +647,14 @@ scenarios:
 
     test('never writes the schema through a link that leads outside', () async {
       Link(p.join(dir.path, '.scenario_patrol')).createSync(elsewhere.path);
+      final theirs = File(p.join(elsewhere.path, 'schema.json'))
+        ..writeAsStringSync('not ours');
       final (code, err) = await run(['schema']);
       expect(code, 1);
       expect(err, contains(ja.outputOutsideProject(schemaPath)));
-      expect(elsewhere.listSync(), isEmpty);
+      // Not even read: its owner is not checked.
+      expect(err, isNot(contains(ja.notGeneratedFile(schemaPath))));
+      expect(theirs.readAsStringSync(), 'not ours');
     });
 
     test('never deletes a linked test as stale', () async {

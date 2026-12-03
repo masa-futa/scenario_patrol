@@ -434,7 +434,8 @@ class EnMessages implements Messages {
   String outputFailed(String path, String reason) =>
       'Could not change $path ($reason).';
   @override
-  String get outputRestored => 'The files this run changed were restored.';
+  String get outputRestored =>
+      'The contents of the files this run changed were restored (new directories may remain).';
   @override
   String outputNotRestored(String paths) =>
       'These files could not be restored; check them with git: $paths';

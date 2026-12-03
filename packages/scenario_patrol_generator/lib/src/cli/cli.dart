@@ -150,18 +150,13 @@ class _GenerateCommand extends Command<int> {
     plan.deletes.addAll(staleTests(result));
 
     final diags = Diagnostics();
-    // Only files the generator wrote may be replaced: refuse before writing
-    // anything if a planned output is a hand-written file.
-    for (final path in [...result.tests.keys, config.idsDart]) {
-      try {
-        if (_isForeign(config.abs(path))) {
-          diags.error(msg.notGeneratedFile(path), path: path);
-        }
-      } on FileSystemException catch (e) {
-        diags.error(msg.outputFailed(path, _reason(e)), path: path);
-      }
-    }
-    _checkPlan(plan, diags, msg, result.patrol?.readError);
+    _checkPlan(
+      plan,
+      diags,
+      msg,
+      result.patrol?.readError,
+      marked: [...result.tests.keys, config.idsDart],
+    );
     if (!context.reportOutput(diags, msg)) return 1;
     if (!context.apply(plan, msg)) return 1;
     context.out.writeln(msg.generated(result.tests.length, config.idsDart));
@@ -200,36 +195,46 @@ class _GenerateCommand extends Command<int> {
     context.out.writeln(msg.checkPassed);
     return 0;
   }
-
-  static bool _isForeign(String path) {
-    final file = File(path);
-    if (!file.existsSync()) return false;
-    final content = file.readAsStringSync();
-    return content.isNotEmpty && !content.startsWith(generatedMarker);
-  }
 }
 
-/// Checks a plan that writes [schemaPath]: the file there must be a schema
-/// scenario_patrol wrote, every planned path must stay in the project, and
-/// no two writes may land on the same file.
+/// Checks a plan that writes [schemaPath]: every planned path must stay in
+/// the project, the files in [marked] and at [schemaPath] must be ones
+/// scenario_patrol wrote, and no two changes may land on the same file.
 /// A patrol package that could not be read is a warning: the schema is
 /// still useful without the `platform:` methods.
 void _checkPlan(
   OutputPlan plan,
   Diagnostics diags,
   Messages msg,
-  FileSystemException? patrolReadError,
-) {
-  final schema = File(plan.abs(schemaPath));
-  try {
-    final content = schema.existsSync() ? schema.readAsStringSync() : '';
-    if (content.isNotEmpty && !isGeneratedSchema(content)) {
-      diags.error(msg.notGeneratedFile(schemaPath), path: schemaPath);
+  FileSystemException? patrolReadError, {
+  List<String> marked = const [],
+}) {
+  // A path outside the project is not even read: a link could point the
+  // read anywhere.
+  final outside = plan.outside;
+  bool readable(String path) => !outside.contains(path);
+
+  // Only files the generator wrote may be replaced: refuse before writing
+  // anything if a planned output is a hand-written file. Tests and the
+  // identifier constants carry a header; the schema is known by its title.
+  void own(String path, bool Function(String content) generated) {
+    if (!readable(path)) return;
+    try {
+      final file = File(plan.abs(path));
+      final content = file.existsSync() ? file.readAsStringSync() : '';
+      if (content.isNotEmpty && !generated(content)) {
+        diags.error(msg.notGeneratedFile(path), path: path);
+      }
+    } on FileSystemException catch (e) {
+      diags.error(msg.outputFailed(path, _reason(e)), path: path);
     }
-  } on FileSystemException catch (e) {
-    diags.error(msg.outputFailed(schemaPath, _reason(e)), path: schemaPath);
   }
-  for (final path in plan.outside) {
+
+  for (final path in marked) {
+    own(path, (content) => content.startsWith(generatedMarker));
+  }
+  own(schemaPath, isGeneratedSchema);
+  for (final path in outside) {
     diags.error(msg.outputOutsideProject(path), path: path);
   }
   for (final (path, other) in plan.sameFile) {

@@ -572,7 +572,8 @@ class JaMessages implements Messages {
   String outputFailed(String path, String reason) =>
       '$path を変更できませんでした（$reason）。';
   @override
-  String get outputRestored => 'この実行で変更したファイルは元に戻しました。';
+  String get outputRestored =>
+      'この実行で変更したファイルの内容は元に戻しました（新しく作ったディレクトリは残ることがあります）。';
   @override
   String outputNotRestored(String paths) =>
       '次のファイルは元に戻せませんでした。git などで確認してください: $paths';
