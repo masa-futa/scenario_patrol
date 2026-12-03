@@ -1,3 +1,7 @@
+## Unreleased
+
+- A target whose text uses an env value (`tap: "${env.NAME}"`, also inside `within` and `containing`) is found with `secretText`, which keeps the value out of Patrol's step log. Such a step, and a native step or `openUrl` that uses an env value, runs through `hideSecrets`, so its failure message names only the error type.
+
 ## 0.2.0-dev.2
 
 - Point the README and the pub.dev Example tab to `scenario_patrol`, the package apps add.

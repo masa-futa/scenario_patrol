@@ -25,6 +25,8 @@ scenarios:
       - tap: { text: Delete, within: { id: item_card }, index: 1 }
       - tap: { id: item_card, containing: Alice }
       - tap: { id: item_card, containing: Sale, index: 1 }
+      - tap: { id: item_card, containing: "${env.PRODUCT}" }
+      - longPress: { textContains: "${env.PRODUCT}" }
       - see: "案内:　確認"
       - see: "例: { text: ${env.USER_NAME} }"
       - enterText:

@@ -35,6 +35,9 @@ class WaitUntilExistsStep extends ResolvedStep {
   Set<String> get env => target.env;
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) =>
       'await ${target.toDart(ctx)}.waitUntilExists(${namedArgs(args, ctx)});';
 }

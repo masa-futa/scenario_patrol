@@ -54,6 +54,9 @@ class EnterTextStep extends ResolvedStep {
   Set<String> get env => {...target.env, ...text.env};
 
   @override
+  Set<String> get envInFailures => target.env;
+
+  @override
   String emit(EmitContext ctx) {
     final named = namedArgs(args, ctx);
     return 'await ${target.toDart(ctx)}.enterText(${text.toDart(ctx)}'

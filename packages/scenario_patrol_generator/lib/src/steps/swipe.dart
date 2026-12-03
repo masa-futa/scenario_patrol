@@ -51,6 +51,9 @@ class SwipeStep extends ResolvedStep {
   Set<String> get env => target.env;
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) =>
       'await swipeOn(${target.toDart(ctx)}, SwipeDirection.$direction'
       '${distance == null ? '' : ', distance: $distance'});';

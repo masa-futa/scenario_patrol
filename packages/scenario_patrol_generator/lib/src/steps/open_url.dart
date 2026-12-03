@@ -31,6 +31,9 @@ class OpenUrlStep extends ResolvedStep {
   Set<String> get env => url.env;
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) =>
       'await \$.platform.mobile.openUrl(${url.toDart(ctx)});';
 }

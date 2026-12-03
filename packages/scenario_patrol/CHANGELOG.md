@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add the runtime helpers `secretText` and `hideSecrets`. `secretText` finds a text like `$(...)` but describes itself without it, and `hideSecrets` replaces a failure with one that names only the error type.
+
 ## 0.2.0-dev.2
 
 - Depend on exactly the same version of `scenario_patrol_generator`, so generated tests always match the runtime helpers they call (`expectText(..., secret: true)` needs this version).

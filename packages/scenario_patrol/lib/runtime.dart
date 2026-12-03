@@ -4,4 +4,5 @@ library;
 export 'src/gestures.dart';
 export 'src/launch_context.dart';
 export 'src/platform.dart';
+export 'src/secrets.dart';
 export 'src/steps.dart';

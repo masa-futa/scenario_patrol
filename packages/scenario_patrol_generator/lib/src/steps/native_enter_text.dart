@@ -49,6 +49,9 @@ class NativeEnterTextStep extends ResolvedStep {
   Set<String> get env => {...target.env, ...text.env};
 
   @override
+  Set<String> get envInFailures => env;
+
+  @override
   String emit(EmitContext ctx) {
     final named = namedArgs(args, ctx);
     return 'await \$.platform.mobile.enterText('

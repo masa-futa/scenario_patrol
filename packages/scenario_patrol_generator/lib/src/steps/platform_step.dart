@@ -182,6 +182,10 @@ class PlatformStep extends ResolvedStep {
   @override
   final Set<String> env;
 
+  // A failure of a native method can quote its arguments.
+  @override
+  Set<String> get envInFailures => env;
+
   @override
   String emit(EmitContext ctx) {
     final list = [

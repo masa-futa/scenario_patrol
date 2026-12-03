@@ -96,6 +96,11 @@ abstract class ResolvedStep {
 
   /// `--dart-define` names this step reads.
   Set<String> get env => const {};
+
+  /// `--dart-define` names whose values a failure of this step could print:
+  /// a target found by such a text, a native selector or a URL. The emitter
+  /// runs such a step through the `hideSecrets` runtime helper.
+  Set<String> get envInFailures => const {};
 }
 
 /// `PatrolTesterConfig` values, in a fixed order.
