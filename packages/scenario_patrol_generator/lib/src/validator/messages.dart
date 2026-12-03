@@ -130,6 +130,10 @@ abstract class Messages {
   String pathReserved(String key, String value);
   String outputOutsideProject(String path);
   String outputFailed(String path, String reason);
+  String get outputRestored;
+  String outputNotRestored(String paths);
+  String outputSameFile(String path, String other);
+  String configUnreadable(String path, String reason);
   String patrolUnreadable(String path, String reason);
   String patrolUnreadableForSchema(String path, String reason);
   String initVscodeSkipped(String config);
@@ -566,7 +570,18 @@ class JaMessages implements Messages {
       '$path は、シンボリックリンクをたどるとプロジェクトの外にあるため、書き込みも削除もしません。リンクを外すか、プロジェクト内の別のパスを設定してください。';
   @override
   String outputFailed(String path, String reason) =>
-      '$path を変更できませんでした（$reason）。この実行で変更したファイルは元に戻しました。';
+      '$path を変更できませんでした（$reason）。';
+  @override
+  String get outputRestored => 'この実行で変更したファイルは元に戻しました。';
+  @override
+  String outputNotRestored(String paths) =>
+      '次のファイルは元に戻せませんでした。git などで確認してください: $paths';
+  @override
+  String outputSameFile(String path, String other) =>
+      '$path と $other は、シンボリックリンクをたどると同じファイルです。あとから書くほうが先の内容を消すので、別のパスにしてください。';
+  @override
+  String configUnreadable(String path, String reason) =>
+      '設定ファイル $path を読めませんでした（$reason）。';
   @override
   String patrolUnreadable(String path, String reason) =>
       'patrol パッケージのファイル $path を読めませんでした（$reason）。flutter pub get をやり直してから、もう一度試してください。';

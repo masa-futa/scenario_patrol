@@ -432,7 +432,18 @@ class EnMessages implements Messages {
       '$path is outside the project once symbolic links are followed, so it is neither written nor deleted. Remove the link, or configure another path inside the project.';
   @override
   String outputFailed(String path, String reason) =>
-      'Could not change $path ($reason). The files this run changed were restored.';
+      'Could not change $path ($reason).';
+  @override
+  String get outputRestored => 'The files this run changed were restored.';
+  @override
+  String outputNotRestored(String paths) =>
+      'These files could not be restored; check them with git: $paths';
+  @override
+  String outputSameFile(String path, String other) =>
+      '$path and $other are the same file once symbolic links are followed, so the later write would replace the earlier one. Use another path.';
+  @override
+  String configUnreadable(String path, String reason) =>
+      'Could not read the config file $path ($reason).';
   @override
   String patrolUnreadable(String path, String reason) =>
       'Could not read $path in the patrol package ($reason). Run flutter pub get again, then retry.';

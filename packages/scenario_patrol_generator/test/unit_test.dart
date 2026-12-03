@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
+import 'package:scenario_patrol_generator/src/cli/output.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
 import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
 import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
@@ -715,6 +716,71 @@ scenarios:
 ''');
       expect((await run(['generate'])).$1, 1);
       expect(test.readAsStringSync(), before);
+    });
+
+    test('two outputs that are the same file through a link', () async {
+      Directory(p.join(dir.path, '.scenario_patrol')).createSync();
+      Link(
+        p.join(dir.path, 'alias'),
+      ).createSync(p.join(dir.path, '.scenario_patrol'));
+      file(
+        'scenario_patrol.yaml',
+      ).writeAsStringSync('paths:\n  ids_dart: alias/schema.json\n');
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(err, contains(ja.outputSameFile(schemaPath, 'alias/schema.json')));
+      expect(file(schemaPath).existsSync(), isFalse);
+      expect(
+        file('patrol_test/generated/sample_test.dart').existsSync(),
+        isFalse,
+      );
+    });
+
+    test('an output that cannot be read is an error, not a crash', () async {
+      expect((await run(['generate'])).$1, 0);
+      final ids = file('lib/test_ids.g.dart');
+      Process.runSync('chmod', ['000', ids.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', ids.path]));
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(err, contains('lib/test_ids.g.dart'));
+    });
+
+    test('a config that cannot be read is an error, not a crash', () async {
+      final config = file('scenario_patrol.yaml');
+      Process.runSync('chmod', ['000', config.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', config.path]));
+      final result = runPipeline(dir.path);
+      expect(result.ok, isFalse);
+      expect(
+        result.diags.all.single.message,
+        startsWith('設定ファイル scenario_patrol.yaml を読めませんでした'),
+      );
+      file('.vscode/extensions.json').deleteSync();
+      final (code, _) = await run(['init']);
+      expect(code, 0);
+      expect(file('.vscode/extensions.json').existsSync(), isTrue);
+    });
+
+    test('a plan undoes its writes when reading a later file fails', () {
+      final plan = OutputPlan(dir.path);
+      final locked = file('locked.txt')..writeAsStringSync('old');
+      Process.runSync('chmod', ['000', locked.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+      final before = file('e2e/test_ids.yaml').readAsStringSync();
+      plan.writes['new.txt'] = 'new';
+      plan.writes['e2e/test_ids.yaml'] = 'changed';
+      plan.writes['locked.txt'] = 'new';
+      expect(
+        plan.apply,
+        throwsA(
+          isA<OutputFailure>()
+              .having((e) => e.path, 'path', 'locked.txt')
+              .having((e) => e.notRestored, 'notRestored', isEmpty),
+        ),
+      );
+      expect(file('new.txt').existsSync(), isFalse);
+      expect(file('e2e/test_ids.yaml').readAsStringSync(), before);
     });
 
     group('an unreadable file in the patrol package', () {

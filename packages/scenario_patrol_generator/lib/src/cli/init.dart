@@ -109,6 +109,9 @@ class InitCommand extends Command<int> {
             Severity.error,
             msg.outputFailed(e.path, e.reason),
             path: e.path,
+            hint: e.notRestored.isEmpty
+                ? msg.outputRestored
+                : msg.outputNotRestored(e.notRestored.join(', ')),
           ),
           didYouMean: msg.didYouMean,
         ),

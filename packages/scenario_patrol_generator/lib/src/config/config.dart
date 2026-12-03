@@ -92,16 +92,34 @@ class ScenarioPatrolConfig {
     String? messagesLocale,
   }) {
     final file = File(p.join(root, configFileName));
-    final text = file.existsSync() ? file.readAsStringSync() : null;
+    String? text;
+    FileSystemException? readError;
+    if (file.existsSync()) {
+      try {
+        text = file.readAsStringSync();
+      } on FileSystemException catch (e) {
+        readError = e;
+      }
+    }
     // Problems in the config itself are reported in its own language too.
     final msgLocale = messagesLocale ?? _peekLocale(text) ?? 'ja';
     final msg = Messages.forLocale(msgLocale);
     if (text == null) {
-      diags.error(
-        msg.configMissing(configFileName),
-        path: configFileName,
-        hint: msg.configMissingHint,
-      );
+      if (readError == null) {
+        diags.error(
+          msg.configMissing(configFileName),
+          path: configFileName,
+          hint: msg.configMissingHint,
+        );
+      } else {
+        diags.error(
+          msg.configUnreadable(
+            configFileName,
+            readError.osError?.message ?? readError.message,
+          ),
+          path: configFileName,
+        );
+      }
       return ScenarioPatrolConfig(
         root: root,
         usable: false,
