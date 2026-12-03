@@ -106,10 +106,17 @@ class PlatformStepDefinition extends StepDefinition {
     final nodes = <String, YamlNode>{};
     final keys = <String, YamlNode>{};
     final positional = method.positional;
+    // A map is the argument map, unless the single positional parameter
+    // takes a map itself (a selector) and the keys are not all parameters.
+    // A scalar positional parameter never takes a map, so a map with a
+    // misspelled argument name reports that name.
+    final positionalTakesMap =
+        positional.length == 1 && positional.single.kind.isSelector;
     final isArgMap =
         node is YamlMap &&
         node.isNotEmpty &&
-        node.keys.every((k) => params.containsKey(k.toString()));
+        (!positionalTakesMap ||
+            node.keys.every((k) => params.containsKey(k.toString())));
     if (node == null || (node is YamlScalar && node.value == null)) {
       // No arguments.
     } else if (positional.length == 1 && !isArgMap) {

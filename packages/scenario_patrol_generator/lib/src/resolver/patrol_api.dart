@@ -19,7 +19,11 @@ enum NativeParamKind {
   /// A selector for both platforms (`CompoundSelector`, `MobileSelector`, ...).
   mobileSelector,
   androidSelector,
-  iosSelector,
+  iosSelector;
+
+  /// Whether YAML writes the value as a map.
+  bool get isSelector =>
+      this == mobileSelector || this == androidSelector || this == iosSelector;
 }
 
 /// A parameter of a `$.platform` method.

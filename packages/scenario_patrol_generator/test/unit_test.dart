@@ -392,6 +392,72 @@ void main() {
     });
   });
 
+  group('screenshot on web', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Shot
+platforms: [web]
+scenarios:
+  - name: shot
+    steps:
+      - launch
+      - screenshot: home
+''');
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    /// Resolves a stand-in patrol package of [version] for the project.
+    void usePatrol(String version) {
+      Directory(
+        p.join(dir.path, 'patrol_pkg', 'lib'),
+      ).createSync(recursive: true);
+      File(
+        p.join(dir.path, 'patrol_pkg', 'pubspec.yaml'),
+      ).writeAsStringSync('name: patrol\nversion: $version\n');
+      File(p.join(dir.path, '.dart_tool', 'package_config.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {'name': 'patrol', 'rootUri': '../patrol_pkg'},
+            ],
+          }),
+        );
+    }
+
+    List<String> warnings() => [
+      for (final d in runPipeline(dir.path).diags.all)
+        if (d.severity == Severity.warning) d.message,
+    ];
+
+    test('warns with patrol 4.11', () {
+      usePatrol('4.11.0');
+      expect(
+        warnings(),
+        contains(const JaMessages().screenshotWebNeedsPatrol412('4.11.0')),
+      );
+    });
+
+    test('does not warn with patrol 4.12', () {
+      usePatrol('4.12.0');
+      expect(
+        warnings(),
+        isNot(
+          contains(const JaMessages().screenshotWebNeedsPatrol412('4.12.0')),
+        ),
+      );
+    });
+  });
+
   group('init', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('scenario_patrol_'));

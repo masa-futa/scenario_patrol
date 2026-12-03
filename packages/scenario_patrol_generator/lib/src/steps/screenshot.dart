@@ -10,6 +10,7 @@ import 'step_definition.dart';
 ///
 /// Patrol takes it on Android (4.10+) and web (4.12+) and does nothing on
 /// iOS and macOS before patrol 5.0, so naming those platforms is a warning.
+/// So is naming web when the project resolves patrol 4.10 or 4.11.
 class ScreenshotDefinition extends StepDefinition {
   const ScreenshotDefinition();
 
@@ -35,7 +36,25 @@ class ScreenshotDefinition extends StepDefinition {
         );
       }
     }
+    if (platforms != null && platforms.contains(Platform.web)) {
+      final version = ctx.patrol.api?.version;
+      if (version != null && _before412(version)) {
+        ctx.diags.warning(
+          ctx.msg.screenshotWebNeedsPatrol412(version),
+          span: spanOf(stepNode),
+        );
+      }
+    }
     return ScreenshotStep(tag);
+  }
+
+  /// Whether [version] (`4.11.0`, `4.10.1+1`, ...) is older than 4.12.
+  static bool _before412(String version) {
+    final m = RegExp(r'^(\d+)\.(\d+)').firstMatch(version);
+    if (m == null) return false;
+    final major = int.parse(m.group(1)!);
+    final minor = int.parse(m.group(2)!);
+    return major < 4 || (major == 4 && minor < 12);
   }
 }
 

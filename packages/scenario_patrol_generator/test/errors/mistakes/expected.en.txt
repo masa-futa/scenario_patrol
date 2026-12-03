@@ -20,40 +20,47 @@ e2e/scenarios/gestures.yaml:9:65 error
   9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
     |                                                                 ^^^^
 
-e2e/scenarios/gestures.yaml:10:19 error
+e2e/scenarios/gestures.yaml:10:65 error
+  Write distance as a finite number; .inf and .nan cannot be used.
+
+   9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
+  10 |       - swipe: { target: login_submit, direction: up, distance: .inf }
+     |                                                                 ^^^^^
+
+e2e/scenarios/gestures.yaml:11:19 error
   Write "seeCount" as "key: value" pairs.
   Example: seeCount: { target: cart_item, count: 2 }
 
-   9 |       - swipe: { target: login_submit, direction: up, distance: -10 }
-  10 |       - seeCount: login_submit
+  10 |       - swipe: { target: login_submit, direction: up, distance: .inf }
+  11 |       - seeCount: login_submit
      |                   ^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:11:50 error
+e2e/scenarios/gestures.yaml:12:50 error
   Write count as an integer of 0 or more.
 
-  10 |       - seeCount: login_submit
-  11 |       - seeCount: { target: login_submit, count: many }
+  11 |       - seeCount: login_submit
+  12 |       - seeCount: { target: login_submit, count: many }
      |                                                  ^^^^^
 
-e2e/scenarios/gestures.yaml:12:18 error
+e2e/scenarios/gestures.yaml:13:18 error
   "seeText" is missing the required key "text".
 
-  11 |       - seeCount: { target: login_submit, count: many }
-  12 |       - seeText: { target: login_submit }
+  12 |       - seeCount: { target: login_submit, count: many }
+  13 |       - seeText: { target: login_submit }
      |                  ^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:13:15 error
+e2e/scenarios/gestures.yaml:14:15 error
   "soon" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.
 
-  12 |       - seeText: { target: login_submit }
-  13 |       - pump: soon
+  13 |       - seeText: { target: login_submit }
+  14 |       - pump: soon
      |               ^^^^
 
-e2e/scenarios/gestures.yaml:14:9 warning
+e2e/scenarios/gestures.yaml:15:9 warning
   With patrol 4.x, screenshot only works on android and web; it does nothing on ios in platforms (iOS is supported from patrol 5.0).
 
-  13 |       - pump: soon
-  14 |       - screenshot: home
+  14 |       - pump: soon
+  15 |       - screenshot: home
      |         ^^^^^^^^^^^^^^^^
 
 e2e/scenarios/login.yaml:2:22 error
@@ -218,69 +225,112 @@ e2e/scenarios/native.yaml:12:26 error
   12 |       - nativeEnterText: { text: Email }
      |                          ^^^^^^^^^^^^^^^
 
-e2e/scenarios/native.yaml:13:9 error
-  "pressBack" is only available on android. Set the scenario's (or file's) platforms to [android].
+e2e/scenarios/native.yaml:13:30 error
+  text / textContains / id / index cannot be combined with android / ios. Use the former when both platforms match, or android / ios when they differ.
 
   12 |       - nativeEnterText: { text: Email }
-  13 |       - pressBack
+  13 |       - nativeTap: { target: { text: Agree, android: { text: Agree } }, timeout: later }
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:13:82 error
+  "later" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.
+
+  12 |       - nativeEnterText: { text: Email }
+  13 |       - nativeTap: { target: { text: Agree, android: { text: Agree } }, timeout: later }
+     |                                                                                  ^^^^^^
+
+e2e/scenarios/native.yaml:14:36 error
+  Write one of text / textContains / id, or android / ios, to specify the element.
+
+  13 |       - nativeTap: { target: { text: Agree, android: { text: Agree } }, timeout: later }
+  14 |       - nativeEnterText: { target: { index: 1 }, text: [a, b] }
+     |                                    ^^^^^^^^^^^^
+
+e2e/scenarios/native.yaml:14:56 error
+  Write text as a string.
+
+  13 |       - nativeTap: { target: { text: Agree, android: { text: Agree } }, timeout: later }
+  14 |       - nativeEnterText: { target: { index: 1 }, text: [a, b] }
+     |                                                        ^^^^^^
+
+e2e/scenarios/native.yaml:15:9 error
+  "pressBack" is only available on android. Set the scenario's (or file's) platforms to [android].
+
+  14 |       - nativeEnterText: { target: { index: 1 }, text: [a, b] }
+  15 |       - pressBack
      |         ^^^^^^^^^
 
-e2e/scenarios/native.yaml:14:19 error
+e2e/scenarios/native.yaml:16:19 error
   $.platform has no method "enableWiFi" (patrol 4.12.0).
   Did you mean: enableWifi, disableWifi
 
-  13 |       - pressBack
-  14 |       - platform: enableWiFi
+  15 |       - pressBack
+  16 |       - platform: enableWiFi
      |                   ^^^^^^^^^^
 
-e2e/scenarios/native.yaml:15:9 error
+e2e/scenarios/native.yaml:17:9 error
   "platform: closeHeadsUpNotification" is only available on ios. Set the scenario's (or file's) platforms to [ios].
 
-  14 |       - platform: enableWiFi
-  15 |       - platform: closeHeadsUpNotification
+  16 |       - platform: enableWiFi
+  17 |       - platform: closeHeadsUpNotification
      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/native.yaml:16:47 error
+e2e/scenarios/native.yaml:18:47 error
   Write index as an integer of 0 or more.
 
-  15 |       - platform: closeHeadsUpNotification
-  16 |       - platform: { tapOnNotificationByIndex: first }
+  17 |       - platform: closeHeadsUpNotification
+  18 |       - platform: { tapOnNotificationByIndex: first }
      |                                               ^^^^^^
 
-e2e/scenarios/native.yaml:17:38 error
+e2e/scenarios/native.yaml:19:38 error
   "setMockLocation" needs the argument "longitude".
 
-  16 |       - platform: { tapOnNotificationByIndex: first }
-  17 |       - platform: { setMockLocation: { latitude: 35.68 } }
+  18 |       - platform: { tapOnNotificationByIndex: first }
+  19 |       - platform: { setMockLocation: { latitude: 35.68 } }
      |                                      ^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/native.yaml:18:34 error
+e2e/scenarios/native.yaml:20:50 error
+  Write latitude as a finite number; .inf and .nan cannot be used.
+
+  19 |       - platform: { setMockLocation: { latitude: 35.68 } }
+  20 |       - platform: { setMockLocation: { latitude: .nan, longitude: 139.7 } }
+     |                                                  ^^^^
+
+e2e/scenarios/native.yaml:21:59 error
+  "tapOnNotificationByIndex" has no argument "timout".
+  Did you mean: timeout
+
+  20 |       - platform: { setMockLocation: { latitude: .nan, longitude: 139.7 } }
+  21 |       - platform: { tapOnNotificationByIndex: { index: 0, timout: 5s } }
+     |                                                           ^^^^^^
+
+e2e/scenarios/native.yaml:22:34 error
   "swipeBack" has no argument "dz".
   Did you mean: dy
 
-  17 |       - platform: { setMockLocation: { latitude: 35.68 } }
-  18 |       - platform: { swipeBack: { dz: 0.3 } }
+  21 |       - platform: { tapOnNotificationByIndex: { index: 0, timout: 5s } }
+  22 |       - platform: { swipeBack: { dz: 0.3 } }
      |                                  ^^
 
-e2e/scenarios/native.yaml:19:33 error
+e2e/scenarios/native.yaml:23:33 error
   "exact" is not allowed. Use one of fine / coarse.
 
-  18 |       - platform: { swipeBack: { dz: 0.3 } }
-  19 |       - permission: { location: exact }
+  22 |       - platform: { swipeBack: { dz: 0.3 } }
+  23 |       - permission: { location: exact }
      |                                 ^^^^^^
 
-e2e/scenarios/native.yaml:25:9 error
+e2e/scenarios/native.yaml:29:9 error
   "nativeTap" drives Android / iOS UI, so it cannot be used on web in platforms.
 
-  24 |       - launch
-  25 |       - nativeTap: { text: OK }
+  28 |       - launch
+  29 |       - nativeTap: { text: OK }
      |         ^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/native.yaml:26:9 error
+e2e/scenarios/native.yaml:30:9 error
   "openUrl" drives Android / iOS UI, so it cannot be used on web in platforms.
 
-  25 |       - nativeTap: { text: OK }
-  26 |       - openUrl: "myapp://cart"
+  29 |       - nativeTap: { text: OK }
+  30 |       - openUrl: "myapp://cart"
      |         ^^^^^^^^^^^^^^^^^^^^^^^
 
 e2e/scenarios/syntax.yaml:4:10 error
@@ -304,4 +354,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-40 errors, 2 warnings
+47 errors, 2 warnings

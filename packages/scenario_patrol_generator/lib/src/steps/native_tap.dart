@@ -8,8 +8,10 @@ import '../resolver/values.dart';
 import 'step_definition.dart';
 
 /// Reads `step: N` or `step: { target: N, ...params }` for a native step.
-/// Returns the selector and the parameter nodes, or null on error.
-(NativeSelector, Map<String, YamlNode>)? nativeTarget(
+/// Returns the selector and the parameter nodes, or null when the step's
+/// shape is wrong. The selector is null when only the target is invalid, so
+/// callers still check the other parameters.
+(NativeSelector?, Map<String, YamlNode>)? nativeTarget(
   YamlNode node,
   String step,
   StepContext ctx, {
@@ -27,8 +29,7 @@ import 'step_definition.dart';
       );
       return null;
     }
-    final s = ctx.nativeSelector(node, NativeTarget.mobile);
-    return s == null ? null : (s, const {});
+    return (ctx.nativeSelector(node, NativeTarget.mobile), const {});
   }
   if (!checkKeys(
     node,
@@ -40,10 +41,8 @@ import 'step_definition.dart';
   )) {
     return null;
   }
-  final s = ctx.nativeSelector(node.nodes['target']!, NativeTarget.mobile);
-  if (s == null) return null;
   return (
-    s,
+    ctx.nativeSelector(node.nodes['target']!, NativeTarget.mobile),
     {
       for (final e in node.nodes.entries)
         if ((e.key as YamlNode).value != 'target')
@@ -67,9 +66,10 @@ class NativeTapDefinition extends StepDefinition {
     if (!ctx.checkMobile(stepNode, name)) return null;
     final target = nativeTarget(value!, name, ctx, params: const ['timeout']);
     if (target == null) return null;
-    final args = ctx.patrolParams(target.$2);
-    if (args == null) return null;
-    return NativeTapStep(target.$1, args);
+    final (selector, nodes) = target;
+    final args = ctx.patrolParams(nodes);
+    if (selector == null || args == null) return null;
+    return NativeTapStep(selector, args);
   }
 }
 

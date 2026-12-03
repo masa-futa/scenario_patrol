@@ -38,6 +38,9 @@ class EnMessages implements Messages {
   String expectedPositiveNumber(String what) =>
       'Write $what as a number greater than 0.';
   @override
+  String expectedFiniteNumber(String what) =>
+      'Write $what as a finite number; .inf and .nan cannot be used.';
+  @override
   String missingKey(String key, String where) =>
       '$where is missing the required key "$key".';
   @override
@@ -90,6 +93,10 @@ class EnMessages implements Messages {
   @override
   String screenshotNotOnPlatform(String platforms) =>
       'With patrol 4.x, screenshot only works on android and web; it does nothing on $platforms in platforms (iOS is supported from patrol 5.0).';
+
+  @override
+  String screenshotWebNeedsPatrol412(String version) =>
+      'screenshot works on web from patrol 4.12; with this project\'s patrol $version it does nothing there.';
 
   @override
   String nativeShortLooksLikeId(String raw) =>

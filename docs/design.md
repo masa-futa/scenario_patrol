@@ -309,7 +309,7 @@ The keys in the first rows work on both platforms; `android` / `ios` are used in
 
 As of patrol 4.12.0 the selector types are `Selector`, `AndroidSelector`, `IOSSelector`, `MobileSelector` (ios / android), `PlatformSelector` (ios / android / web) and `WebSelector`. Generated code uses `MobileSelector` for `$.platform.mobile` (`MobileSelector(android: AndroidSelector(text: 'OK'), ios: IOSSelector(text: 'OK'))`), and `AndroidSelector` / `IOSSelector` for methods of `$.platform.android` / `$.platform.ios`. Field names are imported from the resolved patrol version (see "Alignment with Patrol").
 
-Native steps drive Android and iOS UI, so they are validation errors in a scenario whose `platforms` name web or macOS.
+Native steps drive Android and iOS UI, so they are validation errors in a scenario whose `platforms` name web or macOS. A scenario without `platforms` runs on every platform, but native steps are still allowed there: most apps only target mobile, and requiring `platforms: [android, ios]` on every scenario that taps a permission dialog would add noise for the common case. Naming web or macOS explicitly is what makes them an error ([#11](https://github.com/masa-futa/scenario_patrol/issues/11)).
 
 ### Identifier catalog
 
@@ -419,7 +419,7 @@ Native actions without an alias are called by writing the `$.platform` method na
 
 | YAML | Description | Generated code | Stage |
 | --- | --- | --- | --- |
-| `screenshot: name` | Screenshot. patrol 4.x takes it on Android (4.10+) and web (4.12+) and does nothing on iOS and macOS, so validation warns when `platforms` names them | `await $.takeNativeScreenshot('name')` | v0.2 |
+| `screenshot: name` | Screenshot. patrol 4.x takes it on Android (4.10+) and web (4.12+) and does nothing on iOS and macOS, so validation warns when `platforms` names them, or names web while the project resolves patrol 4.10 or 4.11 | `await $.takeNativeScreenshot('name')` | v0.2 |
 | `log: message` | Write a line to the Patrol log | `$.log('message')` | v0.2 |
 | `include: { flow, ...args }` | Call a sub-flow | Call to the generated function | v0.3 |
 | `step: name` / `step: { name, ...args }` | Call a custom step | Call to the engineer's Dart function | MVP |
@@ -647,7 +647,7 @@ Because non-engineers write the scenarios, mistakes are caught at two points: wh
 | Variables | Undefined `${...}`, columns missing from `examples` |
 | Sub-flows | Unknown flows, missing arguments, circular includes |
 | Platforms | Android-only steps in a `platforms: [ios]` scenario. `background` and `teardown` are checked against every platform a scenario runs on, after scenario-level overrides |
-| Versions | Steps not available in the resolved patrol version (for example macOS before 4.11). `screenshot` on iOS before patrol 5.0 is a warning rather than an error, because Patrol skips it there without failing |
+| Versions | Steps not available in the resolved patrol version (for example macOS before 4.11). `screenshot` on iOS before patrol 5.0 (and on web before 4.12) is a warning rather than an error, because Patrol skips it there without failing |
 
 ### Error message format
 

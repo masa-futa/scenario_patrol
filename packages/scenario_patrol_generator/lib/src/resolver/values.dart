@@ -66,16 +66,28 @@ class ValueReader {
     return null;
   }
 
+  /// A finite number. YAML reads `.inf` and `.nan` as numbers, but Dart has
+  /// no literal for them.
   num? number(YamlNode node, String what) {
-    if (node is YamlScalar && node.value is num) return node.value as num;
+    if (node is YamlScalar && node.value is num) {
+      final n = node.value as num;
+      if (n.isFinite) return n;
+      diags.error(msg.expectedFiniteNumber(what), span: _span(node));
+      return null;
+    }
     diags.error(msg.expectedNumber(what), span: _span(node));
     return null;
   }
 
-  /// A number above zero.
+  /// A finite number above zero.
   num? positiveNumber(YamlNode node, String what) {
-    if (node is YamlScalar && node.value is num && (node.value as num) > 0) {
-      return node.value as num;
+    if (node is YamlScalar && node.value is num) {
+      final n = node.value as num;
+      if (n.isFinite && n > 0) return n;
+      if (!n.isFinite) {
+        diags.error(msg.expectedFiniteNumber(what), span: _span(node));
+        return null;
+      }
     }
     diags.error(msg.expectedPositiveNumber(what), span: _span(node));
     return null;
