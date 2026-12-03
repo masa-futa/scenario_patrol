@@ -1,3 +1,5 @@
+import 'package:source_span/source_span.dart';
+
 import '../emitter/emit_context.dart';
 import 'values.dart';
 
@@ -76,6 +78,7 @@ class StepCall {
     required this.source,
     required this.step,
     required this.env,
+    this.span,
   });
 
   /// 1-based line in the YAML file.
@@ -87,6 +90,9 @@ class StepCall {
 
   /// `--dart-define` names the step reads through `${env.NAME}`.
   final Set<String> env;
+
+  /// Where the step is in the YAML, for diagnostics about it.
+  final FileSpan? span;
 }
 
 /// A step after resolution; knows how to write its Dart code.

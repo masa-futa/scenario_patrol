@@ -127,6 +127,7 @@ abstract class Messages {
   String privateFunction(String name);
   String pathOutsideProject(String key, String value);
   String notGeneratedFile(String path);
+  String deviceSettingNotRestored(String method, String setting);
   String pathReserved(String key, String value);
   String outputOutsideProject(String path);
   String outputFailed(String path, String reason);
@@ -592,4 +593,7 @@ class JaMessages implements Messages {
   @override
   String initVscodeSkipped(String config) =>
       '$config を読めないため、.vscode/settings.json は作りませんでした。上のエラーを直してから、もう一度 init を実行してください。';
+  @override
+  String deviceSettingNotRestored(String method, String setting) =>
+      '$method は端末の設定を変え、その変更は同じ端末で後に動くテストにも残ります（失敗したときも）。teardown で enable$setting か disable$setting を呼び、ほかのテストが前提にする状態に戻してください。';
 }
