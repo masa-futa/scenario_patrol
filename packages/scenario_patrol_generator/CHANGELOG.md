@@ -8,6 +8,9 @@
 - Generated groups call `setUp(ignoreSemanticsEnabledChanges)`, closing a race that occasionally failed the first test on Android.
 - Add the steps `longPress`, `clear`, `swipe`, `pullToRefresh`, `seeCount`, `seeText`, `waitUntilExists`, `waitGone`, `pump`, `screenshot` and `log`.
 - Warn when `screenshot` is used in a scenario whose `platforms` name iOS or macOS (Patrol 4.x skips it there).
+- Warn when `screenshot` is used on web with patrol 4.10 or 4.11 (web screenshots need 4.12).
+- Reject `.inf` and `.nan` where a number is expected; they used to produce Dart that does not compile.
+- `nativeTap` / `nativeEnterText` with an invalid target still check their other arguments, and a misspelled argument of a `platform:` method with one positional parameter is reported by name.
 
 ## 0.1.0-dev.1
 

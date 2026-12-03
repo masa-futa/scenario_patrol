@@ -27,6 +27,7 @@ abstract class Messages {
   String expectedInt(String what);
   String expectedNumber(String what);
   String expectedPositiveNumber(String what);
+  String expectedFiniteNumber(String what);
   String missingKey(String key, String where);
   String unknownKey(String key, String where);
   String notYetSupported(String what, String stage);
@@ -48,6 +49,7 @@ abstract class Messages {
   String missingTarget(String step);
   String permissionNotOnPlatform(String platforms);
   String screenshotNotOnPlatform(String platforms);
+  String screenshotWebNeedsPatrol412(String version);
 
   // Native steps
   String nativeShortLooksLikeId(String raw);
@@ -197,6 +199,9 @@ class JaMessages implements Messages {
   @override
   String expectedPositiveNumber(String what) => '$what は 0 より大きい数値で書いてください。';
   @override
+  String expectedFiniteNumber(String what) =>
+      '$what に .inf や .nan は使えません。有限の数値で書いてください。';
+  @override
   String missingKey(String key, String where) => '$where に必須のキー "$key" がありません。';
   @override
   String unknownKey(String key, String where) => '$where に "$key" というキーはありません。';
@@ -243,6 +248,10 @@ class JaMessages implements Messages {
   @override
   String screenshotNotOnPlatform(String platforms) =>
       'screenshot は patrol 4.x では android と web でだけ撮れます。platforms にある $platforms では何もしません（iOS は patrol 5.0 から対応）。';
+
+  @override
+  String screenshotWebNeedsPatrol412(String version) =>
+      'screenshot は web では patrol 4.12 から撮れます。このプロジェクトの patrol $version では何もしません。';
 
   @override
   String nativeShortLooksLikeId(String raw) =>

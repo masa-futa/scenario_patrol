@@ -34,7 +34,7 @@ class NativeEnterTextDefinition extends StepDefinition {
     final (selector, nodes) = target;
     final text = ctx.read.text(nodes['text']!, 'text');
     final args = ctx.patrolParams(nodes);
-    if (text == null || args == null) return null;
+    if (selector == null || text == null || args == null) return null;
     return NativeEnterTextStep(selector, text, args);
   }
 }

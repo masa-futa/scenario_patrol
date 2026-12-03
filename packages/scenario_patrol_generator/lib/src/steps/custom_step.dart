@@ -135,7 +135,10 @@ class CustomStepDefinition extends StepDefinition {
       case 'int':
         if (scalar is int) return DartLiteral('$scalar');
       case 'double':
-        if (scalar is num) return DartLiteral('${scalar.toDouble()}');
+        if (scalar is num) {
+          final n = ctx.read.number(node, arg);
+          return n == null ? null : DartLiteral('${n.toDouble()}');
+        }
       case 'bool':
         if (scalar is bool) return DartLiteral('$scalar');
       case 'Duration':

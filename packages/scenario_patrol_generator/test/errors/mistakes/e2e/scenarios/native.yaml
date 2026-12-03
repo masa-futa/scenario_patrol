@@ -10,11 +10,15 @@ scenarios:
       - nativeTap: { android: { resourceName: "com.example:id/agree" } }
       - nativeTap: { index: 1 }
       - nativeEnterText: { text: Email }
+      - nativeTap: { target: { text: Agree, android: { text: Agree } }, timeout: later }
+      - nativeEnterText: { target: { index: 1 }, text: [a, b] }
       - pressBack
       - platform: enableWiFi
       - platform: closeHeadsUpNotification
       - platform: { tapOnNotificationByIndex: first }
       - platform: { setMockLocation: { latitude: 35.68 } }
+      - platform: { setMockLocation: { latitude: .nan, longitude: 139.7 } }
+      - platform: { tapOnNotificationByIndex: { index: 0, timout: 5s } }
       - platform: { swipeBack: { dz: 0.3 } }
       - permission: { location: exact }
 
