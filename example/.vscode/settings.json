@@ -1,0 +1,8 @@
+{
+  "yaml.schemas": {
+    ".scenario_patrol/schema.json": [
+      "e2e/scenarios/**/*.yaml",
+      "e2e/scenarios/**/*.yml"
+    ]
+  }
+}

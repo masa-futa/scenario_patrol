@@ -6,7 +6,7 @@ This package provides:
 
 - `@ScenarioStep` and `@ScenarioLaunch` annotations (`package:scenario_patrol/annotations.dart`)
 - `LaunchContext` and the helpers that generated tests call (`package:scenario_patrol/runtime.dart`)
-- The `scenario_patrol` command: `dart run scenario_patrol <init|generate|validate>`
+- The `scenario_patrol` command: `dart run scenario_patrol <init|generate|validate|schema|steps>`
 
 Add it to `dev_dependencies`; it brings in `scenario_patrol_generator`.
 

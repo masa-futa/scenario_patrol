@@ -3,3 +3,4 @@ paths:
   - test/snapshot_test.dart
   - test/unit_test.dart
   - test/patrol_api_test.dart
+  - test/schema_test.dart

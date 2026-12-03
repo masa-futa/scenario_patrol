@@ -57,6 +57,32 @@ abstract class Messages {
   String platformOnlyStep(String step, String platform);
   String platformMethodPerPlatform(String name);
 
+  // JSON Schema and the steps command
+  String? stepDescription(String step);
+  String get schemaFeature;
+  String get schemaTags;
+  String get schemaPlatforms;
+  String get schemaVars;
+  String get schemaConfig;
+  String get schemaBackground;
+  String get schemaTeardown;
+  String get schemaScenarios;
+  String get schemaScenarioName;
+  String get schemaSkip;
+  String get schemaDuration;
+  String get schemaSettlePolicy;
+  String get schemaVisibleText;
+  String get schemaText;
+  String get schemaTextContains;
+  String get schemaNativeText;
+  String get schemaNativeId;
+  String schemaPlatformOnly(String platform);
+  String schemaWritten(String path);
+  String get patrolNotFoundForSchema;
+  String get stepsBuiltIn;
+  String get stepsCustom;
+  String stepsPlatform(String? version);
+
   // Selectors and values
   String unknownIdentifier(String id, String catalog);
   String textLooksLikeIdentifier(String id);
@@ -130,6 +156,7 @@ abstract class Messages {
   String initSkipped(String path);
   String initGitignore(String entry);
   String get initNext;
+  String initVscodeExists(String path, String snippet);
 }
 
 class JaMessages implements Messages {
@@ -248,6 +275,88 @@ class JaMessages implements Messages {
   @override
   String platformMethodPerPlatform(String name) =>
       '"$name" は android と ios で引数が違うため、どちらか一方のシナリオでだけ使えます。platforms を [android] か [ios] にしてください。';
+  static const _stepDescriptions = {
+    'launch': 'アプリを起動する。シナリオの最初に書く',
+    'tap': '要素をタップする（表示されるまで待つ）',
+    'longPress': '要素を長押しする（表示されるまで待つ）',
+    'enterText': 'テキスト欄に文字を入力する。target と text を書く',
+    'clear': 'テキスト欄を空にする',
+    'scrollTo': '要素が見えるまでスクロールする',
+    'swipe': '要素の上でスワイプする。direction は指を動かす向き（up / down / left / right）',
+    'pullToRefresh': 'リストを下に引っ張って更新する',
+    'see': '要素が表示されていることを確かめる（表示されるまで待つ）',
+    'notSee': '要素がないことを確かめる（待たない）',
+    'seeCount': '要素がちょうど count 個あることを確かめる（待たない）',
+    'seeText': '要素に表示されている文字が text と一致することを確かめる',
+    'waitUntilVisible': '要素が表示されるまで待つ（エンジニア向け。ふだんは see を使う）',
+    'waitUntilExists': '要素が画面外も含めて存在するまで待つ（エンジニア向け）',
+    'waitGone': '要素が消えるまで待つ（読み込み中の表示など）',
+    'pumpAndSettle': '画面の動きが落ち着くまで待つ（エンジニア向け）',
+    'pump': '決まった時間だけ進める。終わらないアニメーション向け（エンジニア向け）',
+    'permission':
+        'OS の許可ダイアログに答える（allow / allowOnce / deny、または { location: fine | coarse }）。ダイアログがなければ何もしない',
+    'screenshot': 'スクリーンショットを撮る。値はファイル名に付く名前',
+    'log': 'Patrol のログに 1 行書く',
+    'nativeTap': 'OS の画面の要素をタップする（WebView、ほかのアプリ、設定画面など）。短い書き方は表示テキスト',
+    'nativeEnterText': 'OS の画面のテキスト欄に入力する。target と text を書く',
+    'openUrl': 'URL（ディープリンク）を開く',
+    'pressHome': 'ホーム画面に戻る',
+    'pressBack': '戻るボタンを押す（Android のみ。platforms を [android] にする）',
+    'platform': r'Patrol の $.platform のメソッドを呼ぶ（enableWifi など）',
+    'step': 'エンジニアが Dart で書いたカスタムステップを呼ぶ',
+  };
+  @override
+  String? stepDescription(String step) => _stepDescriptions[step];
+  @override
+  String get schemaFeature => '機能の名前。生成されるテストのグループ名になる';
+  @override
+  String get schemaTags => 'タグ。patrol test --tags で絞り込める';
+  @override
+  String get schemaPlatforms => '対象のプラットフォーム。省略するとすべて';
+  @override
+  String get schemaVars => r'ファイル内で ${名前} として使う値';
+  @override
+  String get schemaConfig => 'Patrol の待ち時間などの設定（PatrolTesterConfig と同じ名前）';
+  @override
+  String get schemaBackground => '各シナリオの最初に実行するステップ';
+  @override
+  String get schemaTeardown => '各シナリオの最後に必ず実行するステップ（途中で失敗しても実行する）';
+  @override
+  String get schemaScenarios => 'シナリオの一覧。1 つが 1 つのテストになる';
+  @override
+  String get schemaScenarioName => 'シナリオの名前。ファイル内で重複しないようにする';
+  @override
+  String get schemaSkip => 'true か理由の文字列で、このシナリオを飛ばす';
+  @override
+  String get schemaDuration => '時間。500ms / 10s / 2m のように単位を付ける';
+  @override
+  String get schemaSettlePolicy =>
+      '操作のあとに画面が落ち着くのを待つか（settle / trySettle / noSettle）';
+  @override
+  String get schemaVisibleText =>
+      '表示テキスト。小文字・数字・_ だけの文字列は識別子として扱うので、その形の表示テキストは { text: ... } と書く';
+  @override
+  String get schemaText => '表示テキスト（完全一致）';
+  @override
+  String get schemaTextContains => '表示テキスト（部分一致）';
+  @override
+  String get schemaNativeText => 'OS の画面の表示テキスト（短い書き方は常に表示テキスト）';
+  @override
+  String get schemaNativeId => 'Android の resource ID / iOS の identifier';
+  @override
+  String schemaPlatformOnly(String platform) => '（$platform のみ）';
+  @override
+  String schemaWritten(String path) => 'JSON Schema を $path に書き出しました。';
+  @override
+  String get patrolNotFoundForSchema =>
+      r'patrol パッケージが見つからないため、platform: のメソッド一覧を入れずに書き出しました。flutter pub get のあとでもう一度実行してください。';
+  @override
+  String get stepsBuiltIn => '組み込みステップ';
+  @override
+  String get stepsCustom => 'カスタムステップ（step:）';
+  @override
+  String stepsPlatform(String? version) =>
+      'platform: で呼べるメソッド${version == null ? '' : '（patrol $version）'}';
   @override
   String unknownIdentifier(String id, String catalog) =>
       '識別子 "$id" は $catalog にありません。';
@@ -421,5 +530,9 @@ class JaMessages implements Messages {
   String initGitignore(String entry) => '.gitignore に追加: $entry';
   @override
   String get initNext =>
-      '次に patrol_test/launch.dart でアプリの起動処理を書き、dart run scenario_patrol generate を実行してください。';
+      '次に patrol_test/launch.dart でアプリの起動処理を書き、dart run scenario_patrol generate を実行してください。'
+      'generate は VS Code での入力補完に使う JSON Schema も書き出します（拡張機能 YAML by Red Hat が必要です）。';
+  @override
+  String initVscodeExists(String path, String snippet) =>
+      '$path は既にあるので変更していません。入力補完を使うには、次の設定を追加してください:\n$snippet';
 }

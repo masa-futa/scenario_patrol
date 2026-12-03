@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -420,6 +421,61 @@ void main() {
       expect(launch.readAsStringSync(), '// edited');
       final gitignore = File(p.join(dir.path, '.gitignore')).readAsStringSync();
       expect('/patrol_test/generated/'.allMatches(gitignore).length, 1);
+      expect('/.scenario_patrol/'.allMatches(gitignore).length, 1);
+    });
+
+    test(
+      'sets up VS Code completion, and generate writes the schema',
+      () async {
+        final out = IOSink(_Discard());
+        await runCli(['init'], root: dir.path, out: out, err: out);
+
+        final settings = jsonDecode(
+          File(p.join(dir.path, '.vscode/settings.json')).readAsStringSync(),
+        );
+        expect(settings, {
+          'yaml.schemas': {
+            '.scenario_patrol/schema.json': [
+              'e2e/scenarios/**/*.yaml',
+              'e2e/scenarios/**/*.yml',
+            ],
+          },
+        });
+        expect(
+          File(p.join(dir.path, '.vscode/extensions.json')).readAsStringSync(),
+          contains('redhat.vscode-yaml'),
+        );
+
+        final schema = File(p.join(dir.path, '.scenario_patrol/schema.json'));
+        expect(schema.existsSync(), isFalse);
+        expect(
+          await runCli(['generate'], root: dir.path, out: out, err: out),
+          0,
+        );
+        expect(jsonDecode(schema.readAsStringSync()), contains('definitions'));
+      },
+    );
+
+    test('associates the scenario directory of an existing config', () async {
+      File(
+        p.join(dir.path, 'scenario_patrol.yaml'),
+      ).writeAsStringSync('paths:\n  scenarios: qa/scenarios\n');
+      final out = IOSink(_Discard());
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      final settings = File(
+        p.join(dir.path, '.vscode/settings.json'),
+      ).readAsStringSync();
+      expect(settings, contains('qa/scenarios/**/*.yaml'));
+      expect(settings, isNot(contains('e2e/scenarios')));
+    });
+
+    test('leaves existing VS Code settings alone', () async {
+      final settings = File(p.join(dir.path, '.vscode/settings.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{\n  // mine\n}\n');
+      final out = IOSink(_Discard());
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      expect(settings.readAsStringSync(), '{\n  // mine\n}\n');
     });
   });
 }

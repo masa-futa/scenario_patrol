@@ -586,12 +586,12 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 
 | Command | Description |
 | --- | --- |
-| `init` | Create the config file, directories, a sample scenario, the identifier catalog and the launch function template (VS Code settings arrive with the JSON Schema in v0.2) |
-| `generate` | Validate the YAML and generate test code and identifier constants (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
+| `init` | Create the config file, directories, a sample scenario, the identifier catalog, the launch function template and VS Code settings for completion |
+| `generate` | Validate the YAML and generate test code, identifier constants and the JSON Schema (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
 | `validate` | Validate only, without generating (for PR CI; exits 1 on errors) |
 | `steps` | List available steps (built-in and custom) with descriptions |
 | `ids` | List the identifier catalog (`--check` warns about unused identifiers) |
-| `schema` | Write the JSON Schema for editor completion |
+| `schema` | Write the JSON Schema for editor completion to `.scenario_patrol/schema.json`, without reading scenarios |
 | `doctor` | Check that patrol and patrol_cli are within the supported range (patrol >=4.10.0 <6.0.0, patrol_cli >=4.8.0) and compatible with each other |
 | `test` | Run `generate`, then `patrol test` (remaining arguments go to `patrol test`) |
 
@@ -627,10 +627,13 @@ Because non-engineers write the scenarios, mistakes are caught at two points: wh
 
 ### While writing: completion with JSON Schema
 
-- The `schema` command writes a JSON Schema that includes built-in steps, the identifier catalog and custom steps
+- `generate` (after a successful run) and the `schema` command write a JSON Schema (draft-07) to `.scenario_patrol/schema.json`. It includes built-in steps, the identifier catalog, custom steps with their arguments, and the `$.platform` methods and selector fields of the resolved patrol package. It is derived from those files and the local patrol version, so `init` adds `.scenario_patrol/` to `.gitignore`. `schema` does not read scenarios, and still writes the schema when the catalog or custom steps have errors, because completion helps fix them
 - With the YAML extension for VS Code (by Red Hat), the `# yaml-language-server: $schema=...` line at the top of a file enables completion and inline errors
-- Descriptions of identifiers and custom steps go into the schema's `description`, so completion shows them
-- `init` associates the schema in `.vscode/settings.json`, so files do not need the first line
+- Descriptions of built-in steps (in the language of `messages.locale`), identifiers (with their category), custom steps and native methods (from Dart doc comments) go into the schema's `description`, so completion shows them. Steps for engineers say so in their description
+- An identifier is a `const` in the schema, so a typo is flagged while typing. A snake_case string that is not in the catalog is rejected, and any other string is accepted as visible text, matching ADR 0003
+- The schema is a writing aid, not the validator: `validate` still checks everything, including what a schema cannot express (undefined variables, platform rules, ...). Tests check that every fixture scenario passes the schema and that common mistakes fail it
+- `init` associates the schema with the scenario directory in `.vscode/settings.json` and recommends the YAML extension in `.vscode/extensions.json`, so files do not need the first line. Existing files are left alone (they may hold comments), and `init` prints the settings to add instead
+- The `steps` command lists built-in steps, custom steps with their arguments, and `platform:` methods with descriptions
 
 ### Before generating: validation
 
