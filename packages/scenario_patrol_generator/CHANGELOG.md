@@ -1,6 +1,11 @@
 ## Unreleased
 
 - A target whose text uses an env value (`tap: "${env.NAME}"`, also inside `within` and `containing`) is found with `secretText`, which keeps the value out of Patrol's step log. Such a step, and a native step or `openUrl` that uses an env value, runs through `hideSecrets`, so its failure message names only the error type.
+- `generate`, `schema` and `init` check every file they would change before changing any, and write nothing when one of them is outside the project, or two of them are the same file, once symbolic links are followed. `generate` no longer follows links when it looks for stale tests.
+- If a file cannot be written, `generate` and `init` undo the changes the run made, and report the file instead of stopping with an exception.
+- `paths.ids` and `paths.ids_dart` cannot be `.scenario_patrol/schema.json`. `generate` and `schema` refuse to replace a file there that is not a schema scenario_patrol wrote.
+- A file of the patrol package that cannot be read is reported as an error at a `platform:` step, and as a warning when the schema is written without the `platform:` methods. It used to stop the run.
+- A `scenario_patrol.yaml` that exists but cannot be read is reported as an error instead of stopping the run. When it cannot be read, `init` shows why and does not create `.vscode/settings.json`, which would point at the default scenario directory. Run `init` again once the config reads.
 
 ## 0.2.0-dev.2
 

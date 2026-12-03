@@ -7,6 +7,7 @@ import '../model/model.dart';
 import '../model/values.dart';
 import '../parser/yaml_source.dart';
 import '../resolver/values.dart';
+import '../schema/schema.dart' show schemaPath;
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 
@@ -91,16 +92,34 @@ class ScenarioPatrolConfig {
     String? messagesLocale,
   }) {
     final file = File(p.join(root, configFileName));
-    final text = file.existsSync() ? file.readAsStringSync() : null;
+    String? text;
+    FileSystemException? readError;
+    if (file.existsSync()) {
+      try {
+        text = file.readAsStringSync();
+      } on FileSystemException catch (e) {
+        readError = e;
+      }
+    }
     // Problems in the config itself are reported in its own language too.
     final msgLocale = messagesLocale ?? _peekLocale(text) ?? 'ja';
     final msg = Messages.forLocale(msgLocale);
     if (text == null) {
-      diags.error(
-        msg.configMissing(configFileName),
-        path: configFileName,
-        hint: msg.configMissingHint,
-      );
+      if (readError == null) {
+        diags.error(
+          msg.configMissing(configFileName),
+          path: configFileName,
+          hint: msg.configMissingHint,
+        );
+      } else {
+        diags.error(
+          msg.configUnreadable(
+            configFileName,
+            readError.osError?.message ?? readError.message,
+          ),
+          path: configFileName,
+        );
+      }
       return ScenarioPatrolConfig(
         root: root,
         usable: false,
@@ -161,6 +180,12 @@ class ScenarioPatrolConfig {
                 msg.pathOutsideProject('paths.$key', s),
                 span: spanOf(v),
               );
+              continue;
+            }
+            // `generate` would read the catalog from, or write the
+            // constants to, the file it then replaces with the schema.
+            if (normalized == schemaPath) {
+              diags.error(msg.pathReserved('paths.$key', s), span: spanOf(v));
               continue;
             }
             paths[key] = normalized;

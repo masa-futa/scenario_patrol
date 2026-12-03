@@ -8,7 +8,10 @@ import '../schema/schema.dart';
 import '../steps/registry.dart';
 import '../validator/diagnostic.dart';
 import '../version.dart';
+import '../resolver/patrol_api.dart';
+import '../validator/messages.dart';
 import 'init.dart';
+import 'output.dart';
 
 /// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage.
 ///
@@ -35,7 +38,7 @@ Future<int> runCli(
     ..addCommand(_ValidateCommand(context))
     ..addCommand(_SchemaCommand(context))
     ..addCommand(_StepsCommand(context))
-    ..addCommand(InitCommand(context.root, context.out));
+    ..addCommand(InitCommand(context.root, context.out, context.err));
   try {
     return await runner.run(args) ?? 0;
   } on UsageException catch (e) {
@@ -70,6 +73,39 @@ class _CliContext {
     }
     return result.ok;
   }
+
+  /// Prints the problems found while checking an output plan. Returns true
+  /// if there were none at error level.
+  bool reportOutput(Diagnostics diags, Messages msg) {
+    for (final d in diags.sorted) {
+      err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
+    }
+    if (diags.all.isNotEmpty) {
+      err.writeln(msg.summary(diags.errorCount, diags.warningCount));
+    }
+    return !diags.hasErrors;
+  }
+
+  /// Applies [plan]. On failure, prints which file failed (the plan has
+  /// undone its changes) and returns false.
+  bool apply(OutputPlan plan, Messages msg) {
+    try {
+      plan.apply();
+      return true;
+    } on OutputFailure catch (e) {
+      reportOutput(
+        Diagnostics()..error(
+          msg.outputFailed(e.path, e.reason),
+          path: e.path,
+          hint: e.notRestored.isEmpty
+              ? msg.outputRestored
+              : msg.outputNotRestored(e.notRestored.join(', ')),
+        ),
+        msg,
+      );
+      return false;
+    }
+  }
 }
 
 class _GenerateCommand extends Command<int> {
@@ -103,37 +139,27 @@ class _GenerateCommand extends Command<int> {
 
   int _write(GenerationResult result) {
     final config = result.config;
-    // Only files the generator wrote may be replaced: refuse before writing
-    // anything if a planned output is a hand-written file.
-    final foreign = [
-      for (final path in [...result.tests.keys, config.idsDart])
-        if (_isForeign(config.abs(path))) path,
-    ];
-    if (foreign.isNotEmpty) {
-      final msg = result.messages;
-      for (final path in foreign) {
-        context.err.writeln(
-          formatDiagnostic(
-            Diagnostic(Severity.error, msg.notGeneratedFile(path), path: path),
-            didYouMean: msg.didYouMean,
-          ),
-        );
-      }
-      context.err.writeln(msg.summary(foreign.length, 0));
-      return 1;
-    }
-    for (final MapEntry(:key, :value) in result.tests.entries) {
-      _writeFile(config.abs(key), value);
-    }
-    for (final stale in staleTests(result)) {
-      File(config.abs(stale)).deleteSync();
-    }
-    _writeFile(config.abs(config.idsDart), result.ids!);
+    final msg = result.messages;
+    // Everything is built before anything is written, so that a failure
+    // leaves the project as it was.
+    final plan = OutputPlan(config.root);
+    plan.writes.addAll(result.tests);
+    plan.writes[config.idsDart] = result.ids!;
     // Derived from the catalog, custom steps and patrol, for completion.
-    _writeFile(config.abs(schemaPath), result.schema!);
-    context.out.writeln(
-      result.messages.generated(result.tests.length, config.idsDart),
+    plan.writes[schemaPath] = result.schema!;
+    plan.deletes.addAll(staleTests(result));
+
+    final diags = Diagnostics();
+    _checkPlan(
+      plan,
+      diags,
+      msg,
+      result.patrol?.readError,
+      marked: [...result.tests.keys, config.idsDart],
     );
+    if (!context.reportOutput(diags, msg)) return 1;
+    if (!context.apply(plan, msg)) return 1;
+    context.out.writeln(msg.generated(result.tests.length, config.idsDart));
     return 0;
   }
 
@@ -169,19 +195,59 @@ class _GenerateCommand extends Command<int> {
     context.out.writeln(msg.checkPassed);
     return 0;
   }
+}
 
-  static bool _isForeign(String path) {
-    final file = File(path);
-    if (!file.existsSync()) return false;
-    final content = file.readAsStringSync();
-    return content.isNotEmpty && !content.startsWith(generatedMarker);
+/// Checks a plan that writes [schemaPath]: every planned path must stay in
+/// the project, the files in [marked] and at [schemaPath] must be ones
+/// scenario_patrol wrote, and no two changes may land on the same file.
+/// A patrol package that could not be read is a warning: the schema is
+/// still useful without the `platform:` methods.
+void _checkPlan(
+  OutputPlan plan,
+  Diagnostics diags,
+  Messages msg,
+  FileSystemException? patrolReadError, {
+  List<String> marked = const [],
+}) {
+  // A path outside the project is not even read: a link could point the
+  // read anywhere.
+  final outside = plan.outside;
+  bool readable(String path) => !outside.contains(path);
+
+  // Only files the generator wrote may be replaced: refuse before writing
+  // anything if a planned output is a hand-written file. Tests and the
+  // identifier constants carry a header; the schema is known by its title.
+  void own(String path, bool Function(String content) generated) {
+    if (!readable(path)) return;
+    try {
+      final file = File(plan.abs(path));
+      final content = file.existsSync() ? file.readAsStringSync() : '';
+      if (content.isNotEmpty && !generated(content)) {
+        diags.error(msg.notGeneratedFile(path), path: path);
+      }
+    } on FileSystemException catch (e) {
+      diags.error(msg.outputFailed(path, _reason(e)), path: path);
+    }
   }
 
-  void _writeFile(String path, String content) {
-    final file = File(path);
-    if (file.existsSync() && file.readAsStringSync() == content) return;
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(content);
+  for (final path in marked) {
+    own(path, (content) => content.startsWith(generatedMarker));
+  }
+  own(schemaPath, isGeneratedSchema);
+  for (final path in outside) {
+    diags.error(msg.outputOutsideProject(path), path: path);
+  }
+  for (final (path, other) in plan.sameFile) {
+    diags.error(msg.outputSameFile(path, other), path: path);
+  }
+  if (patrolReadError != null) {
+    diags.warning(
+      msg.patrolUnreadableForSchema(
+        patrolReadError.pathText,
+        patrolReadError.reasonText,
+      ),
+      path: schemaPath,
+    );
   }
 }
 
@@ -229,10 +295,13 @@ class _SchemaCommand extends Command<int> {
     }
     final schema = project.schema;
     if (schema == null) return 1;
-    final file = File(project.config.abs(schemaPath));
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(encodeSchema(schema));
-    if (project.patrol == null) {
+    final plan = OutputPlan(project.config.root);
+    plan.writes[schemaPath] = encodeSchema(schema);
+    final diags = Diagnostics();
+    _checkPlan(plan, diags, msg, project.patrolReadError);
+    if (!context.reportOutput(diags, msg)) return 1;
+    if (!context.apply(plan, msg)) return 1;
+    if (project.patrol == null && project.patrolReadError == null) {
       context.err.writeln(msg.patrolNotFoundForSchema);
     }
     context.out.writeln(msg.schemaWritten(schemaPath));
@@ -306,3 +375,5 @@ class _StepsCommand extends Command<int> {
     return 0;
   }
 }
+
+String _reason(FileSystemException e) => e.osError?.message ?? e.message;

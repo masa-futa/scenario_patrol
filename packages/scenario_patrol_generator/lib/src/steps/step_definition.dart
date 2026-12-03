@@ -215,7 +215,15 @@ class StepContext {
   /// The patrol API, or null after reporting that patrol was not found.
   PatrolApi? patrolApi(YamlNode node) {
     final api = patrol.api;
-    if (api == null) diags.error(msg.patrolNotFound, span: spanOf(node));
+    if (api == null) {
+      final error = patrol.readError;
+      diags.error(
+        error == null
+            ? msg.patrolNotFound
+            : msg.patrolUnreadable(error.pathText, error.reasonText),
+        span: spanOf(node),
+      );
+    }
     return api;
   }
 

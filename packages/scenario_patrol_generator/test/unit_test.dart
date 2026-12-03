@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
+import 'package:scenario_patrol_generator/src/cli/output.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
 import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
 import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
@@ -11,6 +12,7 @@ import 'package:scenario_patrol_generator/src/model/values.dart';
 import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
 import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
 import 'package:scenario_patrol_generator/src/resolver/values.dart';
+import 'package:scenario_patrol_generator/src/schema/schema.dart';
 import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
 import 'package:scenario_patrol_generator/src/validator/en_messages.dart';
 import 'package:scenario_patrol_generator/src/validator/messages.dart';
@@ -581,6 +583,346 @@ scenarios:
       expect(settings.readAsStringSync(), '{\n  // mine\n}\n');
     });
   });
+
+  group('file writes (#13)', () {
+    late Directory dir;
+    late Directory elsewhere;
+    final out = IOSink(_Discard());
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      elsewhere = Directory.systemTemp.createTempSync('scenario_patrol_out_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+    });
+    tearDown(() {
+      dir.deleteSync(recursive: true);
+      elsewhere.deleteSync(recursive: true);
+    });
+
+    File file(String path) => File(p.join(dir.path, path));
+
+    /// Runs the CLI and returns its exit code and what it wrote to stderr.
+    Future<(int, String)> run(List<String> args) async {
+      final err = _Collect();
+      final sink = IOSink(err);
+      final code = await runCli(args, root: dir.path, out: out, err: sink);
+      await sink.flush();
+      return (code, err.text);
+    }
+
+    for (final key in ['ids', 'ids_dart']) {
+      test('paths.$key cannot be the schema file', () {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('paths:\n  $key: .scenario_patrol/schema.json\n');
+        final result = runPipeline(dir.path);
+        expect(
+          result.diags.all.map((d) => d.message),
+          contains(
+            ja.pathReserved('paths.$key', '.scenario_patrol/schema.json'),
+          ),
+        );
+        expect(result.ok, isFalse);
+      });
+    }
+
+    test('never writes through a link that leads outside', () async {
+      // The generated test directory is a link to a directory elsewhere.
+      Link(
+        p.join(dir.path, 'patrol_test', 'generated'),
+      ).createSync(elsewhere.path, recursive: true);
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(
+        err,
+        contains(
+          ja.outputOutsideProject('patrol_test/generated/sample_test.dart'),
+        ),
+      );
+      expect(elsewhere.listSync(), isEmpty);
+      expect(file('lib/test_ids.g.dart').existsSync(), isFalse);
+    });
+
+    test('never writes the schema through a link that leads outside', () async {
+      Link(p.join(dir.path, '.scenario_patrol')).createSync(elsewhere.path);
+      final theirs = File(p.join(elsewhere.path, 'schema.json'))
+        ..writeAsStringSync('not ours');
+      final (code, err) = await run(['schema']);
+      expect(code, 1);
+      expect(err, contains(ja.outputOutsideProject(schemaPath)));
+      // Not even read: its owner is not checked.
+      expect(err, isNot(contains(ja.notGeneratedFile(schemaPath))));
+      expect(theirs.readAsStringSync(), 'not ours');
+    });
+
+    test('never deletes a linked test as stale', () async {
+      expect((await run(['generate'])).$1, 0);
+      final outside = File(p.join(elsewhere.path, 'old_test.dart'))
+        ..writeAsStringSync('$generatedMarker old\n');
+      Link(
+        p.join(dir.path, 'patrol_test', 'generated', 'old_test.dart'),
+      ).createSync(outside.path);
+      expect((await run(['generate'])).$1, 0);
+      expect(outside.existsSync(), isTrue);
+    });
+
+    test('never overwrites a schema it did not write', () async {
+      final mine = file(schemaPath)
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"title": "my schema"}\n');
+      for (final command in ['generate', 'schema']) {
+        final (code, err) = await run([command]);
+        expect(code, 1, reason: command);
+        expect(err, contains(ja.notGeneratedFile(schemaPath)));
+        expect(mine.readAsStringSync(), '{"title": "my schema"}\n');
+      }
+      expect(
+        file('patrol_test/generated/sample_test.dart').existsSync(),
+        isFalse,
+      );
+
+      // A schema an earlier version wrote is replaced.
+      mine.writeAsStringSync('{"title": "$schemaTitle"}\n');
+      expect((await run(['generate'])).$1, 0);
+      expect(mine.readAsStringSync(), contains('definitions'));
+    });
+
+    test('a failed write undoes the changes made before it', () async {
+      // The identifier constants are written after the tests; a directory
+      // in their place makes that write fail.
+      Directory(
+        p.join(dir.path, 'lib', 'test_ids.g.dart'),
+      ).createSync(recursive: true);
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(err, contains('lib/test_ids.g.dart'));
+      expect(err, contains(ja.outputRestored));
+      expect(
+        file('patrol_test/generated/sample_test.dart').existsSync(),
+        isFalse,
+      );
+      expect(file(schemaPath).existsSync(), isFalse);
+
+      // An existing test gets its old content back.
+      Directory(p.join(dir.path, 'lib', 'test_ids.g.dart')).deleteSync();
+      expect((await run(['generate'])).$1, 0);
+      final test = file('patrol_test/generated/sample_test.dart');
+      final before = test.readAsStringSync();
+      file('lib/test_ids.g.dart').deleteSync();
+      Directory(p.join(dir.path, 'lib', 'test_ids.g.dart')).createSync();
+      file('e2e/scenarios/sample.yaml').writeAsStringSync('''
+feature: Changed
+scenarios:
+  - name: changed
+    steps:
+      - launch
+''');
+      expect((await run(['generate'])).$1, 1);
+      expect(test.readAsStringSync(), before);
+    });
+
+    test('two outputs that are the same file through a link', () async {
+      Directory(p.join(dir.path, '.scenario_patrol')).createSync();
+      Link(
+        p.join(dir.path, 'alias'),
+      ).createSync(p.join(dir.path, '.scenario_patrol'));
+      file(
+        'scenario_patrol.yaml',
+      ).writeAsStringSync('paths:\n  ids_dart: alias/schema.json\n');
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(err, contains(ja.outputSameFile(schemaPath, 'alias/schema.json')));
+      expect(file(schemaPath).existsSync(), isFalse);
+      expect(
+        file('patrol_test/generated/sample_test.dart').existsSync(),
+        isFalse,
+      );
+    });
+
+    test('a stale test that is a planned output through a link', () async {
+      expect((await run(['generate'])).$1, 0);
+      final old = file('patrol_test/generated/old_test.dart')
+        ..writeAsStringSync('$generatedMarker old\n');
+      Link(
+        p.join(dir.path, 'alias'),
+      ).createSync(p.join(dir.path, 'patrol_test', 'generated'));
+      file(
+        'scenario_patrol.yaml',
+      ).writeAsStringSync('paths:\n  ids_dart: alias/old_test.dart\n');
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(
+        err,
+        contains(
+          ja.outputSameFile(
+            'patrol_test/generated/old_test.dart',
+            'alias/old_test.dart',
+          ),
+        ),
+      );
+      expect(old.readAsStringSync(), '$generatedMarker old\n');
+    });
+
+    test('an output that cannot be read is an error, not a crash', () async {
+      expect((await run(['generate'])).$1, 0);
+      final ids = file('lib/test_ids.g.dart');
+      Process.runSync('chmod', ['000', ids.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', ids.path]));
+      final (code, err) = await run(['generate']);
+      expect(code, 1);
+      expect(err, contains('lib/test_ids.g.dart'));
+    });
+
+    test('a config that cannot be read is an error, not a crash', () async {
+      final config = file('scenario_patrol.yaml');
+      Process.runSync('chmod', ['000', config.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', config.path]));
+      final result = runPipeline(dir.path);
+      expect(result.ok, isFalse);
+      expect(
+        result.diags.all.single.message,
+        startsWith('設定ファイル scenario_patrol.yaml を読めませんでした'),
+      );
+      file('.vscode/extensions.json').deleteSync();
+      final (code, _) = await run(['init']);
+      expect(code, 0);
+      expect(file('.vscode/extensions.json').existsSync(), isTrue);
+    });
+
+    test('a plan undoes its writes when reading a later file fails', () {
+      final plan = OutputPlan(dir.path);
+      final locked = file('locked.txt')..writeAsStringSync('old');
+      Process.runSync('chmod', ['000', locked.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+      final before = file('e2e/test_ids.yaml').readAsStringSync();
+      plan.writes['new.txt'] = 'new';
+      plan.writes['e2e/test_ids.yaml'] = 'changed';
+      plan.writes['locked.txt'] = 'new';
+      expect(
+        plan.apply,
+        throwsA(
+          isA<OutputFailure>()
+              .having((e) => e.path, 'path', 'locked.txt')
+              .having((e) => e.notRestored, 'notRestored', isEmpty),
+        ),
+      );
+      expect(file('new.txt').existsSync(), isFalse);
+      expect(file('e2e/test_ids.yaml').readAsStringSync(), before);
+    });
+
+    group('an unreadable file in the patrol package', () {
+      late File locked;
+
+      setUp(() {
+        final lib = Directory(
+          p.join(dir.path, 'patrol_pkg', 'lib', 'src', 'platform'),
+        )..createSync(recursive: true);
+        locked = File(p.join(lib.path, 'mobile_automator.dart'))
+          ..writeAsStringSync('abstract class MobileAutomator {}\n');
+        Process.runSync('chmod', ['000', locked.path]);
+        File(
+          p.join(dir.path, 'patrol_pkg', 'pubspec.yaml'),
+        ).writeAsStringSync('name: patrol\nversion: 4.12.0\n');
+        File(p.join(dir.path, '.dart_tool', 'package_config.json'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(
+            jsonEncode({
+              'configVersion': 2,
+              'packages': [
+                {'name': 'patrol', 'rootUri': '../patrol_pkg'},
+              ],
+            }),
+          );
+      });
+      tearDown(() => Process.runSync('chmod', ['644', locked.path]));
+
+      test('is a warning for the schema', () async {
+        for (final command in ['generate', 'schema']) {
+          final (code, err) = await run([command]);
+          expect(code, 0, reason: command);
+          expect(err, contains(locked.path));
+        }
+        expect(file(schemaPath).existsSync(), isTrue);
+      });
+
+      test('is an error at a step that needs it', () {
+        file('e2e/scenarios/sample.yaml').writeAsStringSync('''
+feature: Wifi
+platforms: [android]
+scenarios:
+  - name: wifi
+    steps:
+      - platform: enableWifi
+''');
+        final messages = runPipeline(dir.path).diags.all.map((d) => d.message);
+        expect(messages.where((m) => m.contains(locked.path)), hasLength(1));
+      });
+    });
+  });
+
+  group('init with a config that cannot be read (#13)', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('scenario_patrol_'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('shows why and skips the VS Code settings', () async {
+      File(
+        p.join(dir.path, 'scenario_patrol.yaml'),
+      ).writeAsStringSync('paths: [\n');
+      final err = _Collect();
+      final sink = IOSink(err);
+      final out = _Collect();
+      final outSink = IOSink(out);
+      expect(
+        await runCli(['init'], root: dir.path, out: outSink, err: sink),
+        0,
+      );
+      await sink.flush();
+      await outSink.flush();
+      expect(err.text, contains('scenario_patrol.yaml'));
+      expect(
+        out.text,
+        contains(const JaMessages().initVscodeSkipped('scenario_patrol.yaml')),
+      );
+      final settings = File(p.join(dir.path, '.vscode/settings.json'));
+      expect(settings.existsSync(), isFalse);
+
+      // Once the config reads, init writes them for its scenario directory.
+      File(
+        p.join(dir.path, 'scenario_patrol.yaml'),
+      ).writeAsStringSync('paths:\n  scenarios: specs\n');
+      await runCli(['init'], root: dir.path, out: outSink, err: sink);
+      expect(settings.readAsStringSync(), contains('specs/**/*.yaml'));
+    });
+
+    test('a path that is not allowed skips them too', () async {
+      File(
+        p.join(dir.path, 'scenario_patrol.yaml'),
+      ).writeAsStringSync('paths:\n  scenarios: ../elsewhere\n');
+      final out = IOSink(_Discard());
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      expect(
+        File(p.join(dir.path, '.vscode/settings.json')).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(p.join(dir.path, '.vscode/extensions.json')).existsSync(),
+        isTrue,
+      );
+    });
+  });
+}
+
+class _Collect implements StreamConsumer<List<int>> {
+  final _bytes = <int>[];
+  String get text => utf8.decode(_bytes);
+  @override
+  Future<void> addStream(Stream<List<int>> stream) =>
+      stream.forEach(_bytes.addAll);
+  @override
+  Future<void> close() async {}
 }
 
 class _Discard implements StreamConsumer<List<int>> {

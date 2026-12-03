@@ -24,6 +24,7 @@ class GenerationResult {
     this.ids,
     this.files, {
     String Function()? schema,
+    this.patrol,
   }) : _schema = schema;
 
   final ScenarioPatrolConfig config;
@@ -44,6 +45,9 @@ class GenerationResult {
   /// Content of [schemaPath], built on first use; null when there were
   /// errors.
   late final String? schema = _schema?.call();
+
+  /// The patrol package the schema lists `platform:` methods from.
+  final PatrolApiSource? patrol;
 
   Messages get messages => config.messages;
   bool get ok => !diags.hasErrors;
@@ -156,18 +160,29 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
         msg: msg,
       ).build(),
     ),
+    patrol: patrol,
   );
 }
 
 /// What the `schema` and `steps` commands need: the catalog, custom steps
 /// and the patrol API, without reading any scenario.
 class ProjectSteps {
-  ProjectSteps(this.config, this.diags, this.catalog, this.dart, this.patrol);
+  ProjectSteps(
+    this.config,
+    this.diags,
+    this.catalog,
+    this.dart,
+    this.patrol, {
+    this.patrolReadError,
+  });
   final ScenarioPatrolConfig config;
   final Diagnostics diags;
   final IdCatalog? catalog;
   final DartDiscovery? dart;
   final PatrolApi? patrol;
+
+  /// Why [patrol] is null although the package was found.
+  final FileSystemException? patrolReadError;
 
   Messages get messages => config.messages;
 
@@ -201,7 +216,15 @@ ProjectSteps loadProjectSteps(String root, {String? messagesLocale}) {
     builtInSteps: reservedStepNames,
     needLaunch: config.launch == LaunchMode.function,
   );
-  return ProjectSteps(config, diags, catalog, dart, locatePatrolApi(root));
+  final patrol = PatrolApiSource.forProject(root);
+  return ProjectSteps(
+    config,
+    diags,
+    catalog,
+    dart,
+    patrol.api,
+    patrolReadError: patrol.readError,
+  );
 }
 
 List<String> _scenarioFiles(ScenarioPatrolConfig config) {
@@ -233,7 +256,9 @@ List<String> generatedTests(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.output));
   if (!dir.existsSync()) return const [];
   final found = <String>[];
-  for (final entity in dir.listSync(recursive: true)) {
+  // Links are not followed: a stale test is deleted, and a link could lead
+  // outside the project.
+  for (final entity in dir.listSync(recursive: true, followLinks: false)) {
     if (entity is! File || !entity.path.endsWith('_test.dart')) continue;
     final relative = p
         .relative(entity.path, from: config.root)

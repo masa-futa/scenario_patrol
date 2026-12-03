@@ -9,11 +9,12 @@ import '../config/config.dart';
 import '../schema/schema.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
+import 'output.dart';
 
 /// `init`: creates the config file, directories, a sample scenario, the
 /// identifier catalog and the launch function template. Never overwrites.
 class InitCommand extends Command<int> {
-  InitCommand(this.root, this.out) {
+  InitCommand(this.root, this.out, this.err) {
     argParser.addOption(
       'locale',
       allowed: Messages.locales,
@@ -26,6 +27,7 @@ class InitCommand extends Command<int> {
 
   final String root;
   final IOSink out;
+  final IOSink err;
 
   @override
   String get name => 'init';
@@ -52,65 +54,130 @@ class InitCommand extends Command<int> {
           : _launch(appPackage),
       '${defaults.steps}/.gitkeep': '',
     };
+    // Every change is planned first, so that nothing is written when one
+    // of them would land outside the project.
+    final plan = OutputPlan(root);
+    final notes = <String>[];
     for (final MapEntry(:key, :value) in files.entries) {
-      final file = File(p.join(root, key));
-      if (file.existsSync()) {
-        out.writeln(msg.initSkipped(key));
-        continue;
+      if (File(plan.abs(key)).existsSync()) {
+        notes.add(msg.initSkipped(key));
+      } else {
+        plan.writes[key] = value;
+        notes.add(msg.initCreated(key));
       }
-      file.parent.createSync(recursive: true);
-      file.writeAsStringSync(value);
-      out.writeln(msg.initCreated(key));
     }
 
-    // An existing config may keep scenarios elsewhere; associate those.
-    final existing = File(p.join(root, configFileName)).existsSync()
-        ? ScenarioPatrolConfig.load(root, Diagnostics())
-        : null;
-    _vscode(existing != null && existing.usable ? existing : defaults, msg);
+    // The VS Code settings name the scenario directory, so they need a
+    // config that reads; a broken one would point them at the default.
+    final config = plan.writes.containsKey(configFileName)
+        ? defaults
+        : _existingConfig(msg);
+    _vscode(plan, notes, config, msg);
 
-    // Test code is not committed by default (ADR 0005), and the schema is
-    // derived from the project's own files.
-    _ignore('/${defaults.output}/', 'generated tests', msg);
-    _ignore('/${p.posix.dirname(schemaPath)}/', 'JSON Schema', msg);
+    _ignore(plan, notes, '/${defaults.output}/', 'generated tests', msg);
+    _ignore(
+      plan,
+      notes,
+      '/${p.posix.dirname(schemaPath)}/',
+      'JSON Schema',
+      msg,
+    );
+
+    final outside = plan.outside;
+    if (outside.isNotEmpty) {
+      for (final path in outside) {
+        err.writeln(
+          formatDiagnostic(
+            Diagnostic(
+              Severity.error,
+              msg.outputOutsideProject(path),
+              path: path,
+            ),
+            didYouMean: msg.didYouMean,
+          ),
+        );
+      }
+      err.writeln(msg.summary(outside.length, 0));
+      return 1;
+    }
+    try {
+      plan.apply();
+    } on OutputFailure catch (e) {
+      err.writeln(
+        formatDiagnostic(
+          Diagnostic(
+            Severity.error,
+            msg.outputFailed(e.path, e.reason),
+            path: e.path,
+            hint: e.notRestored.isEmpty
+                ? msg.outputRestored
+                : msg.outputNotRestored(e.notRestored.join(', ')),
+          ),
+          didYouMean: msg.didYouMean,
+        ),
+      );
+      return 1;
+    }
+    notes.forEach(out.writeln);
     out.writeln();
     out.writeln(msg.initNext);
     return 0;
   }
 
-  /// Associates the schema with the scenario files and recommends the YAML
-  /// extension. Existing files are left alone: they are the user's, and
-  /// settings.json may hold comments that a JSON rewrite would drop.
-  void _vscode(ScenarioPatrolConfig config, Messages msg) {
+  /// The existing `scenario_patrol.yaml`, or null after printing why it
+  /// cannot be used.
+  ScenarioPatrolConfig? _existingConfig(Messages msg) {
+    final diags = Diagnostics();
+    final config = ScenarioPatrolConfig.load(root, diags);
+    if (config.usable && !diags.hasErrors) return config;
+    final configMsg = config.messages;
+    for (final d in diags.sorted) {
+      err.writeln(formatDiagnostic(d, didYouMean: configMsg.didYouMean));
+    }
+    return null;
+  }
+
+  void _vscode(
+    OutputPlan plan,
+    List<String> notes,
+    ScenarioPatrolConfig? config,
+    Messages msg,
+  ) {
     const encoder = JsonEncoder.withIndent('  ');
     final files = {
-      '.vscode/settings.json': vscodeSettings(config),
+      if (config != null) '.vscode/settings.json': vscodeSettings(config),
       '.vscode/extensions.json': {
         'recommendations': ['redhat.vscode-yaml'],
       },
     };
+    if (config == null) notes.add(msg.initVscodeSkipped(configFileName));
     for (final MapEntry(:key, :value) in files.entries) {
       final text = '${encoder.convert(value)}\n';
-      final file = File(p.join(root, key));
-      if (file.existsSync()) {
-        out.writeln(msg.initVscodeExists(key, text.trimRight()));
+      if (File(plan.abs(key)).existsSync()) {
+        notes.add(msg.initVscodeExists(key, text.trimRight()));
         continue;
       }
-      file.parent.createSync(recursive: true);
-      file.writeAsStringSync(text);
-      out.writeln(msg.initCreated(key));
+      plan.writes[key] = text;
+      notes.add(msg.initCreated(key));
     }
   }
 
-  void _ignore(String entry, String what, Messages msg) {
-    final gitignore = File(p.join(root, '.gitignore'));
-    final current = gitignore.existsSync() ? gitignore.readAsStringSync() : '';
+  void _ignore(
+    OutputPlan plan,
+    List<String> notes,
+    String entry,
+    String what,
+    Messages msg,
+  ) {
+    final gitignore = File(plan.abs('.gitignore'));
+    final current =
+        plan.writes['.gitignore'] ??
+        (gitignore.existsSync() ? gitignore.readAsStringSync() : '');
     if (current.split('\n').map((l) => l.trim()).contains(entry)) return;
     final prefix = current.isEmpty || current.endsWith('\n') ? '' : '\n';
-    gitignore.writeAsStringSync(
-      '$current$prefix# scenario_patrol: $what\n$entry\n',
-    );
-    out.writeln(msg.initGitignore(entry));
+    plan.writes['.gitignore'] =
+        '$current$prefix# scenario_patrol: $what\n$entry\n';
+    notes.add(msg.initGitignore(entry));
   }
 
   String? _packageName() {
