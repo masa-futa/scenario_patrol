@@ -71,14 +71,6 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   }
   final msg = config.messages;
 
-  // Generated tests are looked for, read and deleted under the output
-  // directory, and custom steps are looked for next to it, so it must not
-  // lead out of the project through a link. Nothing is read if it does.
-  if (!isInsideProject(config.root, config.abs(config.output))) {
-    diags.error(msg.outputOutsideProject(config.output), path: configFileName);
-    return GenerationResult(config, diags, const {}, null, 0);
-  }
-
   final catalog = IdCatalog.load(config, diags, msg);
   final dart = discoverDart(
     config,
@@ -104,6 +96,13 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
       msg.scenariosDirMissing(config.scenarios),
       path: configFileName,
     );
+  }
+  // Generated tests are looked for, read and deleted under the output
+  // directory, and custom steps are looked for next to it, so it must not
+  // lead out of the project through a link. Nothing under it is read if it
+  // does (see generatedTests and discoverDart); the rest is still checked.
+  if (!isInsideProject(config.root, config.abs(config.output))) {
+    diags.error(msg.outputOutsideProject(config.output), path: configFileName);
   }
   final paths = _scenarioFiles(config);
   if (paths.isEmpty) {

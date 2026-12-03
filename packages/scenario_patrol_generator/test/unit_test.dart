@@ -951,6 +951,25 @@ scenarios:
         expect(messages.where((m) => m.contains('steps.dart')), isEmpty);
       });
 
+      test('the rest of the project is still checked', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'generated'),
+        ).createSync(elsewhere.path, recursive: true);
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('paths:\n  scenarios: e2e/missing\n');
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(
+          messages,
+          containsAll([
+            ja.outputOutsideProject('patrol_test/generated'),
+            ja.scenariosDirMissing('e2e/missing'),
+          ]),
+        );
+      });
+
       test('a test that cannot be read is left alone', () async {
         expect((await run(['generate'])).$1, 0);
         final locked = file('patrol_test/generated/locked_test.dart')
