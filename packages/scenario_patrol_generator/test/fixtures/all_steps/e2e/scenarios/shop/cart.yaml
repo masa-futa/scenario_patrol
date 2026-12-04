@@ -67,6 +67,7 @@ scenarios:
           direction: up
           distance: 120.5
       - pullToRefresh: product_list
+      - goBack
       - seeCount:
           target: item_card
           count: 3
