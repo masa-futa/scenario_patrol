@@ -1,6 +1,6 @@
 name: scenario_patrol_generator
 description: Generates Patrol E2E tests from YAML scenarios, with validation errors that point to the YAML line.
-version: 0.2.0-dev.4
+version: 0.2.0-dev.5
 repository: https://github.com/masa-futa/scenario_patrol
 resolution: workspace
 

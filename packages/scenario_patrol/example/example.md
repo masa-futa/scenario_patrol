@@ -10,7 +10,7 @@ scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.2.0-dev.4
+  scenario_patrol: ^0.2.0-dev.5
 ```
 
 ```bash

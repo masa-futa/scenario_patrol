@@ -1,3 +1,7 @@
+## 0.2.0-dev.5
+
+- Depend on `scenario_patrol_generator` 0.2.0-dev.5, which warns about test names too long for Android and explains how to add a new identifier. The runtime helpers are unchanged.
+
 ## 0.2.0-dev.4
 
 - Add the runtime helper `shownText`, which generated tests use to find visible text. Unlike Patrol's `$('...')`, it does not find what was typed into a text field the user can edit. `secretText` leaves such fields out too.
