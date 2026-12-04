@@ -787,6 +787,21 @@ patrol:
     });
 
     test('reads the test directory and package from pubspec.yaml', () {
+      final other = Directory.systemTemp.createTempSync('scenario_patrol_');
+      addTearDown(() => other.deleteSync(recursive: true));
+      File(p.join(other.path, 'pubspec.yaml')).writeAsStringSync('''
+name: shop
+patrol:
+  test_directory: e2e_tests
+  android:
+    package_name: com.example.shop
+''');
+      final names = AndroidTestNames.forProject(other.path);
+      expect(names.package, 'com.example.shop');
+      expect(names.testDirectory, 'e2e_tests');
+    });
+
+    test('assumes Patrol\'s test directory without a setting', () {
       final names = AndroidTestNames.forProject(dir.path);
       expect(names.package, 'jp.nimi.widget_lab');
       expect(names.testDirectory, 'patrol_test');
