@@ -118,6 +118,8 @@ An identifier keeps working when the wording or language of the screen changes, 
 
 Visible text is text the screen shows: what was typed into a text field is not searched. To type into a field or check what it holds, give it an identifier.
 
+A text that wraps onto several lines on the screen, or has a word in bold or another style, is still one text: write it whole, on one line, as you would read it. If a short form does not find it, the app may show it as separate pieces; `textContains` with a part of it usually does.
+
 ### How the short form is read
 
 When you write a single string, its shape decides which it is:
@@ -181,7 +183,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
 | `enterText` | Type into a text field. It replaces what is there. Add `hideKeyboard: true` to close the keyboard afterwards | see below |
 | `clear` | Empty a text field | `- clear: search_field` |
 | `scrollTo` | Scroll until an element is on the screen, for example before tapping something far down a list | `- scrollTo: terms_checkbox` |
-| `swipe` | Swipe on an element. `direction` is the way the finger moves: `up`, `down`, `left`, `right` | see below |
+| `swipe` | Swipe on an element. The finger starts at the element's center; `direction` is the way it moves (`up`, `down`, `left`, `right`), and `distance` how far, 300 by default, in the app's logical pixels (a phone screen is roughly 700 to 900 tall) | see below |
 | `pullToRefresh` | Pull a list down to refresh it | `- pullToRefresh: news_list` |
 
 ```yaml
@@ -218,7 +220,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
 
 | Step | Use it to | Example |
 | --- | --- | --- |
-| `goBack` | Go back one screen, as the device's back action does: the top screen or an open dialog closes. Works on iOS and Android, with any back button. On the app's first screen, where the device would close the app, the scenario fails instead | `- goBack` |
+| `goBack` | Go back one screen, as the device's back action does: it closes what that action would close, such as the top screen, an open dialog, or a sheet that slid up over the screen and dimmed it. A panel that always stays at the bottom of the screen is not closed this way. Works on iOS and Android, with any back button. On the app's first screen, where the device would close the app, the scenario fails instead | `- goBack` |
 | `pressHome` | Go to the device's home screen, leaving the app in the background | `- pressHome` |
 | `pressBack` | Press Android's own back button. **Android only**: the scenario's `platforms` must be `[android]`. To go back inside the app, use `goBack` | `- pressBack` |
 | `openUrl` | Open a link (a deep link into the app, or a web page) | `- openUrl: "myapp://orders/123"` |
@@ -300,6 +302,8 @@ Most text can be written as it is. Put it in double quotes when it:
 - contains `${...}`: `text: "${env.EMAIL}"`
 - contains `: ` or ` #`, or starts with a symbol such as `*`, `&`, `!`, `[`, `{`, `@` or `` ` ``
 - is `true`, `false` or `null`, which YAML reads as something other than text: `see: "true"`
+
+Other text needs no quotes, including Japanese brackets and punctuation (`see: 「zzzz」に一致する Widget はありません`) and numbers, which are kept as written (`see: 1.50`, `swipe: { target: 1, direction: left }`).
 
 Inside `{ }` on one line, commas separate values, so text with a comma needs quotes there. For steps with several values, prefer writing one value per line, as in the examples above. Inside double quotes, a backslash starts an escape: `"C:\temp"` contains a tab, not `\t`. Write `\\` for a backslash and `\"` for a double quote, or use single quotes, where a backslash is just a backslash (`'C:\temp'`) and a single quote is written twice (`'It''s done'`).
 
