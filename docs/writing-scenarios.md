@@ -239,13 +239,13 @@ Each step below shows the short way to write it. Steps that act on an element ta
       longitude: 139.76
 ```
 
-A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode, ...) changes the device, not the app, and later tests on that device keep the change. Set it back in `teardown`; validation warns when you do not.
+A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode, a mock location, ...) changes the device, not the app, and later tests on that device keep the change. Set it back in `teardown`. Validation warns only for settings that have an `enable` / `disable` pair, such as `disableWifi`; it cannot check the others, such as `setMockLocation` (set it back with `stopMockLocation`).
 
 ### Record
 
 | Step | Use it to | Example |
 | --- | --- | --- |
-| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android and web, and does nothing on iOS (validation warns) | `- screenshot: cart_before_checkout` |
+| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android, and on web from patrol 4.12. On iOS, and on web with patrol 4.10 or 4.11, it does nothing (validation warns) | `- screenshot: cart_before_checkout` |
 | `log` | Write a line to the test log, to make a long scenario easier to follow | `- log: Cart is ready` |
 
 Do not put passwords or other `${env...}` values in either: both write them out as they are.
@@ -268,12 +268,15 @@ The editor and `steps` list the custom steps of your project with what they do a
 
 ### Waiting
 
-You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time with `timeout`, or the whole file with `config`:
+You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `waitGone`, native steps) take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
 
 ```yaml
 - see:
     target: Payment complete
     timeout: 30s
+- tap:
+    target: pay_button
+    visibleTimeout: 30s
 ```
 
 ```yaml
@@ -295,7 +298,7 @@ Most text can be written as it is. Put it in double quotes when it:
 - contains `: ` or ` #`, or starts with a symbol such as `*`, `&`, `!`, `[`, `{`, `@` or `` ` ``
 - is `true`, `false` or `null`, which YAML reads as something other than text: `see: "true"`
 
-Inside `{ }` on one line, commas separate values, so text with a comma needs quotes there. For steps with several values, prefer writing one value per line, as in the examples above. When in doubt, add the quotes: they never change the text.
+Inside `{ }` on one line, commas separate values, so text with a comma needs quotes there. For steps with several values, prefer writing one value per line, as in the examples above. Inside double quotes, a backslash starts an escape: `"C:\temp"` contains a tab, not `\t`. Write `\\` for a backslash and `\"` for a double quote, or use single quotes, where a backslash is just a backslash (`'C:\temp'`) and a single quote is written twice (`'It''s done'`).
 
 ### Durations
 
@@ -332,7 +335,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 
 **A lowercase one-word label.** `tap: ok` is read as the identifier `ok`. Write `tap: { text: ok }`.
 
-**A scenario that relies on an earlier one.** Each scenario starts from a fresh app. Put shared steps in `background`, or ask for a custom step.
+**A scenario that relies on an earlier one.** Each scenario starts the app again with `launch`, but what the app saved earlier (a login, settings, data) may still be there: whether it is cleared between scenarios depends on the project's setup and the platform. Do not rely on either. Put shared steps in `background`, and ask an engineer for a custom step that sets up or clears the state a scenario needs.
 
 **An Android-only step in a scenario for iOS too.** `pressBack` and some `platform` actions exist only on Android. Validation says which; set the scenario's `platforms`, or write the scenario differently for iOS.
 
