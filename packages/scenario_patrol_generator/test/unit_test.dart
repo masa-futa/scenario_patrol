@@ -918,6 +918,61 @@ scenarios:
     });
   });
 
+  group('validate summary', () {
+    late Directory dir;
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(
+        ['init'],
+        root: dir.path,
+        out: IOSink(_Discard()),
+        err: IOSink(_Discard()),
+      );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Future<(int, String)> validate() async {
+      final out = _Collect();
+      final sink = IOSink(out);
+      final code = await runCli(
+        ['validate'],
+        root: dir.path,
+        out: sink,
+        err: IOSink(_Discard()),
+      );
+      await sink.flush();
+      return (code, out.text);
+    }
+
+    test('says there are no problems when there are none', () async {
+      final (code, out) = await validate();
+      expect(code, 0);
+      expect(out.trim(), ja.validated(1));
+    });
+
+    test('does not say "no problems" when there are warnings', () async {
+      // screenshot does nothing on iOS with patrol 4, so this warns.
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Sample
+platforms: [ios]
+scenarios:
+  - name: one
+    steps:
+      - launch
+      - screenshot: home
+''');
+      final (code, out) = await validate();
+      expect(code, 0);
+      expect(out.trim(), ja.validated(1, warnings: 1));
+      expect(out, isNot(contains('問題はありません')));
+    });
+  });
+
   group('file writes (#13)', () {
     late Directory dir;
     late Directory elsewhere;

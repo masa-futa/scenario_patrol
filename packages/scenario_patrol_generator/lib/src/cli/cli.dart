@@ -320,7 +320,12 @@ class _ValidateCommand extends Command<int> {
       messagesLocale: context.messagesLocale,
     );
     if (!context.report(result)) return 1;
-    context.out.writeln(result.messages.validated(result.files));
+    context.out.writeln(
+      result.messages.validated(
+        result.files,
+        warnings: result.diags.warningCount,
+      ),
+    );
     return 0;
   }
 }
