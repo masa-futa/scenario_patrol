@@ -11,6 +11,7 @@ import 'resolver/dart_discovery.dart';
 import 'resolver/id_catalog.dart';
 import 'resolver/patrol_api.dart';
 import 'resolver/scenario_resolver.dart';
+import 'resolver/test_names.dart';
 import 'schema/schema.dart';
 import 'steps/registry.dart';
 import 'validator/diagnostic.dart';
@@ -88,6 +89,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
     diags: diags,
     msg: msg,
     patrol: patrol,
+    testNames: AndroidTestNames.forProject(root),
   );
   // A mistyped directory must not look like "no scenarios", which would let
   // `generate` delete every generated test.

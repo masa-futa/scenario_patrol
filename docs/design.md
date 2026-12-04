@@ -651,6 +651,7 @@ Because non-engineers write the scenarios, mistakes are caught at two points: wh
 | Variables | Undefined `${...}`, columns missing from `examples` |
 | Sub-flows | Unknown flows, missing arguments, circular includes |
 | Platforms | Android-only steps in a `platforms: [ios]` scenario. `background` and `teardown` are checked against every platform a scenario runs on, after scenario-level overrides |
+| Test names | A warning when a scenario that can run on Android has a test name too long for the Android test orchestrator: it writes each test's output to a file named `<package>.MainActivityTest#runDartTest[<group> <feature> <name>].txt`, at most 255 bytes, and crashes otherwise, skipping the rest of the run. The group is the test file's path relative to Patrol's `test_directory`, as patrol_cli names it; the package and `test_directory` come from `patrol:` in pubspec.yaml ([#32](https://github.com/masa-futa/scenario_patrol/issues/32)) |
 | Versions | Steps not available in the resolved patrol version (for example macOS before 4.11). `screenshot` on iOS before patrol 5.0 (and on web before 4.12) is a warning rather than an error, because Patrol skips it there without failing |
 
 ### Error message format

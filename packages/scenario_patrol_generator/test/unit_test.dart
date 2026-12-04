@@ -11,6 +11,7 @@ import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
 import 'package:scenario_patrol_generator/src/model/values.dart';
 import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
 import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
+import 'package:scenario_patrol_generator/src/resolver/test_names.dart';
 import 'package:scenario_patrol_generator/src/resolver/values.dart';
 import 'package:scenario_patrol_generator/src/schema/schema.dart';
 import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
@@ -729,6 +730,123 @@ scenarios:
       - goBack: 2
 ''');
       expect(runPipeline(dir.path).ok, isFalse);
+    });
+  });
+
+  group('test names too long for Android (#32)', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('''
+name: widget_lab
+patrol:
+  app_name: Widget Lab
+  android:
+    package_name: jp.nimi.widget_lab
+''');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('names groups as patrol_cli does', () {
+      expect(
+        patrolGroupName(
+          'patrol_test',
+          'patrol_test/generated/shop/cart_test.dart',
+        ),
+        'generated.shop.cart_test',
+      );
+      expect(
+        patrolGroupName(
+          'patrol_test/',
+          'patrol_test/generated/my-flow_test.dart',
+        ),
+        'generated.my_flow_test',
+      );
+      expect(
+        patrolGroupName('patrol_test', 'patrol_test/1st_test.dart'),
+        '_1st_test',
+      );
+    });
+
+    const feature = '書き手の試し（検索・説明シート・プロパティ・Dismissible）';
+    const crashed = 'Padding の余白を切ると既定値のコードになり、既定に戻すと元のコードに戻る';
+    const ran = 'Dismissible の項目を 3 つとも消すと元に戻すが出て、押すと 3 つ戻る';
+
+    test('matches the names that crashed and ran in #10', () {
+      final names = AndroidTestNames(
+        testDirectory: 'patrol_test',
+        package: 'jp.nimi.widget_lab',
+      );
+      const path = 'patrol_test/generated/writer_trial_test.dart';
+      expect(names.fileNameBytes(path, feature, crashed), 266);
+      expect(names.fileNameBytes(path, feature, ran), 252);
+    });
+
+    test('reads the test directory and package from pubspec.yaml', () {
+      final other = Directory.systemTemp.createTempSync('scenario_patrol_');
+      addTearDown(() => other.deleteSync(recursive: true));
+      File(p.join(other.path, 'pubspec.yaml')).writeAsStringSync('''
+name: shop
+patrol:
+  test_directory: e2e_tests
+  android:
+    package_name: com.example.shop
+''');
+      final names = AndroidTestNames.forProject(other.path);
+      expect(names.package, 'com.example.shop');
+      expect(names.testDirectory, 'e2e_tests');
+    });
+
+    test('assumes Patrol\'s test directory without a setting', () {
+      final names = AndroidTestNames.forProject(dir.path);
+      expect(names.package, 'jp.nimi.widget_lab');
+      expect(names.testDirectory, 'patrol_test');
+    });
+
+    List<String> warnings(String yaml) {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'writer_trial.yaml'),
+      ).writeAsStringSync(yaml);
+      final result = runPipeline(dir.path);
+      expect(
+        result.ok,
+        isTrue,
+        reason: '${result.diags.all.map((d) => d.message)}',
+      );
+      return [
+        for (final d in result.diags.all)
+          if (d.severity == Severity.warning) d.message,
+      ];
+    }
+
+    test('warns about the name over the limit only', () {
+      final found = warnings('''
+feature: $feature
+scenarios:
+  - name: $crashed
+    steps:
+      - launch
+  - name: $ran
+    steps:
+      - launch
+''');
+      expect(found, [ja.testNameTooLong(266, androidTestFileNameLimit)]);
+    });
+
+    test('does not warn for a scenario that never runs on Android', () {
+      final found = warnings('''
+feature: $feature
+platforms: [ios]
+scenarios:
+  - name: $crashed
+    steps:
+      - launch
+''');
+      expect(found, isEmpty);
     });
   });
 

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
+import '../emitter/test_emitter.dart';
 import '../model/model.dart';
 import '../parser/yaml_source.dart';
 import '../steps/platform_step.dart';
@@ -15,6 +16,7 @@ import '../validator/messages.dart';
 import 'dart_discovery.dart';
 import 'id_catalog.dart';
 import 'patrol_api.dart';
+import 'test_names.dart';
 import 'values.dart';
 
 /// Resolves and validates one scenario file: variables, identifiers and
@@ -27,6 +29,7 @@ class ScenarioResolver {
     required this.diags,
     required this.msg,
     required this.patrol,
+    this.testNames,
   });
 
   final ScenarioPatrolConfig config;
@@ -35,6 +38,9 @@ class ScenarioResolver {
   final Diagnostics diags;
   final Messages msg;
   final PatrolApiSource patrol;
+
+  /// Reports names too long for Android; null skips the check.
+  final AndroidTestNames? testNames;
 
   static const _fileKeys = [
     'feature',
@@ -107,12 +113,14 @@ class ScenarioResolver {
       for (final item in list?.nodes ?? const <YamlNode>[]) {
         final scenario = _scenario(item, read, tags, filePlatforms, source);
         if (scenario == null) continue;
+        final nameNode = (item as YamlMap).nodes['name']!;
         if (!names.add(scenario.name)) {
           diags.error(
             msg.duplicateScenario(scenario.name),
-            span: spanOf((item as YamlMap).nodes['name']!),
+            span: spanOf(nameNode),
           );
         }
+        _checkNameLength(source.path, feature, scenario, nameNode);
         scenarios.add(scenario);
       }
     }
@@ -188,6 +196,34 @@ class ScenarioResolver {
       diags.warning(
         msg.deviceSettingNotRestored(method, name),
         span: call.span,
+      );
+    }
+  }
+
+  /// Warns when the scenario's test name is too long for the Android test
+  /// orchestrator (#32). Scenarios that never run on Android are skipped.
+  void _checkNameLength(
+    String path,
+    String? feature,
+    Scenario scenario,
+    YamlNode nameNode,
+  ) {
+    final names = testNames;
+    if (names == null || feature == null) return;
+    if (scenario.platforms case final platforms?
+        when !platforms.contains(Platform.android)) {
+      return;
+    }
+    final bytes = names.fileNameBytes(
+      testPathFor(config, path),
+      feature,
+      scenario.name,
+    );
+    if (bytes > androidTestFileNameLimit) {
+      diags.warning(
+        msg.testNameTooLong(bytes, androidTestFileNameLimit),
+        span: spanOf(nameNode),
+        hint: msg.testNameTooLongHint,
       );
     }
   }

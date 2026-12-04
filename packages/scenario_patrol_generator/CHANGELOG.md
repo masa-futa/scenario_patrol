@@ -1,3 +1,7 @@
+## Unreleased
+
+- Warn when a scenario's test name is too long for Android. The Android test orchestrator names a file after each test (the generated file's path, `feature` and the scenario name), and a name over 255 bytes crashes it and skips the rest of the run, with only "Process crashed" to show for it ([#32](https://github.com/masa-futa/scenario_patrol/issues/32)). Japanese text takes 3 bytes per character, so a long `feature` and scenario name can reach the limit.
+
 ## 0.2.0-dev.4
 
 - **Behavior change:** the text selectors (`text`, `textContains`, and the short form for visible text) no longer find what was typed into a text field the user can edit; read-only text such as `SelectableText` is still found. After typing `Padding` into a search field, `tap: Padding` used to tap the field instead of the search result ([#25](https://github.com/masa-futa/scenario_patrol/issues/25)). Generated code finds text with `shownText(...)` instead of `$('...')`. To migrate: check a field's contents with `seeText` on the field's identifier instead of `see: <typed text>`, and give a field an identifier where `enterText` or `clear` named it by text, which is now a validation error.
