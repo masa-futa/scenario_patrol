@@ -255,6 +255,10 @@ class EnMessages implements Messages {
   String unknownIdentifier(String id, String catalog) =>
       'The identifier "$id" is not in $catalog.';
   @override
+  String newIdentifierHint(String id, String catalog, {required bool orText}) =>
+      'If it is a new identifier, have it added to $catalog and given to the element in the app as its Key (usually an engineer\'s job).'
+      '${orText ? ' If you meant visible text, write { text: $id }.' : ''}';
+  @override
   String textLooksLikeIdentifier(String id) =>
       'Strings of only lowercase letters, digits and _ are identifiers. To use "$id" as visible text, write { text: $id }.';
   @override

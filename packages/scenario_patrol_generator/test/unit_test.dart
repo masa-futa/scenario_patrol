@@ -850,6 +850,74 @@ scenarios:
     });
   });
 
+  group('identifiers missing from the catalog (#33)', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      File(p.join(dir.path, 'e2e', 'test_ids.yaml')).writeAsStringSync('''
+auth:
+  login_submit: Login button
+''');
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Diagnostic error(String step) {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Sample
+scenarios:
+  - name: one
+    steps:
+      - launch
+      - $step
+''');
+      final errors = [
+        for (final d in runPipeline(dir.path).diags.all)
+          if (d.severity == Severity.error) d,
+      ];
+      expect(errors, hasLength(1));
+      return errors.single;
+    }
+
+    test('says how to add a new identifier, then the text form', () {
+      final d = error('tap: detail_about_button');
+      expect(d.suggestions, isEmpty);
+      expect(
+        d.hint,
+        ja.newIdentifierHint(
+          'detail_about_button',
+          'e2e/test_ids.yaml',
+          orText: true,
+        ),
+      );
+    });
+
+    test('leaves out the text form for an explicit id', () {
+      final d = error('tap: { id: detail_about_button }');
+      expect(
+        d.hint,
+        ja.newIdentifierHint(
+          'detail_about_button',
+          'e2e/test_ids.yaml',
+          orText: false,
+        ),
+      );
+      expect(d.hint, isNot(contains('{ text:')));
+    });
+
+    test('suggests a close match for a typo', () {
+      final d = error('tap: login_sumbit');
+      expect(d.suggestions, ['login_submit']);
+      expect(d.hint, ja.textLooksLikeIdentifier('login_sumbit'));
+    });
+  });
+
   group('file writes (#13)', () {
     late Directory dir;
     late Directory elsewhere;
