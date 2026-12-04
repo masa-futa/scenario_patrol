@@ -2,6 +2,7 @@
 // Material library that ships with Flutter.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_finders/patrol_finders.dart';
 import 'package:scenario_patrol/runtime.dart';
@@ -143,6 +144,25 @@ void main() {
     },
   );
 
+  patrolWidgetTest('fails when the app throws while going back', ($) async {
+    final observer = _ThrowingObserver();
+    $.tester.binding.addObserver(observer);
+    addTearDown(() => $.tester.binding.removeObserver(observer));
+    await $.pumpWidget(_app(const Text('second')));
+    await $('open').tap();
+
+    // Newer Flutter reports the error itself, which fails the test; older
+    // Flutter (3.32) returns it as an error reply, which goBack throws.
+    Object? error;
+    try {
+      await _goBack($);
+    } on PlatformException catch (e) {
+      error = e;
+    }
+    error ??= $.tester.takeException();
+    expect(error.toString(), contains('back failed'));
+  });
+
   patrolWidgetTest('fails on the first screen instead of closing the app', (
     $,
   ) async {
@@ -160,4 +180,10 @@ void main() {
     );
     expect($('home'), findsOneWidget);
   });
+}
+
+/// Throws while handling the OS back action, before the app's navigator.
+class _ThrowingObserver with WidgetsBindingObserver {
+  @override
+  Future<bool> didPopRoute() async => throw StateError('back failed');
 }

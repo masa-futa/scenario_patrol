@@ -35,14 +35,15 @@ Future<void> goBack(PatrolIntegrationTester $) async {
 /// Sends the OS back action to the app, without waiting for the screen to
 /// settle. [goBack] calls it; tests call it directly.
 ///
-/// Fails if the OS would close the app, which it does when nothing in the
-/// app handled the message. To see that, the platform channel is mocked
+/// Fails if the app's back handling throws, or if the OS would close the
+/// app, which it does when nothing in the app handled the message. To see that, the platform channel is mocked
 /// while the message is handled; other platform calls in that moment get no
 /// answer.
 @visibleForTesting
 Future<void> sendBack(WidgetTester tester) async {
   final messenger = tester.binding.defaultBinaryMessenger;
   var wouldClose = false;
+  ByteData? reply;
   messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
     if (call.method == 'SystemNavigator.pop') wouldClose = true;
     return null;
@@ -53,10 +54,15 @@ Future<void> sendBack(WidgetTester tester) async {
       SystemChannels.navigation.codec.encodeMethodCall(
         const MethodCall('popRoute'),
       ),
-      (_) {},
+      (data) => reply = data,
     );
   } finally {
     messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+  }
+  // The channel turns an exception in the app's back handling into an error
+  // reply instead of throwing; decoding it throws that error here.
+  if (reply case final data?) {
+    SystemChannels.navigation.codec.decodeEnvelope(data);
   }
   if (wouldClose) {
     fail(
