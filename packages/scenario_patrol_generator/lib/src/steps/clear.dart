@@ -27,8 +27,9 @@ class ClearDefinition extends StepDefinition {
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
     final target = ctx.target(value!, name, params: params);
     if (target == null) return null;
+    final field = ctx.checkFieldTarget(value, target.$1, name);
     final args = ctx.patrolParams(target.$2);
-    if (args == null) return null;
+    if (!field || args == null) return null;
     return ClearStep(target.$1, args);
   }
 }

@@ -273,16 +273,18 @@ Because the catalog's contents are not consulted, a typo in an identifier always
 | Key | Meaning | Generated Patrol code |
 | --- | --- | --- |
 | `id` | Identifier (Key) | `$(#login_submit)` |
-| `text` | Exact visible text | `$('Log in')` |
-| `textContains` | Partial visible text | `$(RegExp(RegExp.escape('Log')))` (Patrol treats a `Pattern` as `find.textContaining`) |
+| `text` | Exact visible text | `$(shownText('Log in'))` (runtime helper: Patrol's `$('Log in')` without the text fields the user can edit; see below) |
+| `textContains` | Partial visible text | `$(shownText('Log', contains: true))` (like Patrol's `$(RegExp(RegExp.escape('Log')))`, which it treats as `find.textContaining`, without editable fields) |
 | `type` | Widget type (for engineers; after v0.1, because generated code must import the widget) | `$(ElevatedButton)` |
-| `within` | Search inside another element | `$(#cart_list).$('Limited set')` |
+| `within` | Search inside another element | `$(#cart_list).$(shownText('Limited set'))` |
 | `containing` | Element that contains another element | `$(ListTile).containing('Alice')` |
 | `index` | Which match, when several match (0-based) | `.at(1)`; after `containing`, `distinctMatches(...).at(1)` so that an element holding several matches counts once |
 
 ```yaml
 - tap: { text: Delete, within: { id: item_card }, index: 1 }
 ```
+
+Visible text means text the screen shows, not what was typed into a text field. Flutter's text finders, and so Patrol's `$('...')`, also match an `EditableText` whose contents equal the text: after typing `Padding` into a search field, `tap: Padding` tapped the field instead of the search result ([#25](https://github.com/masa-futa/scenario_patrol/issues/25)). The text selectors therefore leave out text fields the user can edit; read-only ones (`SelectableText`, a `readOnly` field) are still found. A field's contents are checked with `seeText` on its identifier. `enterText` and `clear` need a field, and a text widget has no field inside, so a text target there is a validation error that asks for an identifier.
 
 `key` is accepted as an alias of `id` for engineers used to Flutter's terms. Keys as the primary way to find elements also match the convention of Patrol's official test-writing skill.
 
@@ -723,7 +725,7 @@ void main() {
       // login.yaml:18  tap: login_submit
       await $(#login_submit).tap();
       // login.yaml:19  see: "${greeting}"
-      await expectVisible($('Welcome'));
+      await expectVisible($(shownText('Welcome')));
     });
 
     patrolTest('shows an error for a wrong password', tags: ['smoke', 'auth'], skip: notOnPlatform, ($) async {
@@ -735,7 +737,7 @@ void main() {
       // login.yaml:25  tap: login_submit
       await $(#login_submit).tap();
       // login.yaml:26  see: Incorrect password
-      await expectVisible($('Incorrect password'));
+      await expectVisible($(shownText('Incorrect password')));
     });
   });
 }

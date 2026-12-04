@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Add the runtime helper `shownText`, which generated tests use to find visible text. Unlike Patrol's `$('...')`, it does not find what was typed into a text field the user can edit. `secretText` leaves such fields out too.
 - Add the runtime helper `goBack`, which generated tests call for the `goBack` step. It sends the app the OS back action (`popRoute`), and fails instead of letting the OS close the app.
 
 ## 0.2.0-dev.3

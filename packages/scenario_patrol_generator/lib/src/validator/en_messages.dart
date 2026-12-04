@@ -133,6 +133,12 @@ class EnMessages implements Messages {
   String nativeNotOnPlatform(String step, String platforms) =>
       '"$step" drives Android / iOS UI, so it cannot be used on $platforms in platforms.';
   @override
+  String fieldByText(String step) =>
+      '"$step" finds a text field by its identifier. Visible text does not find a field: it finds a label or other text, which has no field inside, and text typed into a field is not searched.';
+  @override
+  String get fieldByTextHint =>
+      'Give the field an identifier (in e2e/test_ids.yaml and as the Key in the app) and use it as target.';
+  @override
   String platformOnlyStep(String step, String platform) =>
       '"$step" is only available on $platform. Set the scenario\'s (or file\'s) platforms to [$platform].';
   @override

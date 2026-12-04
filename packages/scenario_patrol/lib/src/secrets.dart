@@ -1,17 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Finds widgets showing [text], like `$('...')`, but describes itself
+import 'text.dart';
+
+/// Finds widgets showing [text], like [shownText], but describes itself
 /// without [text].
 ///
 /// Generated for a target whose text uses a `--dart-define` value
 /// (`tap: "${env.NAME}"`), so that Patrol's step log and failure messages
 /// that describe the finder do not print the value. With [contains], finds
-/// widgets whose text contains [text], like `$(RegExp(...))`.
+/// widgets whose text contains [text]. Like [shownText], it does not find
+/// the contents of a text field the user can edit.
 Finder secretText(String text, {bool contains = false}) => _SecretTextFinder(
-  contains
-      ? find.textContaining(RegExp(RegExp.escape(text)), findRichText: true)
-      : find.text(text, findRichText: true),
+  withoutTypedText(textFinder(text, contains: contains)),
   contains: contains,
 );
 

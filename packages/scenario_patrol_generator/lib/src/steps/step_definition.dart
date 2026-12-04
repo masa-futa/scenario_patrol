@@ -157,6 +157,22 @@ class StepContext {
     return null;
   }
 
+  /// Reports a text field target given as visible text. Text selectors
+  /// leave out what was typed into fields (`shownText`), and a text widget
+  /// has no field inside, so such a target can never be found.
+  bool checkFieldTarget(YamlNode value, FlutterSelector target, String step) {
+    if (target.base is! TextSelector && target.base is! TextContainsSelector) {
+      return true;
+    }
+    final node = value is YamlMap ? (value.nodes['target'] ?? value) : value;
+    diags.error(
+      msg.fieldByText(step),
+      span: spanOf(node),
+      hint: msg.fieldByTextHint,
+    );
+    return false;
+  }
+
   /// Reads a step whose value is either a selector, or a map with the
   /// element under `target` plus named parameters:
   ///

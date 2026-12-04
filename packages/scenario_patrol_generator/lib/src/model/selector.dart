@@ -57,7 +57,10 @@ const reservedWords = {
   'with',
 };
 
-/// `$('Log in')`: exact visible text.
+/// `$(shownText('Log in'))`: exact visible text.
+///
+/// `shownText` is Patrol's `$('Log in')` without the text fields the user
+/// can edit, so that text typed into a field is not found (#25).
 class TextSelector extends SelectorBase {
   TextSelector(this.text);
   final DartText text;
@@ -66,21 +69,19 @@ class TextSelector extends SelectorBase {
   // leaves the value out of the finder's description in Patrol's step log.
   @override
   String toDart(EmitContext ctx) => text.env.isEmpty
-      ? '\$(${text.toDart(ctx)})'
+      ? '\$(shownText(${text.toDart(ctx)}))'
       : '\$(secretText(${text.toDart(ctx)}))';
 }
 
-/// `$(RegExp(RegExp.escape('Log')))`: visible text containing a string.
-///
-/// Patrol treats a `Pattern` as `find.textContaining`; the string is escaped
-/// so that characters such as `.` or `(` match themselves.
+/// `$(shownText('Log', contains: true))`: visible text containing a string,
+/// like Patrol's `$(RegExp(RegExp.escape('Log')))` without editable fields.
 class TextContainsSelector extends SelectorBase {
   TextContainsSelector(this.text);
   final DartText text;
 
   @override
   String toDart(EmitContext ctx) => text.env.isEmpty
-      ? '\$(RegExp(RegExp.escape(${text.toDart(ctx)})))'
+      ? '\$(shownText(${text.toDart(ctx)}, contains: true))'
       : '\$(secretText(${text.toDart(ctx)}, contains: true))';
 }
 

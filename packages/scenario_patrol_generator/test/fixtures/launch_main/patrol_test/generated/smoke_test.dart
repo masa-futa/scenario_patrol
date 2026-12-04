@@ -19,7 +19,7 @@ void main() {
         await Future<void>.sync(() => app.main());
         await $.pumpAndSettle();
         // smoke.yaml:7  see: Hello
-        await expectVisible($('Hello'));
+        await expectVisible($(shownText('Hello')));
       },
     );
   });

@@ -64,6 +64,8 @@ abstract class Messages {
   String missingPlatformArgument(String method, String arg);
   String nativeNotOnPlatform(String step, String platforms);
   String platformOnlyStep(String step, String platform);
+  String fieldByText(String step);
+  String get fieldByTextHint;
   String pressBackUseGoBack();
   String platformMethodPerPlatform(String name);
 
@@ -301,6 +303,12 @@ class JaMessages implements Messages {
   @override
   String nativeNotOnPlatform(String step, String platforms) =>
       '"$step" は android / ios の OS の画面を操作するステップなので、platforms にある $platforms では使えません。';
+  @override
+  String fieldByText(String step) =>
+      '"$step" はテキスト欄を識別子で探します。表示テキストでは欄は見つかりません（見つかるのはラベルなどの文字で、その中に欄はありません。欄に入力された文字は探しません）。';
+  @override
+  String get fieldByTextHint =>
+      'テキスト欄に識別子を付けて（e2e/test_ids.yaml とアプリの Key）、target に書いてください。';
   @override
   String platformOnlyStep(String step, String platform) =>
       '"$step" は $platform でだけ使えます。シナリオ（またはファイル）の platforms を [$platform] にしてください。';

@@ -37,9 +37,10 @@ class EnterTextDefinition extends StepDefinition {
     );
     if (target == null) return null;
     final (selector, nodes) = target;
+    final field = ctx.checkFieldTarget(value, selector, name);
     final text = ctx.read.text(nodes['text']!, 'text');
     final args = ctx.patrolParams(nodes);
-    if (text == null || args == null) return null;
+    if (!field || text == null || args == null) return null;
     return EnterTextStep(selector, text, args);
   }
 }
