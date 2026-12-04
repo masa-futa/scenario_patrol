@@ -210,7 +210,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
     count: 3
 ```
 
-`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field. `seeText` does not wait for the text to change: if the element is already there and its text updates a moment later (a total being recalculated), check the new text with `see` first, then `seeText`.
+`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field. `seeText` does not wait for the text to change: if the element is already there and its text updates a moment later (a total being recalculated), wait for the update first. When the new text appears nowhere else on the screen, `see` it before `seeText`. Otherwise `see` may find it elsewhere and pass too early: wait for a sign that the update has finished (`waitGone` on a loading indicator), or ask an engineer for a custom step that waits for that element.
 
 ### Go somewhere else
 
