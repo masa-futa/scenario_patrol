@@ -688,6 +688,50 @@ scenarios:
     });
   });
 
+  group('goBack (#26)', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('works in a scenario for iOS and Android, unlike pressBack', () {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Detail
+platforms: [android, ios]
+scenarios:
+  - name: back
+    steps:
+      - launch
+      - tap: Padding
+      - goBack
+      - see: Padding
+''');
+      final result = runPipeline(dir.path);
+      expect(result.diags.all.map((d) => d.message), isEmpty);
+    });
+
+    test('takes no value', () {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Detail
+scenarios:
+  - name: back
+    steps:
+      - launch
+      - goBack: 2
+''');
+      expect(runPipeline(dir.path).ok, isFalse);
+    });
+  });
+
   group('file writes (#13)', () {
     late Directory dir;
     late Directory elsewhere;

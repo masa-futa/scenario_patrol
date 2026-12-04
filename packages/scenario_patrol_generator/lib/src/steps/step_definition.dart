@@ -247,9 +247,18 @@ class StepContext {
       platforms != null && platforms!.every((p) => p == only);
 
   /// An error unless the step runs only on [only]. Returns false on error.
-  bool checkOnly(YamlNode stepNode, String step, Platform only) {
+  bool checkOnly(
+    YamlNode stepNode,
+    String step,
+    Platform only, {
+    String? hint,
+  }) {
     if (runsOnlyOn(only)) return true;
-    diags.error(msg.platformOnlyStep(step, only.name), span: spanOf(stepNode));
+    diags.error(
+      msg.platformOnlyStep(step, only.name),
+      span: spanOf(stepNode),
+      hint: hint,
+    );
     return false;
   }
 

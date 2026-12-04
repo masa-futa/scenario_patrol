@@ -60,13 +60,17 @@ See [example/](example/) for a small app with its scenarios and the generated te
 
 | Kind | Steps |
 | --- | --- |
-| Flutter actions | `launch`, `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `swipe`, `pullToRefresh` |
+| Flutter actions | `launch`, `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `swipe`, `pullToRefresh`, `goBack` |
 | Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
 | Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
 | Recording | `screenshot`, `log` |
 | Custom | `step` for custom steps written in Dart |
 
 Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
+
+### Going back
+
+`goBack` goes back one screen as the OS back action does inside the app, on iOS and Android: the top screen or dialog closes, and a `PopScope` can keep it open. It does not look for a back button, so custom back buttons work too. On the first screen, where the OS would close the app, the scenario fails instead. `pressBack` presses Android's own back button and can only be used in scenarios for Android.
 
 ### Device settings
 

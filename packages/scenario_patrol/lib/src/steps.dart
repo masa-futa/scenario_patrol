@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
@@ -12,6 +13,56 @@ import 'platform.dart';
 Future<void> expectVisible(PatrolFinder finder, {Duration? timeout}) async {
   await finder.waitUntilVisible(timeout: timeout);
   expect(finder.visible, isTrue);
+}
+
+/// Goes back one screen, as the OS back action does inside the app.
+///
+/// Generated for the `goBack` step. It sends Flutter the same `popRoute`
+/// message as Android's back button, so the app handles it as it handles
+/// the OS: the top route or dialog closes, a `PopScope` can keep it open,
+/// and nested navigators and `Router` apps go back the way they do on the
+/// device. Unlike `WidgetTester.pageBack`, it does not look for a back
+/// button, so it works with custom ones and on iOS. Then it waits for the
+/// screen to settle as `tap` does (`trySettle`).
+///
+/// Where the OS would close the app instead (nothing handled the message),
+/// the scenario fails and the app stays open (see [sendBack]).
+Future<void> goBack(PatrolIntegrationTester $) async {
+  await sendBack($.tester);
+  await $.pumpAndTrySettle();
+}
+
+/// Sends the OS back action to the app, without waiting for the screen to
+/// settle. [goBack] calls it; tests call it directly.
+///
+/// Fails if the OS would close the app, which it does when nothing in the
+/// app handled the message. To see that, the platform channel is mocked
+/// while the message is handled; other platform calls in that moment get no
+/// answer.
+@visibleForTesting
+Future<void> sendBack(WidgetTester tester) async {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  var wouldClose = false;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'SystemNavigator.pop') wouldClose = true;
+    return null;
+  });
+  try {
+    await messenger.handlePlatformMessage(
+      SystemChannels.navigation.name,
+      SystemChannels.navigation.codec.encodeMethodCall(
+        const MethodCall('popRoute'),
+      ),
+      (_) {},
+    );
+  } finally {
+    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+  }
+  if (wouldClose) {
+    fail(
+      'goBack: there is no screen to go back to (the OS would close the app)',
+    );
+  }
 }
 
 /// How to answer an OS permission dialog.

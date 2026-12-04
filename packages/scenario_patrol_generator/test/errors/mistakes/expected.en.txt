@@ -276,6 +276,7 @@ e2e/scenarios/native.yaml:14:56 error
 
 e2e/scenarios/native.yaml:15:9 error
   "pressBack" is only available on android. Set the scenario's (or file's) platforms to [android].
+  To go back a screen inside the app, use goBack, which also works on iOS.
 
   14 |       - nativeEnterText: { target: { index: 1 }, text: [a, b] }
   15 |       - pressBack

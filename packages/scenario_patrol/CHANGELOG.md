@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add the runtime helper `goBack`, which generated tests call for the `goBack` step. It sends the app the OS back action (`popRoute`), and fails instead of letting the OS close the app.
+
 ## 0.2.0-dev.3
 
 - Add the runtime helpers `secretText` and `hideSecrets`. `secretText` finds a text like `$(...)` but describes itself without it, and `hideSecrets` replaces a failure with one that names only the error type.
