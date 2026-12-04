@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0-dev.5
 
 - When an identifier is not in the catalog and no identifier there is close to it, the error now says first how to add a new one (to the catalog, and as the element's `Key` in the app), and only then that a bare string can be written as `{ text: ... }`. It used to offer only `{ text: ... }`, which is wrong for an element without text ([#33](https://github.com/masa-futa/scenario_patrol/issues/33)). With `{ id: ... }`, the text form is not offered.
 - Warn when a scenario's test name is too long for Android. The Android test orchestrator names a file after each test (the generated file's path, `feature` and the scenario name), and a name over 255 bytes crashes it and skips the rest of the run, with only "Process crashed" to show for it ([#32](https://github.com/masa-futa/scenario_patrol/issues/32)). Japanese text takes 3 bytes per character, so a long `feature` and scenario name can reach the limit.
