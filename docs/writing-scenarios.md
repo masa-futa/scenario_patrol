@@ -116,6 +116,8 @@ An identifier keeps working when the wording or language of the screen changes, 
 - tap: ログイン
 ```
 
+Visible text is text the screen shows: what was typed into a text field is not searched. To type into a field or check what it holds, give it an identifier.
+
 ### How the short form is read
 
 When you write a single string, its shape decides which it is:
@@ -326,7 +328,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 
 ## Common mistakes
 
-**Tapping text that you just typed somewhere.** Finding by visible text also finds text inside text fields. After typing `Dismissible` into a search field, `tap: Dismissible` can tap the search field instead of the result. Search with different text from the result's name, or point at the result by identifier ([#25](https://github.com/masa-futa/scenario_patrol/issues/25)).
+**Checking what was typed with `see`.** Visible text means what the screen shows, not what was typed into a text field, so `see: user@example.com` does not look inside the email field. To check a field's contents, use `seeText` with the field's identifier. (This also means that after typing `Padding` into a search field, `tap: Padding` taps the search result, not the field.)
 
 **Checking that something has gone with `notSee`.** `notSee` checks the screen as it is at that moment. If the element goes away only after something finishes, such as loading or saving, the check runs too early and fails on some runs. When something should disappear because of what you just did, use `waitGone`, which waits for it.
 

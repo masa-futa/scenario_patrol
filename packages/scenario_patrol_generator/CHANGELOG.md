@@ -1,5 +1,6 @@
 ## Unreleased
 
+- **Behavior change:** the text selectors (`text`, `textContains`, and the short form for visible text) no longer find what was typed into a text field the user can edit; read-only text such as `SelectableText` is still found. After typing `Padding` into a search field, `tap: Padding` used to tap the field instead of the search result ([#25](https://github.com/masa-futa/scenario_patrol/issues/25)). Generated code finds text with `shownText(...)` instead of `$('...')`. To migrate: check a field's contents with `seeText` on the field's identifier instead of `see: <typed text>`, and give a field an identifier where `enterText` or `clear` named it by text, which is now a validation error.
 - Add the `goBack` step, which goes back one screen as the OS back action does inside the app, on iOS and Android, and fails where the OS would close the app. Using `pressBack` (Android only) in a scenario for other platforms now points to it.
 - Add [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md), a guide for the people who write scenarios. `init` links to it in the sample scenario and in its closing message.
 - An output directory (`paths.output`) that leads out of the project through a symbolic link is an error, reported before anything in it is read.

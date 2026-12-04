@@ -15,7 +15,7 @@ void main() {
       // smoke.yml:5  launch
       await $.pumpWidgetAndSettle(const MyApp());
       // smoke.yml:6  see: Hello
-      await expectVisible($('Hello'));
+      await expectVisible($(shownText('Hello')));
     });
   });
 }

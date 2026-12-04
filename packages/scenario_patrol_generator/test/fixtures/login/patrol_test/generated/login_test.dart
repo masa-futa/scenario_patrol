@@ -39,7 +39,7 @@ void main() {
         // login.yaml:18  tap: login_submit
         await $(#login_submit).tap();
         // login.yaml:19  see: "${greeting}"
-        await expectVisible($('Welcome'));
+        await expectVisible($(shownText('Welcome')));
       },
     );
 
@@ -56,7 +56,7 @@ void main() {
         // login.yaml:25  tap: login_submit
         await $(#login_submit).tap();
         // login.yaml:26  see: Incorrect password
-        await expectVisible($('Incorrect password'));
+        await expectVisible($(shownText('Incorrect password')));
       },
     );
   });

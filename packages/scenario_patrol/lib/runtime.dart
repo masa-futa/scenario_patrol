@@ -6,3 +6,4 @@ export 'src/launch_context.dart';
 export 'src/platform.dart';
 export 'src/secrets.dart';
 export 'src/steps.dart';
+export 'src/text.dart' show shownText;

@@ -40,7 +40,7 @@ void main() {
       // login.yaml:21  see: home_greeting
       await expectVisible($(#home_greeting));
       // login.yaml:22  notSee: "${wrong_password}"
-      expect($('Incorrect password'), findsNothing);
+      expect($(shownText('Incorrect password')), findsNothing);
     });
 
     patrolTest('間違ったパスワードではエラーになる', tags: ['smoke'], skip: notOnPlatform, (
@@ -50,7 +50,7 @@ void main() {
       // login.yaml:26  step: { name: log_in, email: user@example.com, password: wrong }
       await auth_steps.logIn($, email: 'user@example.com', password: 'wrong');
       // login.yaml:30  see: "${wrong_password}"
-      await expectVisible($('Incorrect password'));
+      await expectVisible($(shownText('Incorrect password')));
       // login.yaml:31  notSee: home_greeting
       expect($(#home_greeting), findsNothing);
     });
@@ -62,7 +62,7 @@ void main() {
       // login.yaml:35  tap: login_submit
       await $(#login_submit).tap();
       // login.yaml:36  see: { textContains: email }
-      await expectVisible($(RegExp(RegExp.escape('email'))));
+      await expectVisible($(shownText('email', contains: true)));
     });
 
     patrolTest('メールアドレスを打ち直してログインできる', tags: ['smoke'], skip: notOnPlatform, (

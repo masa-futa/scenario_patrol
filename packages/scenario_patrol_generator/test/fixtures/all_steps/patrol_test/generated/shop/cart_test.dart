@@ -51,21 +51,23 @@ void main() {
           visibleTimeout: Duration(milliseconds: 500),
         );
         // cart.yaml:20  tap: Log in
-        await $('Log in').tap();
+        await $(shownText('Log in')).tap();
         // cart.yaml:21  tap: ログイン
-        await $('ログイン').tap();
+        await $(shownText('ログイン')).tap();
         // cart.yaml:22  tap: { text: ok }
-        await $('ok').tap();
+        await $(shownText('ok')).tap();
         // cart.yaml:23  tap: { key: switch }
         await $(Key('switch')).tap();
         // cart.yaml:24  tap: { textContains: "Sale (50%)" }
-        await $(RegExp(RegExp.escape('Sale (50%)'))).tap();
+        await $(shownText('Sale (50%)', contains: true)).tap();
         // cart.yaml:25  tap: { text: Delete, within: { id: item_card }, index: 1 }
-        await $(#item_card).$('Delete').at(1).tap();
+        await $(#item_card).$(shownText('Delete')).at(1).tap();
         // cart.yaml:26  tap: { id: item_card, containing: Alice }
-        await $(#item_card).containing($('Alice')).tap();
+        await $(#item_card).containing($(shownText('Alice'))).tap();
         // cart.yaml:27  tap: { id: item_card, containing: Sale, index: 1 }
-        await distinctMatches($(#item_card).containing($('Sale'))).at(1).tap();
+        await distinctMatches(
+          $(#item_card).containing($(shownText('Sale'))),
+        ).at(1).tap();
         // cart.yaml:28  tap: { id: item_card, containing: "${env.PRODUCT}" }
         await hideSecrets(() async {
           await $(#item_card).containing($(secretText(_env_PRODUCT))).tap();
@@ -75,7 +77,7 @@ void main() {
           await $(secretText(_env_PRODUCT, contains: true)).longPress();
         });
         // cart.yaml:30  see: "案内:　確認"
-        await expectVisible($('案内:　確認'));
+        await expectVisible($(shownText('案内:　確認')));
         // cart.yaml:31  see: "例: { text: ${env.USER_NAME} }"
         await hideSecrets(() async {
           await expectVisible($(secretText('例: { text: ${_env_USER_NAME} }')));
@@ -97,11 +99,11 @@ void main() {
           step: 64.0,
         );
         // cart.yaml:48  see: Thanks
-        await expectVisible($('Thanks'));
+        await expectVisible($(shownText('Thanks')));
         // cart.yaml:49  see: { target: checkout, timeout: 2s }
         await expectVisible($(#checkout), timeout: Duration(seconds: 2));
         // cart.yaml:50  notSee: Error
-        expect($('Error'), findsNothing);
+        expect($(shownText('Error')), findsNothing);
         // cart.yaml:51  waitUntilVisible: checkout
         await $(#checkout).waitUntilVisible();
         // cart.yaml:52  waitUntilVisible: { target: checkout, timeout: 1m }
@@ -144,7 +146,7 @@ void main() {
         expect($(#item_card), findsNWidgets(3));
         // cart.yaml:74  seeCount: { target: { id: item_card, containing: Sale }, count: 0 }
         expect(
-          distinctMatches($(#item_card).containing($('Sale'))),
+          distinctMatches($(#item_card).containing($(shownText('Sale')))),
           findsNWidgets(0),
         );
         // cart.yaml:77  seeText: { target: checkout, text: "Pay ${env.PRODUCT}" }
@@ -158,9 +160,12 @@ void main() {
         // cart.yaml:83  waitUntilExists: { target: product_list, timeout: 2s }
         await $(#product_list).waitUntilExists(timeout: Duration(seconds: 2));
         // cart.yaml:84  waitGone: Loading
-        await waitUntilGone($('Loading'));
+        await waitUntilGone($(shownText('Loading')));
         // cart.yaml:85  waitGone: { target: Loading, timeout: 30s }
-        await waitUntilGone($('Loading'), timeout: Duration(seconds: 30));
+        await waitUntilGone(
+          $(shownText('Loading')),
+          timeout: Duration(seconds: 30),
+        );
         // cart.yaml:86  pump: 500ms
         await $.pump(const Duration(milliseconds: 500));
         // cart.yaml:87  pump: 2s
