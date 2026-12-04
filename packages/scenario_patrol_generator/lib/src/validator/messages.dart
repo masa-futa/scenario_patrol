@@ -99,6 +99,7 @@ abstract class Messages {
 
   // Selectors and values
   String unknownIdentifier(String id, String catalog);
+  String newIdentifierHint(String id, String catalog, {required bool orText});
   String textLooksLikeIdentifier(String id);
   String get selectorNeedsOne;
   String selectorConflict(List<String> keys);
@@ -412,6 +413,10 @@ class JaMessages implements Messages {
   @override
   String unknownIdentifier(String id, String catalog) =>
       '識別子 "$id" は $catalog にありません。';
+  @override
+  String newIdentifierHint(String id, String catalog, {required bool orText}) =>
+      '新しい識別子なら、$catalog に追加し、アプリの要素に同じ Key を付けてもらってください（ふつうはエンジニアの作業です）。'
+      '${orText ? '表示テキストのつもりなら { text: $id } と書いてください。' : ''}';
   @override
   String textLooksLikeIdentifier(String id) =>
       '小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "$id" を指定する場合は { text: $id } と書いてください。';

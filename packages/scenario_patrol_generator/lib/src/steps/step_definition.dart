@@ -76,7 +76,9 @@ class StepContext {
       final raw = read.string(node, 'target');
       if (raw == null) return null;
       // The string's shape alone decides (ADR 0003).
-      if (identifierPattern.hasMatch(raw)) return _id(node, raw);
+      if (identifierPattern.hasMatch(raw)) {
+        return _id(node, raw, shortForm: true);
+      }
       final text = read.text(node, 'target');
       return text == null ? null : FlutterSelector(TextSelector(text));
     }
@@ -110,7 +112,7 @@ class StepContext {
           diags.error(msg.invalidIdentifierName(id), span: spanOf(baseNode));
           return null;
         }
-        base = _id(baseNode, id)?.base;
+        base = _id(baseNode, id, shortForm: false)?.base;
       case 'text':
         final text = read.text(baseNode, 'text');
         if (text != null) base = TextSelector(text);
@@ -146,13 +148,28 @@ class StepContext {
     );
   }
 
-  FlutterSelector? _id(YamlNode node, String id) {
+  /// Resolves an identifier from the catalog. [shortForm] is true for a
+  /// bare string such as `tap: ok`, which might have been meant as visible
+  /// text.
+  ///
+  /// An unknown name with a close match is most likely a typo, so the error
+  /// suggests the match. Without one, the name is most likely a new
+  /// identifier the writer needs an engineer to add (#33), so the error says
+  /// that first.
+  FlutterSelector? _id(YamlNode node, String id, {required bool shortForm}) {
     if (catalog.contains(id)) return FlutterSelector(IdSelector(id));
+    final suggestions = suggest(id, catalog.byName.keys);
+    final String? hint;
+    if (suggestions.isNotEmpty) {
+      hint = shortForm ? msg.textLooksLikeIdentifier(id) : null;
+    } else {
+      hint = msg.newIdentifierHint(id, catalog.path, orText: shortForm);
+    }
     diags.error(
       msg.unknownIdentifier(id, catalog.path),
       span: spanOf(node),
-      suggestions: suggest(id, catalog.byName.keys),
-      hint: msg.textLooksLikeIdentifier(id),
+      suggestions: suggestions,
+      hint: hint,
     );
     return null;
   }

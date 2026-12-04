@@ -125,7 +125,7 @@ e2e/scenarios/login.yaml:10:14 error
 
 e2e/scenarios/login.yaml:11:14 error
   The identifier "ok" is not in e2e/test_ids.yaml.
-  Strings of only lowercase letters, digits and _ are identifiers. To use "ok" as visible text, write { text: ok }.
+  If it is a new identifier, have it added to e2e/test_ids.yaml and given to the element in the app as its Key (usually an engineer's job). If you meant visible text, write { text: ok }.
 
   10 |       - tap: login_sumbit
   11 |       - tap: ok

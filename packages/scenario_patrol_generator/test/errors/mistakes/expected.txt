@@ -125,7 +125,7 @@ e2e/scenarios/login.yaml:10:14 error
 
 e2e/scenarios/login.yaml:11:14 error
   識別子 "ok" は e2e/test_ids.yaml にありません。
-  小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "ok" を指定する場合は { text: ok } と書いてください。
+  新しい識別子なら、e2e/test_ids.yaml に追加し、アプリの要素に同じ Key を付けてもらってください（ふつうはエンジニアの作業です）。表示テキストのつもりなら { text: ok } と書いてください。
 
   10 |       - tap: login_sumbit
   11 |       - tap: ok
