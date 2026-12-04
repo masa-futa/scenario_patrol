@@ -13,7 +13,7 @@ This guide is for the people who write scenarios: what goes in a scenario file, 
 
 ## How you work
 
-1. Write or edit a file under `e2e/scenarios/` (any `.yaml` file there, also in subfolders).
+1. Write or edit a file in the scenario folder: any `.yaml` file there, also in subfolders. It is `e2e/scenarios/` unless `paths.scenarios` in `scenario_patrol.yaml` names another folder; files elsewhere are not read.
 2. Check it:
 
    ```bash
@@ -198,7 +198,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
 | `see` | Check that something is visible. **The usual way to check a result** | Yes, until it appears | `- see: Order placed` |
 | `notSee` | Check that something is not on the screen **now** | No | `- notSee: Error` |
 | `waitGone` | Wait until something disappears, such as a loading indicator or a closed dialog. Fails if it is still there after the waiting time | Yes, until it is gone | `- waitGone: Loading` |
-| `seeText` | Check the exact text an element shows, such as the value in a field or a total | Yes, until it appears | see below |
+| `seeText` | Check the exact text an element shows, such as the value in a field or a total | Until the element appears, then reads its text once | see below |
 | `seeCount` | Check how many elements match **now** | No | see below |
 
 ```yaml
@@ -210,7 +210,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
     count: 3
 ```
 
-`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field.
+`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field. `seeText` does not wait for the text to change: if the element is already there and its text updates a moment later (a total being recalculated), check the new text with `see` first, then `seeText`.
 
 ### Go somewhere else
 
@@ -246,7 +246,7 @@ A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode
 
 | Step | Use it to | Example |
 | --- | --- | --- |
-| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android, and on web from patrol 4.12. On iOS, and on web with patrol 4.10 or 4.11, it does nothing. Validation warns when the scenario's `platforms` names iOS (or web with those versions); without `platforms` it does not | `- screenshot: cart_before_checkout` |
+| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android, and on web from patrol 4.12. On iOS and macOS, and on web with patrol 4.10 or 4.11, it does nothing. Validation warns when the scenario's `platforms` names iOS or macOS (or web with those versions); without `platforms` it does not | `- screenshot: cart_before_checkout` |
 | `log` | Write a line to the test log, to make a long scenario easier to follow | `- log: Cart is ready` |
 
 Do not put passwords or other `${env...}` values in either: both write them out as they are.
