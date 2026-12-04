@@ -1,3 +1,7 @@
+## 0.2.0-dev.6
+
+- Depend on `scenario_patrol_generator` 0.2.0-dev.6, which handles unreadable and leftover files in the output directory more carefully and no longer says "No problems" after warnings. The runtime helpers are unchanged.
+
 ## 0.2.0-dev.5
 
 - Depend on `scenario_patrol_generator` 0.2.0-dev.5, which warns about test names too long for Android and explains how to add a new identifier. The runtime helpers are unchanged.

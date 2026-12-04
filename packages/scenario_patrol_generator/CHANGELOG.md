@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0-dev.6
 
 - `validate` no longer ends with "No problems" when it printed warnings; it says there are no errors and how many warnings there were. The exit code is still 0.
 - `generate --check` reports a test or folder it cannot read in the output directory, instead of passing without it or stopping with an exception ([#29](https://github.com/masa-futa/scenario_patrol/issues/29)). An unreadable folder there no longer stops `validate` or `generate` either, and `generate` warns about what it could not read, since stale tests there are not deleted.
