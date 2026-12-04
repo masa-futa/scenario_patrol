@@ -219,6 +219,7 @@ messages:
 ''';
 
 const _sampleScenario = r'''
+# 書き方（英語）: https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md
 feature: サンプル
 
 scenarios:
@@ -293,6 +294,7 @@ messages:
 ''';
 
 const _sampleScenarioEn = r'''
+# How to write scenarios: https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md
 feature: Sample
 
 scenarios:

@@ -420,7 +420,8 @@ class EnMessages implements Messages {
   @override
   String get initNext =>
       'Next, write the app launch in patrol_test/launch.dart and run dart run scenario_patrol generate. '
-      'generate also writes the JSON Schema for completion in VS Code (needs the YAML extension by Red Hat).';
+      'generate also writes the JSON Schema for completion in VS Code (needs the YAML extension by Red Hat).\n'
+      'How to write scenarios: https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md';
   @override
   String initVscodeExists(String path, String snippet) =>
       '$path already exists, so it was left unchanged. For completion, add these settings:\n$snippet';

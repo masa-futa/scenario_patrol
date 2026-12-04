@@ -1,0 +1,360 @@
+# Writing scenarios
+
+This guide is for the people who write scenarios: what goes in a scenario file, how to point at things on the screen, which step to use for what you want to do, and what to ask an engineer for. It covers what you can write in the current version (`0.2.0-dev`). [The design document](design.md) has the full specification, including features that are planned but not available yet.
+
+- [How you work](#how-you-work)
+- [A scenario file](#a-scenario-file)
+- [Pointing at an element](#pointing-at-an-element)
+- [Steps by what you want to do](#steps-by-what-you-want-to-do)
+- [Values: text, numbers, durations, variables](#values-text-numbers-durations-variables)
+- [Common mistakes](#common-mistakes)
+- [What to ask an engineer for](#what-to-ask-an-engineer-for)
+- [Not available yet](#not-available-yet)
+
+## How you work
+
+1. Write or edit a file under `e2e/scenarios/` (any `.yaml` file there, also in subfolders).
+2. Check it:
+
+   ```bash
+   dart run scenario_patrol validate
+   ```
+
+   Every mistake is listed with its file, line and a suggested fix. Nothing is generated until there are none.
+3. Generate the tests and run them (or let CI do it when you open a pull request):
+
+   ```bash
+   dart run scenario_patrol generate
+   patrol test
+   ```
+
+In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), the editor suggests steps, identifiers and custom steps as you type, and underlines mistakes. Each suggestion shows a short description. `dart run scenario_patrol steps` prints the same list in the terminal.
+
+## A scenario file
+
+```yaml
+feature: Login                    # what this file is about
+platforms: [android, ios]         # optional: where these scenarios run
+
+background:                       # optional: steps at the start of every scenario
+  - launch
+
+scenarios:
+  - name: logs in with a valid account
+    steps:
+      - enterText:
+          target: login_email
+          text: "${env.EMAIL}"
+      - enterText:
+          target: login_password
+          text: "${env.PASSWORD}"
+      - tap: login_submit
+      - see: Welcome
+
+  - name: shows an error for a wrong password
+    steps:
+      - enterText:
+          target: login_email
+          text: user@example.com
+      - enterText:
+          target: login_password
+          text: wrong
+      - tap: login_submit
+      - see: Incorrect password
+```
+
+A file is a `feature` with a list of `scenarios`. Each scenario becomes one test and starts the app with `launch`. Write each one so that it works on its own, without relying on what another scenario did. A step is one line: the step's name, a colon and its value (`tap: login_submit`). A step without a value is its name alone (`launch`).
+
+### File keys
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `feature` | yes | The name of the file's group of tests. Shown in test reports |
+| `scenarios` | yes | The scenarios |
+| `background` | | Steps that run at the start of every scenario in the file, before its own steps. Usually `launch` and anything every scenario does first |
+| `teardown` | | Steps that run at the end of every scenario, also when it fails. Use it to undo device settings (see [Device settings](../README.md#device-settings)) |
+| `platforms` | | `android`, `ios`, `web`, `macos`. The scenarios run only there and are skipped elsewhere. Without it, they run everywhere |
+| `tags` | | Labels such as `[smoke]`. Run only some tests with `patrol test --tags smoke` |
+| `vars` | | Names for values you use several times in the file (see [Variables](#variables)) |
+| `config` | | Waiting times for this file, such as `visibleTimeout: 20s` (see [Waiting](#waiting)) |
+
+### Scenario keys
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `name` | yes | What the scenario checks, as a sentence. Give each scenario in a file a different name, so test reports tell them apart |
+| `steps` | yes | The steps |
+| `platforms` | | Replaces the file's `platforms` for this scenario |
+| `tags` | | Added to the file's `tags` |
+| `skip` | | `true`, or the reason as text (`skip: waiting for the new login screen`). The scenario is not run |
+
+## Pointing at an element
+
+Most steps act on an element on the screen: a button, a text field, a line of text. You can point at it in two ways.
+
+### By identifier
+
+An identifier is a name an engineer gives an element in the app, listed with a description in `e2e/test_ids.yaml`:
+
+```yaml
+auth:
+  login_email: Email field on the login screen
+  login_submit: Login button
+```
+
+```yaml
+- tap: login_submit
+```
+
+An identifier keeps working when the wording or language of the screen changes, and it tells similar elements apart. Text fields usually need one. If an element you need has none, ask an engineer to add it (see [What to ask an engineer for](#what-to-ask-an-engineer-for)).
+
+### By visible text
+
+```yaml
+- tap: Log in
+- see: Welcome back!
+- tap: ログイン
+```
+
+### How the short form is read
+
+When you write a single string, its shape decides which it is:
+
+- **lowercase letters, digits and `_` only, starting with a letter** (`login_submit`, `ok`, `next`) → an identifier. If it is not in `test_ids.yaml`, validation reports it.
+- **anything else** (an uppercase letter, a space, a symbol, non-English text) → visible text.
+
+So a button labelled `ok` or `next` (all lowercase, one word) has to be written as text explicitly:
+
+```yaml
+- tap: { text: ok }
+```
+
+### The detailed form
+
+| Key | Finds | Example |
+| --- | --- | --- |
+| `id` | The element with this identifier | `{ id: login_submit }` |
+| `text` | Text that is exactly this | `{ text: ok }` |
+| `textContains` | Text that contains this | `{ textContains: items in your cart }` |
+| `within` | ... inside another element | `{ text: Delete, within: { id: cart_item } }` |
+| `containing` | The element that contains another element | `{ id: cart_item, containing: Limited set }` |
+| `index` | Which one, when several match (counting from 0) | `{ text: Delete, index: 1 }` is the second one |
+
+Start with exactly one of `id`, `text` and `textContains`, then add the others as needed:
+
+```yaml
+# The "Delete" button in the card that shows "Limited set"
+- tap:
+    text: Delete
+    within:
+      id: cart_item
+      containing: Limited set
+```
+
+### OS screens
+
+Permission dialogs, the system settings, web pages inside the app and other apps are not part of the app's own screens. Steps that start with `native` act on them, and their short form is always visible text:
+
+```yaml
+- nativeTap: Allow            # the button that shows "Allow"
+- nativeTap: { id: com.example:id/agree }   # an Android resource ID or an iOS identifier
+```
+
+## Steps by what you want to do
+
+Each step below shows the short way to write it. Steps that act on an element take it as the value (`tap: login_submit`); steps that need more than one thing take a map with `target` for the element (`enterText: { target: ..., text: ... }`).
+
+### Start the app
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `launch` | Start the app. Every scenario needs it once, usually in `background` | `- launch` |
+
+### Touch and type
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `tap` | Tap an element. Waits until it is visible first | `- tap: login_submit` |
+| `longPress` | Press and hold | `- longPress: photo_tile` |
+| `enterText` | Type into a text field. It replaces what is there. Add `hideKeyboard: true` to close the keyboard afterwards | see below |
+| `clear` | Empty a text field | `- clear: search_field` |
+| `scrollTo` | Scroll until an element is on the screen, for example before tapping something far down a list | `- scrollTo: terms_checkbox` |
+| `swipe` | Swipe on an element. `direction` is the way the finger moves: `up`, `down`, `left`, `right` | see below |
+| `pullToRefresh` | Pull a list down to refresh it | `- pullToRefresh: news_list` |
+
+```yaml
+- enterText:
+    target: search_field
+    text: coffee beans
+- swipe:
+    target: { text: Message from Alice }
+    direction: left
+```
+
+### Check what is on the screen
+
+| Step | Use it to | Waits? | Example |
+| --- | --- | --- | --- |
+| `see` | Check that something is visible. **The usual way to check a result** | Yes, until it appears | `- see: Order placed` |
+| `notSee` | Check that something is not on the screen **now** | No | `- notSee: Error` |
+| `waitGone` | Wait until something disappears, such as a loading indicator or a closed dialog. Fails if it is still there after the waiting time | Yes, until it is gone | `- waitGone: Loading` |
+| `seeText` | Check the exact text an element shows, such as the value in a field or a total | Yes, until it appears | see below |
+| `seeCount` | Check how many elements match **now** | No | see below |
+
+```yaml
+- seeText:
+    target: cart_total
+    text: "¥1,200"
+- seeCount:
+    target: cart_item
+    count: 3
+```
+
+`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field.
+
+### Go somewhere else
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `pressHome` | Go to the device's home screen, leaving the app in the background | `- pressHome` |
+| `pressBack` | Press Android's back button. **Android only**: the scenario's `platforms` must be `[android]` | `- pressBack` |
+| `openUrl` | Open a link (a deep link into the app, or a web page) | `- openUrl: "myapp://orders/123"` |
+
+### Answer the OS and act on OS screens
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `permission` | Answer a permission dialog: `allow`, `allowOnce`, `deny`, or `{ location: fine }` / `{ location: coarse }` to choose location precision. Does nothing if no dialog is shown, so it is safe to write where a dialog may or may not appear | `- permission: allow` |
+| `nativeTap` | Tap something on an OS screen | `- nativeTap: Allow` |
+| `nativeEnterText` | Type into a text field on an OS screen | see below |
+| `platform` | Any other device action of Patrol: notifications, Wi-Fi, dark mode, location and more. The editor and `steps` list what your version has | `- platform: enableDarkMode` |
+
+```yaml
+- nativeEnterText:
+    target: Email
+    text: user@example.com
+- platform:
+    setMockLocation:
+      latitude: 35.68
+      longitude: 139.76
+```
+
+A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode, ...) changes the device, not the app, and later tests on that device keep the change. Set it back in `teardown`; validation warns when you do not.
+
+### Record
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android and web, and does nothing on iOS (validation warns) | `- screenshot: cart_before_checkout` |
+| `log` | Write a line to the test log, to make a long scenario easier to follow | `- log: Cart is ready` |
+
+Do not put passwords or other `${env...}` values in either: both write them out as they are.
+
+### Use a step an engineer wrote
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `step` | Run a custom step: something the built-in steps cannot do, or a sequence you repeat in many scenarios | see below |
+
+```yaml
+- step: clear_cart                 # without values
+- step:
+    name: add_to_cart
+    product: Limited set
+    quantity: 2
+```
+
+The editor and `steps` list the custom steps of your project with what they do and the values they take.
+
+### Waiting
+
+You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time with `timeout`, or the whole file with `config`:
+
+```yaml
+- see:
+    target: Payment complete
+    timeout: 30s
+```
+
+```yaml
+config:
+  visibleTimeout: 20s
+```
+
+There is no step that waits a fixed time: a fixed wait is either too short on a slow device or wastes time on a fast one. Wait for what you expect to happen instead (`see`, `waitGone`).
+
+The steps `pumpAndSettle`, `pump`, `waitUntilVisible` and `waitUntilExists` are for engineers dealing with animations that never stop and similar cases. For checks, use `see`.
+
+## Values: text, numbers, durations, variables
+
+### Quoting
+
+Most text can be written as it is. Put it in double quotes when it:
+
+- contains `${...}`: `text: "${env.EMAIL}"`
+- contains `: ` or ` #`, or starts with a symbol such as `*`, `&`, `!`, `[`, `{`, `@` or `` ` ``
+- is `true`, `false` or `null`, which YAML reads as something other than text: `see: "true"`
+
+Inside `{ }` on one line, commas separate values, so text with a comma needs quotes there. For steps with several values, prefer writing one value per line, as in the examples above. When in doubt, add the quotes: they never change the text.
+
+### Durations
+
+`500ms`, `2s`, `1.5s`, `1m`.
+
+### Variables
+
+`vars` names values you use several times in a file, and `${name}` puts them in:
+
+```yaml
+vars:
+  product: Limited set
+
+scenarios:
+  - name: adds to the cart
+    steps:
+      - tap: "${product}"
+      - see: "${product} was added to your cart"
+```
+
+### Passwords and other secrets
+
+Never write a password, token or other secret in a scenario file. Write `${env.NAME}`, and pass the value when the tests run (`patrol test --dart-define=NAME=...`, usually set up in CI by an engineer). If a value is not passed, the scenario fails at once and names the missing value. The [README](../README.md#secret-values) lists what each step does to keep these values out of logs and failure messages.
+
+## Common mistakes
+
+**Tapping text that you just typed somewhere.** Finding by visible text also finds text inside text fields. After typing `Dismissible` into a search field, `tap: Dismissible` can tap the search field instead of the result. Search with different text from the result's name, or point at the result by identifier ([#25](https://github.com/masa-futa/scenario_patrol/issues/25)).
+
+**Checking that something has gone with `notSee`.** `notSee` checks the screen as it is at that moment. If the element goes away only after something finishes, such as loading or saving, the check runs too early and fails on some runs. When something should disappear because of what you just did, use `waitGone`, which waits for it.
+
+**Two elements with the same text.** `tap: Delete` taps the first one. Narrow it down with `within`, `containing` or `index`, or ask for an identifier.
+
+**An element far down the screen.** Steps wait for an element to be visible, but they do not scroll. Use `scrollTo` first.
+
+**A lowercase one-word label.** `tap: ok` is read as the identifier `ok`. Write `tap: { text: ok }`.
+
+**A scenario that relies on an earlier one.** Each scenario starts from a fresh app. Put shared steps in `background`, or ask for a custom step.
+
+**An Android-only step in a scenario for iOS too.** `pressBack` and some `platform` actions exist only on Android. Validation says which; set the scenario's `platforms`, or write the scenario differently for iOS.
+
+## What to ask an engineer for
+
+| You need | Ask for |
+| --- | --- |
+| A reliable way to point at an element: a text field, an icon without text, one of several similar elements | An identifier. The engineer adds it to `e2e/test_ids.yaml` and to the element in the app |
+| Something the steps cannot do, or a long sequence repeated in many scenarios (logging in, adding test data) | A custom step, called with `step` |
+| A scenario that needs a particular starting state, such as a logged-in user | A custom step for now; presets that set this up before the app starts are planned |
+| A secret value in a scenario | An `${env...}` name, and the value passed in CI |
+| A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`) |
+
+## Not available yet
+
+These appear in [the design document](design.md) but are not in this version. Validation says so if you use them.
+
+| Planned | What it will do |
+| --- | --- |
+| `examples` | Run one scenario with several sets of values |
+| `given` | Set up a starting state (presets) before the app starts |
+| `app` | Change how the app starts for one scenario |
+| `include` | Reuse a group of steps from another file |
+| `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |
+| `type` in the detailed form | Find an element by its kind of widget |

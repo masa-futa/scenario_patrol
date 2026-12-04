@@ -48,4 +48,4 @@ Future<void> addToCart(
 }
 ```
 
-See the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md) for the YAML format.
+[Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) is a guide to writing scenario files, and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md) has the full YAML format.

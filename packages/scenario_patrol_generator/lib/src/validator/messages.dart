@@ -560,7 +560,8 @@ class JaMessages implements Messages {
   @override
   String get initNext =>
       '次に patrol_test/launch.dart でアプリの起動処理を書き、dart run scenario_patrol generate を実行してください。'
-      'generate は VS Code での入力補完に使う JSON Schema も書き出します（拡張機能 YAML by Red Hat が必要です）。';
+      'generate は VS Code での入力補完に使う JSON Schema も書き出します（拡張機能 YAML by Red Hat が必要です）。\n'
+      'シナリオの書き方（英語）: https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md';
   @override
   String initVscodeExists(String path, String snippet) =>
       '$path は既にあるので変更していません。入力補完を使うには、次の設定を追加してください:\n$snippet';

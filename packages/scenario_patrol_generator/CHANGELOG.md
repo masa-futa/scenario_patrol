@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Add [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md), a guide for the people who write scenarios. `init` links to it in the sample scenario and in its closing message.
 - An output directory (`paths.output`) that leads out of the project through a symbolic link is an error, reported before anything in it is read.
 - A file in the output or custom step directories that cannot be read no longer stops the run: a generated test is left alone, and a Dart file is skipped with a warning.
 - Undoing a failed run puts back only the files that are still as the run left them, at the same place; a file that something else changed meanwhile, or whose path now leads elsewhere, is reported instead of overwritten. A stale test is moved aside until the run succeeds, so undoing puts the same file back, and directories the run created are removed again.
