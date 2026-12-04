@@ -54,7 +54,7 @@ patrol test
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario files get completion and inline errors for steps, identifiers and custom steps from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
-See [example/](example/) for a small app with its scenarios and the generated tests.
+[Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 
 ## Steps
 
@@ -117,6 +117,7 @@ Failure messages hide the value by leaving out the whole message; rerun with a v
 
 ## Documentation
 
+- [Writing scenarios](docs/writing-scenarios.md): a guide for the people who write scenarios
 - [Design](docs/design.md): the YAML format, generated code and roadmap
 - [Architecture decision records](docs/adr/)
 
