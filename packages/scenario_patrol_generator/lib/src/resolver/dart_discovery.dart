@@ -203,27 +203,74 @@ DartDiscovery discoverDart(
 List<String> _dartFiles(ScenarioPatrolConfig config) {
   final files = <String>{};
   // An output directory that leads out of the project is reported by
-  // `runPipeline`; nothing under it is read.
+  // `runPipeline`. It is neither listed nor entered (#29): only its path is
+  // needed to skip it, and listing it could fail on something outside.
   final skip = isInsideProject(config.root, config.abs(config.output))
       ? null
-      : config.output;
+      : p.posix.normalize(config.output);
+  // Links are followed, as before, but each directory is entered once, so
+  // a link back to a parent directory does not loop.
+  final seen = <String>{};
+
+  void walk(Directory directory) {
+    final relativeDir = p
+        .relative(directory.path, from: config.root)
+        .replaceAll(r'\', '/');
+    if (skip != null &&
+        (relativeDir == skip || p.posix.isWithin(skip, relativeDir))) {
+      return;
+    }
+    // Tool and build output (.dart_tool/, build/) is never user code, also
+    // when a search directory itself lies under it.
+    if (p.posix
+        .split(relativeDir)
+        .any(
+          (s) => s == 'build' || (s.startsWith('.') && s != '.' && s != '..'),
+        )) {
+      return;
+    }
+    final String real;
+    try {
+      real = directory.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return;
+    }
+    if (!seen.add(real)) return;
+    final List<FileSystemEntity> entries;
+    try {
+      // Sorted, so that when two paths lead to one directory, the same one
+      // is used every time: it ends up in generated imports.
+      entries = directory.listSync()..sort((a, b) => a.path.compareTo(b.path));
+    } on FileSystemException {
+      return;
+    }
+    for (final entity in entries) {
+      final name = p.basename(entity.path);
+      // Tool and build output (.dart_tool/, build/) is never user code.
+      if (name.startsWith('.') || name == 'build') continue;
+      if (entity is Directory) {
+        walk(entity);
+      } else if (entity is File && name.endsWith('.dart')) {
+        files.add(
+          p.relative(entity.path, from: config.root).replaceAll(r'\', '/'),
+        );
+      } else if (entity is Link) {
+        final target = FileSystemEntity.typeSync(entity.path);
+        if (target == FileSystemEntityType.directory) {
+          walk(Directory(entity.path));
+        } else if (target == FileSystemEntityType.file &&
+            name.endsWith('.dart')) {
+          files.add(
+            p.relative(entity.path, from: config.root).replaceAll(r'\', '/'),
+          );
+        }
+      }
+    }
+  }
+
   for (final dir in config.dartSearchDirs) {
     final directory = Directory(config.abs(dir));
-    if (!directory.existsSync()) continue;
-    for (final entity in directory.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final relative = p
-          .relative(entity.path, from: config.root)
-          .replaceAll(r'\', '/');
-      if (skip != null && p.posix.isWithin(skip, relative)) continue;
-      // Tool and build output (.dart_tool/, build/) is never user code.
-      final segments = p.posix.split(relative);
-      if (segments.any((s) => s.startsWith('.') && s != '.' && s != '..') ||
-          segments.contains('build')) {
-        continue;
-      }
-      files.add(relative);
-    }
+    if (directory.existsSync()) walk(directory);
   }
   return files.toList()..sort();
 }

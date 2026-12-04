@@ -174,6 +174,13 @@ abstract class Messages {
   String checkMissing(String path);
   String checkStale(String path);
   String get checkHint;
+  String checkUnreadable(String path);
+  String get checkUnreadableHint;
+  String leftoverCopy(String path);
+  String leftoverCopyHint(String original);
+  String outputUnreadable(String path);
+  String get outputUnreadableHint;
+  String asideNotDeleted(String path);
   String summary(int errors, int warnings);
   String generated(int tests, String idsPath);
   String validated(int files);
@@ -563,6 +570,26 @@ class JaMessages implements Messages {
   String checkOutdated(String path) => '$path が YAML から生成される内容と一致しません。';
   @override
   String checkMissing(String path) => '$path がまだ生成されていません。';
+  @override
+  String checkUnreadable(String path) =>
+      '$path を読めないため、生成されるテストと一致するか確かめられません。';
+  @override
+  String get checkUnreadableHint => 'ファイルを読めるようにしてから、もう一度実行してください。';
+  @override
+  String leftoverCopy(String path) =>
+      'generate が古いテストを一時的に移したコピーが残っています: $path';
+  @override
+  String leftoverCopyHint(String original) =>
+      'どのコマンドもこのコピーは読みません。generate が成功したあとに消せなかった場合も残るので、ふつうは消してかまいません。名前を戻すのは、generate が途中で止まったと分かっていて、$original の中身が必要なときだけにしてください。そのときも、ほかに generate を実行していないことを確かめ、$original がすでにあれば上書きせずに中身を比べてください。';
+  @override
+  String outputUnreadable(String path) =>
+      '$path を読めないため、古い生成テストかどうか確かめられず、そのままにしました。';
+  @override
+  String get outputUnreadableHint =>
+      '中に古いテストがあると、消されずに実行され続けます。読めるようにしてから、もう一度実行してください。';
+  @override
+  String asideNotDeleted(String path) =>
+      '一時的に移しておいた古いテスト $path を消せませんでした。手で消してください。';
   @override
   String checkStale(String path) => '$path に対応する YAML がありません。';
   @override

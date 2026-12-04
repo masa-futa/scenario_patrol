@@ -63,6 +63,7 @@ class OutputPlan {
   /// Directories a write creates are removed again if they are empty.
   void apply() {
     _failedRestore = null;
+    leftAside.clear();
     final done = <_Change>[];
     void attempt(String path, _Change? Function() action) {
       try {
@@ -97,11 +98,16 @@ class OutputPlan {
         try {
           File(aside).deleteSync();
         } on FileSystemException {
-          // Left behind under a name no command reads; harmless.
+          // No command reads it, but it is reported, so it can be removed.
+          leftAside.add(aside);
         }
       }
     }
   }
+
+  /// Files moved aside by the last [apply] that could not be deleted
+  /// afterwards (#29).
+  final List<String> leftAside = [];
 
   _Change? _write(String path, String content) {
     final file = File(abs(path));

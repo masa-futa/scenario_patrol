@@ -1142,6 +1142,205 @@ scenarios:
       expect(file('e2e/test_ids.yaml').readAsStringSync(), before);
     });
 
+    group('(#29)', () {
+      test('--check reports a test it cannot read', () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect((await run(['generate'])).$1, 0);
+        final locked = file('patrol_test/generated/locked_test.dart')
+          ..writeAsStringSync('$generatedMarker old\n');
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+        final (code, err) = await run(['generate', '--check']);
+        expect(code, 1);
+        expect(
+          err,
+          contains(
+            ja.checkUnreadable('patrol_test/generated/locked_test.dart'),
+          ),
+        );
+      });
+
+      test('--check reports a planned test it cannot read', () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect((await run(['generate'])).$1, 0);
+        final planned = file('patrol_test/generated/sample_test.dart');
+        expect(planned.existsSync(), isTrue);
+        Process.runSync('chmod', ['000', planned.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', planned.path]));
+        final (code, err) = await run(['generate', '--check']);
+        expect(code, 1);
+        expect(
+          err,
+          contains(
+            ja.checkUnreadable('patrol_test/generated/sample_test.dart'),
+          ),
+        );
+      });
+
+      test('a copy left by a stopped run is reported', () {
+        const copy =
+            'patrol_test/generated/.old_test.dart.scenario_patrol-undo';
+        file(copy)
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        final warnings = [
+          for (final d in runPipeline(dir.path).diags.all)
+            if (d.severity == Severity.warning) d.message,
+        ];
+        expect(warnings, contains(ja.leftoverCopy(copy)));
+      });
+
+      test('the copy hint names the file it was', () {
+        const copy =
+            'patrol_test/generated/.old_test.dart.scenario_patrol-undo2';
+        file(copy)
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        final d = runPipeline(
+          dir.path,
+        ).diags.all.singleWhere((d) => d.message == ja.leftoverCopy(copy));
+        expect(
+          d.hint,
+          ja.leftoverCopyHint('patrol_test/generated/old_test.dart'),
+        );
+      });
+
+      test('a folder in the output that cannot be listed', () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect((await run(['generate'])).$1, 0);
+        final locked = Directory(
+          p.join(dir.path, 'patrol_test', 'generated', 'locked'),
+        )..createSync();
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked.path]));
+        // Validation does not stop on it.
+        expect((await run(['validate'])).$1, 0);
+        // generate leaves it alone, and says so: stale tests in it would
+        // still run.
+        final (written, warned) = await run(['generate']);
+        expect(written, 0);
+        expect(
+          warned,
+          contains(ja.outputUnreadable('patrol_test/generated/locked')),
+        );
+        // The check cannot pass without knowing what it holds.
+        final (code, err) = await run(['generate', '--check']);
+        expect(code, 1);
+        expect(
+          err,
+          contains(ja.checkUnreadable('patrol_test/generated/locked')),
+        );
+      });
+
+      test('discovery skips a search directory under build/', () {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('paths:\n  output: build/patrol/generated\n');
+        const step = '''
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+
+@ScenarioStep('add_item', description: 'x')
+Future<void> addItem(PatrolIntegrationTester \$) async {}
+''';
+        file('patrol_test/steps/items.dart').writeAsStringSync(step);
+        file('build/patrol/cached.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(step);
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(messages.where((m) => m.contains('add_item')), isEmpty);
+      });
+
+      test('discovery takes the same path every time', () {
+        const step = '''
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+
+@ScenarioStep('add_item', description: 'x')
+Future<void> addItem(PatrolIntegrationTester \$) async {}
+''';
+        file('patrol_test/steps/items.dart').writeAsStringSync(step);
+        // A second way to the same directory.
+        Link(
+          p.join(dir.path, 'patrol_test', 'alias'),
+        ).createSync(p.join(dir.path, 'patrol_test', 'steps'));
+        file('e2e/scenarios/sample.yaml').writeAsStringSync('''
+feature: Sample
+scenarios:
+  - name: one
+    steps:
+      - launch
+      - step: add_item
+''');
+        String imports() {
+          final result = runPipeline(dir.path);
+          expect(result.ok, isTrue);
+          return result.tests.values.single
+              .split('\n')
+              .where((l) => l.contains('items.dart'))
+              .join('\n');
+        }
+
+        final first = imports();
+        expect(first, isNotEmpty);
+        for (var i = 0; i < 5; i++) {
+          expect(imports(), first);
+        }
+      });
+
+      test('a copy that cannot be deleted afterwards is reported', () {
+        final old = file('patrol_test/generated/old_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        final out = p.join(dir.path, 'patrol_test', 'generated');
+        final plan = OutputPlan(dir.path)
+          ..deletes.add('patrol_test/generated/old_test.dart');
+        // Moved aside, then its directory becomes read-only.
+        plan.afterChange = (_) => Process.runSync('chmod', ['555', out]);
+        addTearDown(() => Process.runSync('chmod', ['755', out]));
+        plan.apply();
+        expect(old.existsSync(), isFalse);
+        expect(plan.leftAside, hasLength(1));
+        expect(
+          p.basename(plan.leftAside.single),
+          '.old_test.dart.scenario_patrol-undo',
+        );
+      });
+
+      test('discovery does not enter an output directory outside', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'generated'),
+        ).createSync(elsewhere.path, recursive: true);
+        final locked = Directory(p.join(elsewhere.path, 'locked'))
+          ..createSync();
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked.path]));
+        // Listing it would have thrown before the error was reported.
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(
+          messages,
+          contains(ja.outputOutsideProject('patrol_test/generated')),
+        );
+      });
+
+      test('discovery follows a link to a parent without looping', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'steps', 'loop'),
+        ).createSync(p.join(dir.path, 'patrol_test'));
+        expect(runPipeline(dir.path).ok, isTrue);
+      });
+    });
+
     group('(#21)', () {
       test('an output directory outside is reported before it is read', () {
         Link(

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:path/path.dart' as p;
 
 import '../emitter/test_emitter.dart';
 import '../generator.dart';
@@ -97,6 +98,14 @@ class _CliContext {
   bool apply(OutputPlan plan, Messages msg) {
     try {
       plan.apply();
+      if (plan.leftAside.isNotEmpty) {
+        final diags = Diagnostics();
+        for (final aside in plan.leftAside) {
+          final path = p.relative(aside, from: plan.root).replaceAll(r'\', '/');
+          diags.warning(msg.asideNotDeleted(path), path: path);
+        }
+        reportOutput(diags, msg);
+      }
       return true;
     } on OutputFailure catch (e) {
       reportOutput(
@@ -153,7 +162,10 @@ class _GenerateCommand extends Command<int> {
     plan.writes[config.idsDart] = result.ids!;
     // Derived from the catalog, custom steps and patrol, for completion.
     plan.writes[schemaPath] = result.schema!;
-    plan.deletes.addAll(staleTests(result));
+    // One look at the output directory, for what to delete and for what
+    // could not be read (#29).
+    final scan = scanOutput(config);
+    plan.deletes.addAll(staleTests(result, scan: scan));
 
     final diags = Diagnostics();
     _checkPlan(
@@ -163,6 +175,16 @@ class _GenerateCommand extends Command<int> {
       result.patrol?.readError,
       marked: [...result.tests.keys, config.idsDart],
     );
+    // What could not be read may hold stale tests that stay and still run
+    // (#29); planned tests are written over, or fail to be.
+    for (final path in scan.unreadable) {
+      if (result.tests.containsKey(path)) continue;
+      diags.warning(
+        msg.outputUnreadable(path),
+        path: path,
+        hint: msg.outputUnreadableHint,
+      );
+    }
     if (!context.reportOutput(diags, msg)) return 1;
     if (!context.apply(plan, msg)) return 1;
     context.out.writeln(msg.generated(result.tests.length, config.idsDart));
@@ -177,7 +199,20 @@ class _GenerateCommand extends Command<int> {
       final file = File(config.abs(path));
       if (!file.existsSync()) {
         diags.error(msg.checkMissing(path), path: path, hint: msg.checkHint);
-      } else if (file.readAsStringSync() != expected) {
+        return;
+      }
+      final String actual;
+      try {
+        actual = file.readAsStringSync();
+      } on FileSystemException {
+        diags.error(
+          msg.checkUnreadable(path),
+          path: path,
+          hint: msg.checkUnreadableHint,
+        );
+        return;
+      }
+      if (actual != expected) {
         diags.error(msg.checkOutdated(path), path: path, hint: msg.checkHint);
       }
     }
@@ -186,11 +221,22 @@ class _GenerateCommand extends Command<int> {
       result.tests.forEach(compare);
       // With no scenario, `generate` keeps old tests on purpose, but a
       // committed test without its YAML must not pass the check.
+      final scan = scanOutput(config);
       final stale = result.files == 0
-          ? generatedTests(config)
-          : staleTests(result);
+          ? scan.generated
+          : staleTests(result, scan: scan);
       for (final path in stale) {
         diags.error(msg.checkStale(path), path: path, hint: msg.checkHint);
+      }
+      // A test that cannot be read might be a stale generated one: the
+      // check cannot pass without knowing. Planned tests were compared.
+      for (final path in scan.unreadable) {
+        if (result.tests.containsKey(path)) continue;
+        diags.error(
+          msg.checkUnreadable(path),
+          path: path,
+          hint: msg.checkUnreadableHint,
+        );
       }
     }
     if (config.commitIds) compare(config.idsDart, result.ids!);
