@@ -183,7 +183,7 @@ abstract class Messages {
   String asideNotDeleted(String path);
   String summary(int errors, int warnings);
   String generated(int tests, String idsPath);
-  String validated(int files);
+  String validated(int files, {int warnings = 0});
   String get checkPassed;
   String initCreated(String path);
   String initSkipped(String path);
@@ -601,7 +601,9 @@ class JaMessages implements Messages {
   String generated(int tests, String idsPath) =>
       'テストファイルを $tests 個と $idsPath を生成しました。';
   @override
-  String validated(int files) => '$files 個のシナリオファイルに問題はありません。';
+  String validated(int files, {int warnings = 0}) => warnings == 0
+      ? '$files 個のシナリオファイルに問題はありません。'
+      : '$files 個のシナリオファイルにエラーはありません（警告 $warnings 件）。';
   @override
   String get checkPassed => '生成済みファイルは YAML と一致しています。';
   @override

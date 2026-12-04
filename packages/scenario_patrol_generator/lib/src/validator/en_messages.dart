@@ -448,8 +448,9 @@ class EnMessages implements Messages {
   String generated(int tests, String idsPath) =>
       'Generated $tests test ${tests == 1 ? 'file' : 'files'} and $idsPath.';
   @override
-  String validated(int files) =>
-      'No problems in $files scenario ${files == 1 ? 'file' : 'files'}.';
+  String validated(int files, {int warnings = 0}) => warnings == 0
+      ? 'No problems in $files scenario ${files == 1 ? 'file' : 'files'}.'
+      : 'No errors in $files scenario ${files == 1 ? 'file' : 'files'} ($warnings ${warnings == 1 ? 'warning' : 'warnings'}).';
   @override
   String get checkPassed => 'Generated files match the YAML.';
   @override
