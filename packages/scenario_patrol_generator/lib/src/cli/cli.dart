@@ -172,6 +172,16 @@ class _GenerateCommand extends Command<int> {
       result.patrol?.readError,
       marked: [...result.tests.keys, config.idsDart],
     );
+    // What could not be read may hold stale tests that stay and still run
+    // (#29); planned tests are written over, or fail to be.
+    for (final path in scanOutput(config).unreadable) {
+      if (result.tests.containsKey(path)) continue;
+      diags.warning(
+        msg.outputUnreadable(path),
+        path: path,
+        hint: msg.outputUnreadableHint,
+      );
+    }
     if (!context.reportOutput(diags, msg)) return 1;
     if (!context.apply(plan, msg)) return 1;
     context.out.writeln(msg.generated(result.tests.length, config.idsDart));

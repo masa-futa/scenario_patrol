@@ -426,7 +426,13 @@ class EnMessages implements Messages {
       'A stale test that generate moved aside is still there: $path';
   @override
   String leftoverCopyHint(String original) =>
-      'It is left when generate was stopped or could not finish undoing a run. Make sure no generate is running, then rename it back to $original if you need that file, or delete it. No command reads the copy.';
+      'It is left when generate was stopped or could not finish undoing a run. No command reads the copy. Make sure no generate is running. If $original does not exist and you need its contents, you can rename the copy back. If $original exists, do not overwrite it: compare the two first. Otherwise, delete the copy.';
+  @override
+  String outputUnreadable(String path) =>
+      '$path cannot be read, so it is not known whether it holds stale generated tests; it was left as it is.';
+  @override
+  String get outputUnreadableHint =>
+      'A stale test in it is not deleted and still runs. Make it readable and run again.';
   @override
   String asideNotDeleted(String path) =>
       'The stale test moved aside to $path could not be deleted. Delete it by hand.';

@@ -1221,6 +1221,14 @@ scenarios:
         addTearDown(() => Process.runSync('chmod', ['755', locked.path]));
         // Validation does not stop on it.
         expect((await run(['validate'])).$1, 0);
+        // generate leaves it alone, and says so: stale tests in it would
+        // still run.
+        final (written, warned) = await run(['generate']);
+        expect(written, 0);
+        expect(
+          warned,
+          contains(ja.outputUnreadable('patrol_test/generated/locked')),
+        );
         // The check cannot pass without knowing what it holds.
         final (code, err) = await run(['generate', '--check']);
         expect(code, 1);

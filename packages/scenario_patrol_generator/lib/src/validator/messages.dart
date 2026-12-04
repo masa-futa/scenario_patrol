@@ -178,6 +178,8 @@ abstract class Messages {
   String get checkUnreadableHint;
   String leftoverCopy(String path);
   String leftoverCopyHint(String original);
+  String outputUnreadable(String path);
+  String get outputUnreadableHint;
   String asideNotDeleted(String path);
   String summary(int errors, int warnings);
   String generated(int tests, String idsPath);
@@ -578,7 +580,13 @@ class JaMessages implements Messages {
       'generate が古いテストを一時的に移したコピーが残っています: $path';
   @override
   String leftoverCopyHint(String original) =>
-      'generate が途中で止まったか、元に戻しきれなかったときに残ります。ほかに generate を実行していないことを確かめてから、元の $original が要るなら名前を戻し、要らなければ消してください。どのコマンドもこのコピーは読みません。';
+      'generate が途中で止まったか、元に戻しきれなかったときに残ります。どのコマンドもこのコピーは読みません。ほかに generate を実行していないことを確かめてください。$original がなく、その中身が要るなら名前を戻せます。$original がすでにあるときは上書きせず、中身を比べてから決めてください。要らなければ消してください。';
+  @override
+  String outputUnreadable(String path) =>
+      '$path を読めないため、古い生成テストかどうか確かめられず、そのままにしました。';
+  @override
+  String get outputUnreadableHint =>
+      '中に古いテストがあると、消されずに実行され続けます。読めるようにしてから、もう一度実行してください。';
   @override
   String asideNotDeleted(String path) =>
       '一時的に移しておいた古いテスト $path を消せませんでした。手で消してください。';
