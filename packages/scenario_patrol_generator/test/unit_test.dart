@@ -1194,6 +1194,100 @@ scenarios:
         expect(warnings, contains(ja.leftoverCopy(copy)));
       });
 
+      test('the copy hint names the file it was', () {
+        const copy =
+            'patrol_test/generated/.old_test.dart.scenario_patrol-undo2';
+        file(copy)
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        final d = runPipeline(
+          dir.path,
+        ).diags.all.singleWhere((d) => d.message == ja.leftoverCopy(copy));
+        expect(
+          d.hint,
+          ja.leftoverCopyHint('patrol_test/generated/old_test.dart'),
+        );
+      });
+
+      test('a folder in the output that cannot be listed', () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect((await run(['generate'])).$1, 0);
+        final locked = Directory(
+          p.join(dir.path, 'patrol_test', 'generated', 'locked'),
+        )..createSync();
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked.path]));
+        // Validation does not stop on it.
+        expect((await run(['validate'])).$1, 0);
+        // The check cannot pass without knowing what it holds.
+        final (code, err) = await run(['generate', '--check']);
+        expect(code, 1);
+        expect(
+          err,
+          contains(ja.checkUnreadable('patrol_test/generated/locked')),
+        );
+      });
+
+      test('discovery skips a search directory under build/', () {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('paths:\n  output: build/patrol/generated\n');
+        const step = '''
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+
+@ScenarioStep('add_item', description: 'x')
+Future<void> addItem(PatrolIntegrationTester \$) async {}
+''';
+        file('patrol_test/steps/items.dart').writeAsStringSync(step);
+        file('build/patrol/cached.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(step);
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(messages.where((m) => m.contains('add_item')), isEmpty);
+      });
+
+      test('discovery takes the same path every time', () {
+        const step = '''
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+
+@ScenarioStep('add_item', description: 'x')
+Future<void> addItem(PatrolIntegrationTester \$) async {}
+''';
+        file('patrol_test/steps/items.dart').writeAsStringSync(step);
+        // A second way to the same directory.
+        Link(
+          p.join(dir.path, 'patrol_test', 'alias'),
+        ).createSync(p.join(dir.path, 'patrol_test', 'steps'));
+        file('e2e/scenarios/sample.yaml').writeAsStringSync('''
+feature: Sample
+scenarios:
+  - name: one
+    steps:
+      - launch
+      - step: add_item
+''');
+        String imports() {
+          final result = runPipeline(dir.path);
+          expect(result.ok, isTrue);
+          return result.tests.values.single
+              .split('\n')
+              .where((l) => l.contains('items.dart'))
+              .join('\n');
+        }
+
+        final first = imports();
+        expect(first, isNotEmpty);
+        for (var i = 0; i < 5; i++) {
+          expect(imports(), first);
+        }
+      });
+
       test('a copy that cannot be deleted afterwards is reported', () {
         final old = file('patrol_test/generated/old_test.dart')
           ..createSync(recursive: true)

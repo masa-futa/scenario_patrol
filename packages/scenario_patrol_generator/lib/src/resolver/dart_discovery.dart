@@ -220,6 +220,15 @@ List<String> _dartFiles(ScenarioPatrolConfig config) {
         (relativeDir == skip || p.posix.isWithin(skip, relativeDir))) {
       return;
     }
+    // Tool and build output (.dart_tool/, build/) is never user code, also
+    // when a search directory itself lies under it.
+    if (p.posix
+        .split(relativeDir)
+        .any(
+          (s) => s == 'build' || (s.startsWith('.') && s != '.' && s != '..'),
+        )) {
+      return;
+    }
     final String real;
     try {
       real = directory.resolveSymbolicLinksSync();
@@ -229,7 +238,9 @@ List<String> _dartFiles(ScenarioPatrolConfig config) {
     if (!seen.add(real)) return;
     final List<FileSystemEntity> entries;
     try {
-      entries = directory.listSync();
+      // Sorted, so that when two paths lead to one directory, the same one
+      // is used every time: it ends up in generated imports.
+      entries = directory.listSync()..sort((a, b) => a.path.compareTo(b.path));
     } on FileSystemException {
       return;
     }

@@ -106,11 +106,12 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   if (!isInsideProject(config.root, config.abs(config.output))) {
     diags.error(msg.outputOutsideProject(config.output), path: configFileName);
   }
-  for (final copy in scanOutput(config).leftoverCopies) {
+  // Only names: validation must not fail on reading the output.
+  for (final copy in scanOutput(config, read: false).leftoverCopies) {
     diags.warning(
       msg.leftoverCopy(copy),
       path: copy,
-      hint: msg.leftoverCopyHint,
+      hint: msg.leftoverCopyHint(_originalOf(copy)),
     );
   }
   final paths = _scenarioFiles(config);
@@ -289,39 +290,70 @@ class OutputScan {
   final List<String> leftoverCopies;
 }
 
+/// The file a copy moved aside was: `dir/.<name>.scenario_patrol-undo1`
+/// was `dir/<name>`.
+String _originalOf(String copy) {
+  final name = p.posix
+      .basename(copy)
+      .substring(1)
+      .replaceFirst(RegExp(r'\.scenario_patrol-undo\d*$'), '');
+  return p.posix.join(p.posix.dirname(copy), name);
+}
+
 final _asideName = RegExp(r'^\..+\.scenario_patrol-undo\d*$');
 
 /// Looks through the output directory without following links: a stale
 /// test is deleted, and a link could lead outside the project.
-OutputScan scanOutput(ScenarioPatrolConfig config) {
+///
+/// With [read] false, only names are looked at: `generated` and
+/// `unreadable` stay empty, and only [OutputScan.leftoverCopies] is filled.
+/// A directory that cannot be listed counts as unreadable instead of
+/// stopping the run.
+OutputScan scanOutput(ScenarioPatrolConfig config, {bool read = true}) {
   final generated = <String>[];
   final unreadable = <String>[];
   final copies = <String>[];
-  final dir = Directory(config.abs(config.output));
+  final root = Directory(config.abs(config.output));
   // `runPipeline` reports an output directory outside the project.
-  if (!dir.existsSync() || !isInsideProject(config.root, dir.path)) {
+  if (!root.existsSync() || !isInsideProject(config.root, root.path)) {
     return OutputScan(generated, unreadable, copies);
   }
-  for (final entity in dir.listSync(recursive: true, followLinks: false)) {
-    if (entity is! File) continue;
-    final relative = p
-        .relative(entity.path, from: config.root)
-        .replaceAll(r'\', '/');
-    if (_asideName.hasMatch(p.basename(entity.path))) {
-      copies.add(relative);
-      continue;
-    }
-    if (!entity.path.endsWith('_test.dart')) continue;
-    if (relative == config.idsDart) continue;
-    // A file that cannot be read cannot be shown to be generated, so
-    // `generate` leaves it alone like a hand-written one.
+  String relative(FileSystemEntity e) =>
+      p.relative(e.path, from: config.root).replaceAll(r'\', '/');
+
+  void walk(Directory dir) {
+    final List<FileSystemEntity> entries;
     try {
-      if (entity.readAsStringSync().startsWith(generatedMarker)) {
-        generated.add(relative);
-      }
+      entries = dir.listSync(followLinks: false);
     } on FileSystemException {
-      unreadable.add(relative);
+      if (read) unreadable.add(relative(dir));
+      return;
+    }
+    for (final entity in entries) {
+      if (entity is Directory) {
+        walk(entity);
+        continue;
+      }
+      if (entity is! File) continue;
+      if (_asideName.hasMatch(p.basename(entity.path))) {
+        copies.add(relative(entity));
+        continue;
+      }
+      if (!read || !entity.path.endsWith('_test.dart')) continue;
+      final path = relative(entity);
+      if (path == config.idsDart) continue;
+      // A file that cannot be read cannot be shown to be generated, so
+      // `generate` leaves it alone like a hand-written one.
+      try {
+        if (entity.readAsStringSync().startsWith(generatedMarker)) {
+          generated.add(path);
+        }
+      } on FileSystemException {
+        unreadable.add(path);
+      }
     }
   }
+
+  walk(root);
   return OutputScan(generated..sort(), unreadable..sort(), copies..sort());
 }

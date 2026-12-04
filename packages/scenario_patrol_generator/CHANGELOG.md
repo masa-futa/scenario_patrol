@@ -1,8 +1,8 @@
 ## Unreleased
 
-- `generate --check` reports a test it cannot read in the output directory, instead of passing without it or stopping with an exception ([#29](https://github.com/masa-futa/scenario_patrol/issues/29)).
-- A stale test moved aside that cannot be deleted after a successful run is reported. A copy left behind by a stopped run (`.<name>.scenario_patrol-undo`) is reported by `validate` and `generate` until it is deleted.
-- Custom steps are looked for without listing an output directory that leads outside the project, so an unreadable folder there no longer stops the run. Links elsewhere are still followed, each directory once.
+- `generate --check` reports a test or folder it cannot read in the output directory, instead of passing without it or stopping with an exception ([#29](https://github.com/masa-futa/scenario_patrol/issues/29)). An unreadable folder there no longer stops `validate` or `generate` either.
+- A stale test moved aside that cannot be deleted after a successful run is reported. A copy left behind by a stopped run (`.<name>.scenario_patrol-undo`) is reported by `validate` and `generate`, with the file it was, so it can be renamed back or deleted once no other run is going on.
+- Custom steps are looked for without listing an output directory that leads outside the project, so an unreadable folder there no longer stops the run. Links elsewhere are still followed, each directory once and in a fixed order, and a search directory under `build/` or a hidden one is skipped as before.
 
 ## 0.2.0-dev.5
 

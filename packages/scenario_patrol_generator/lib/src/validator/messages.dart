@@ -177,7 +177,7 @@ abstract class Messages {
   String checkUnreadable(String path);
   String get checkUnreadableHint;
   String leftoverCopy(String path);
-  String get leftoverCopyHint;
+  String leftoverCopyHint(String original);
   String asideNotDeleted(String path);
   String summary(int errors, int warnings);
   String generated(int tests, String idsPath);
@@ -575,10 +575,10 @@ class JaMessages implements Messages {
   String get checkUnreadableHint => 'ファイルを読めるようにしてから、もう一度実行してください。';
   @override
   String leftoverCopy(String path) =>
-      '前回の generate が途中で止まったときに残ったコピーがあります: $path';
+      'generate が古いテストを一時的に移したコピーが残っています: $path';
   @override
-  String get leftoverCopyHint =>
-      '古い生成テストを一時的に移しておいたものです。どのコマンドも読まないので、消してください。';
+  String leftoverCopyHint(String original) =>
+      'generate が途中で止まったか、元に戻しきれなかったときに残ります。ほかに generate を実行していないことを確かめてから、元の $original が要るなら名前を戻し、要らなければ消してください。どのコマンドもこのコピーは読みません。';
   @override
   String asideNotDeleted(String path) =>
       '一時的に移しておいた古いテスト $path を消せませんでした。手で消してください。';
