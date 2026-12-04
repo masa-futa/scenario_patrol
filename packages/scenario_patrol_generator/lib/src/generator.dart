@@ -260,10 +260,13 @@ List<String> _scenarioFiles(ScenarioPatrolConfig config) {
 ///
 /// Nothing is stale when no scenario file was read: deleting every generated
 /// test should take an explicit action, not an empty directory.
-List<String> staleTests(GenerationResult result) {
+///
+/// Pass [scan] to decide from the same look at the output directory as the
+/// rest of the run, so that nothing falls between two looks.
+List<String> staleTests(GenerationResult result, {OutputScan? scan}) {
   if (result.files == 0) return const [];
   return [
-    for (final path in generatedTests(result.config))
+    for (final path in (scan ?? scanOutput(result.config)).generated)
       if (!result.tests.containsKey(path)) path,
   ];
 }
