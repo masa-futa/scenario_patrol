@@ -220,7 +220,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
 
 | Step | Use it to | Example |
 | --- | --- | --- |
-| `goBack` | Go back one screen, as the device's back action does: the top screen, an open dialog, or a sheet that slid up from the bottom closes. Works on iOS and Android, with any back button. On the app's first screen, where the device would close the app, the scenario fails instead | `- goBack` |
+| `goBack` | Go back one screen, as the device's back action does: it closes what that action would close, such as the top screen, an open dialog, or a sheet that slid up over the screen and dimmed it. A panel that always stays at the bottom of the screen is not closed this way. Works on iOS and Android, with any back button. On the app's first screen, where the device would close the app, the scenario fails instead | `- goBack` |
 | `pressHome` | Go to the device's home screen, leaving the app in the background | `- pressHome` |
 | `pressBack` | Press Android's own back button. **Android only**: the scenario's `platforms` must be `[android]`. To go back inside the app, use `goBack` | `- pressBack` |
 | `openUrl` | Open a link (a deep link into the app, or a web page) | `- openUrl: "myapp://orders/123"` |
