@@ -136,6 +136,9 @@ class EnMessages implements Messages {
   String platformOnlyStep(String step, String platform) =>
       '"$step" is only available on $platform. Set the scenario\'s (or file\'s) platforms to [$platform].';
   @override
+  String pressBackUseGoBack() =>
+      'To go back a screen inside the app, use goBack, which also works on iOS.';
+  @override
   String platformMethodPerPlatform(String name) =>
       '"$name" takes different arguments on android and ios, so it can only be used in a scenario for one of them. Set platforms to [android] or [ios].';
 
@@ -158,6 +161,8 @@ class EnMessages implements Messages {
     'waitUntilExists':
         'Wait until an element exists, even off screen (for engineers)',
     'waitGone': 'Wait until an element is gone (a loading indicator, ...)',
+    'goBack':
+        'Go back one screen (iOS and Android). Like the OS back action, it also closes a dialog',
     'pumpAndSettle': 'Wait until the screen settles (for engineers)',
     'pump':
         'Advance a fixed time, for animations that never settle (for engineers)',
@@ -171,7 +176,7 @@ class EnMessages implements Messages {
     'openUrl': 'Open a URL (deep link)',
     'pressHome': 'Go to the home screen',
     'pressBack':
-        'Press the back button (Android only; set platforms to [android])',
+        'Press the OS back button (Android only; set platforms to [android]; to go back inside the app, use goBack)',
     'platform': "Call a method of Patrol's \$.platform (enableWifi, ...)",
     'step': 'Call a custom step that an engineer wrote in Dart',
   };

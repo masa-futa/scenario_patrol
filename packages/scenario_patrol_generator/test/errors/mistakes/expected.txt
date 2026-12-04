@@ -276,6 +276,7 @@ e2e/scenarios/native.yaml:14:56 error
 
 e2e/scenarios/native.yaml:15:9 error
   "pressBack" は android でだけ使えます。シナリオ（またはファイル）の platforms を [android] にしてください。
+  アプリの中で前の画面に戻るだけなら、iOS でも使える goBack を使えます。
 
   14 |       - nativeEnterText: { target: { index: 1 }, text: [a, b] }
   15 |       - pressBack

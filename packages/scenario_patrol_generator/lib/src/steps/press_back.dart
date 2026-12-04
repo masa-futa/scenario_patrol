@@ -5,7 +5,8 @@ import '../model/model.dart';
 import 'step_definition.dart';
 
 /// `pressBack` → `await $.platform.android.pressBack()`. Android only, so
-/// the scenario's `platforms` must be `[android]`.
+/// the scenario's `platforms` must be `[android]`; elsewhere the error points
+/// to `goBack`.
 class PressBackDefinition extends StepDefinition {
   const PressBackDefinition();
 
@@ -18,7 +19,14 @@ class PressBackDefinition extends StepDefinition {
 
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) =>
-      ctx.checkOnly(stepNode, name, Platform.android) ? PressBackStep() : null;
+      ctx.checkOnly(
+        stepNode,
+        name,
+        Platform.android,
+        hint: ctx.msg.pressBackUseGoBack(),
+      )
+      ? PressBackStep()
+      : null;
 }
 
 class PressBackStep extends ResolvedStep {

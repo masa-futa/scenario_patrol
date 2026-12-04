@@ -1,6 +1,7 @@
 import 'clear.dart';
 import 'custom_step.dart';
 import 'enter_text.dart';
+import 'go_back.dart';
 import 'launch.dart';
 import 'log.dart';
 import 'long_press.dart';
@@ -38,6 +39,7 @@ final Map<String, StepDefinition> builtInSteps = {
     ScrollToDefinition(),
     SwipeDefinition(),
     PullToRefreshDefinition(),
+    GoBackDefinition(),
     SeeDefinition(),
     NotSeeDefinition(),
     SeeCountDefinition(),

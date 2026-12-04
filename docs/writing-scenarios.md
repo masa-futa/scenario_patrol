@@ -216,8 +216,9 @@ Each step below shows the short way to write it. Steps that act on an element ta
 
 | Step | Use it to | Example |
 | --- | --- | --- |
+| `goBack` | Go back one screen, as the device's back action does: the top screen or an open dialog closes. Works on iOS and Android, with any back button. On the app's first screen, where the device would close the app, the scenario fails instead | `- goBack` |
 | `pressHome` | Go to the device's home screen, leaving the app in the background | `- pressHome` |
-| `pressBack` | Press Android's back button. **Android only**: the scenario's `platforms` must be `[android]` | `- pressBack` |
+| `pressBack` | Press Android's own back button. **Android only**: the scenario's `platforms` must be `[android]`. To go back inside the app, use `goBack` | `- pressBack` |
 | `openUrl` | Open a link (a deep link into the app, or a web page) | `- openUrl: "myapp://orders/123"` |
 
 ### Answer the OS and act on OS screens
@@ -337,7 +338,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 
 **A scenario that relies on an earlier one.** Each scenario starts the app again with `launch`, but what the app saved earlier (a login, settings, data) may still be there: whether it is cleared between scenarios depends on the project's setup and the platform. Do not rely on either. Put shared steps in `background`, and ask an engineer for a custom step that sets up or clears the state a scenario needs.
 
-**An Android-only step in a scenario for iOS too.** `pressBack` and some `platform` actions exist only on Android. Validation says which; set the scenario's `platforms`, or write the scenario differently for iOS.
+**An Android-only step in a scenario for iOS too.** `pressBack` and some `platform` actions exist only on Android. Validation says which; set the scenario's `platforms`, or write the scenario differently for iOS. To go back a screen on both, use `goBack`.
 
 ## What to ask an engineer for
 

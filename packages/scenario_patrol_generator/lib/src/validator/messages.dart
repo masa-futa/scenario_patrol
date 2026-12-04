@@ -64,6 +64,7 @@ abstract class Messages {
   String missingPlatformArgument(String method, String arg);
   String nativeNotOnPlatform(String step, String platforms);
   String platformOnlyStep(String step, String platform);
+  String pressBackUseGoBack();
   String platformMethodPerPlatform(String name);
 
   // JSON Schema and the steps command
@@ -304,6 +305,8 @@ class JaMessages implements Messages {
   String platformOnlyStep(String step, String platform) =>
       '"$step" は $platform でだけ使えます。シナリオ（またはファイル）の platforms を [$platform] にしてください。';
   @override
+  String pressBackUseGoBack() => 'アプリの中で前の画面に戻るだけなら、iOS でも使える goBack を使えます。';
+  @override
   String platformMethodPerPlatform(String name) =>
       '"$name" は android と ios で引数が違うため、どちらか一方のシナリオでだけ使えます。platforms を [android] か [ios] にしてください。';
   static const _stepDescriptions = {
@@ -322,6 +325,7 @@ class JaMessages implements Messages {
     'waitUntilVisible': '要素が表示されるまで待つ（エンジニア向け。ふだんは see を使う）',
     'waitUntilExists': '要素が画面外も含めて存在するまで待つ（エンジニア向け）',
     'waitGone': '要素が消えるまで待つ（読み込み中の表示など）',
+    'goBack': '前の画面に戻る（iOS・Android。OS の戻る操作と同じく、ダイアログも閉じる）',
     'pumpAndSettle': '画面の動きが落ち着くまで待つ（エンジニア向け）',
     'pump': '決まった時間だけ進める。終わらないアニメーション向け（エンジニア向け）',
     'permission':
@@ -332,7 +336,8 @@ class JaMessages implements Messages {
     'nativeEnterText': 'OS の画面のテキスト欄に入力する。target と text を書く',
     'openUrl': 'URL（ディープリンク）を開く',
     'pressHome': 'ホーム画面に戻る',
-    'pressBack': '戻るボタンを押す（Android のみ。platforms を [android] にする）',
+    'pressBack':
+        'OS の戻るボタンを押す（Android のみ。platforms を [android] にする。アプリの中で戻るだけなら goBack）',
     'platform': r'Patrol の $.platform のメソッドを呼ぶ（enableWifi など）',
     'step': 'エンジニアが Dart で書いたカスタムステップを呼ぶ',
   };

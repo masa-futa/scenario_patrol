@@ -358,6 +358,7 @@ There are three kinds of steps. Flutter actions use Patrol's method names; asser
 | `scrollTo: T` | Scroll until visible | `await T.scrollTo()` | MVP |
 | `swipe: { target, direction, distance }` | Swipe on a Flutter element (our own name). `direction` is the way the finger moves (`up` / `down` / `left` / `right`); `distance` is in logical pixels (default 300) | `await swipeOn(T, SwipeDirection.left)` (runtime helper: waits until visible, `tester.drag`, then `pumpAndTrySettle`) | v0.2 |
 | `pullToRefresh: T` | Pull to refresh (our own name) | `await pullToRefreshOn(T)` (runtime helper: waits until visible, `tester.fling(T, const Offset(0, 300), 1000)`, then `pumpAndTrySettle`) | v0.2 |
+| `goBack` | Go back one screen as the OS back action does inside the app, on every platform (our own name: Patrol has no Flutter-level back, and `WidgetTester.pageBack` only finds the standard back buttons). Fails where the OS would close the app | `await goBack($)` (runtime helper: sends Flutter's `popRoute`, as Android's back button does, so `PopScope`, dialogs, nested navigators and `Router` behave as on the device; then `pumpAndTrySettle`) | v0.2 |
 
 ### Assertions and waits
 
@@ -389,7 +390,7 @@ Aliases exist only for actions that are long to write with `platform:` or that b
 | `nativeEnterText: { target, text }` | Type into an OS text field | `enterText(<MobileSelector>, text: ...)` | v0.2 |
 | `openUrl: URL` | Open a deep link | `openUrl(url)` | v0.2 |
 | `pressHome` | Go to the home screen | `pressHome()` | v0.2 |
-| `pressBack` | Back (Android only: the scenario's `platforms` must be `[android]`) | `$.platform.android.pressBack()` | v0.2 |
+| `pressBack` | Android's back button (Android only: the scenario's `platforms` must be `[android]`; the error points to `goBack`) | `$.platform.android.pressBack()` | v0.2 |
 
 ### Other native actions (platform:)
 
