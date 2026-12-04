@@ -417,6 +417,20 @@ class EnMessages implements Messages {
   @override
   String checkMissing(String path) => '$path has not been generated yet.';
   @override
+  String checkUnreadable(String path) =>
+      '$path cannot be read, so it is not known whether it matches the generated test.';
+  @override
+  String get checkUnreadableHint => 'Make the file readable and run again.';
+  @override
+  String leftoverCopy(String path) =>
+      'A copy left behind when an earlier generate was stopped: $path';
+  @override
+  String get leftoverCopyHint =>
+      'It is a stale generated test that was moved aside for the run. No command reads it; delete it.';
+  @override
+  String asideNotDeleted(String path) =>
+      'The stale test moved aside to $path could not be deleted. Delete it by hand.';
+  @override
   String checkStale(String path) => '$path has no YAML.';
   @override
   String get checkHint =>

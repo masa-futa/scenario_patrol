@@ -1,3 +1,9 @@
+## Unreleased
+
+- `generate --check` reports a test it cannot read in the output directory, instead of passing without it or stopping with an exception ([#29](https://github.com/masa-futa/scenario_patrol/issues/29)).
+- A stale test moved aside that cannot be deleted after a successful run is reported. A copy left behind by a stopped run (`.<name>.scenario_patrol-undo`) is reported by `validate` and `generate` until it is deleted.
+- Custom steps are looked for without listing an output directory that leads outside the project, so an unreadable folder there no longer stops the run. Links elsewhere are still followed, each directory once.
+
 ## 0.2.0-dev.5
 
 - When an identifier is not in the catalog and no identifier there is close to it, the error now says first how to add a new one (to the catalog, and as the element's `Key` in the app), and only then that a bare string can be written as `{ text: ... }`. It used to offer only `{ text: ... }`, which is wrong for an element without text ([#33](https://github.com/masa-futa/scenario_patrol/issues/33)). With `{ id: ... }`, the text form is not offered.

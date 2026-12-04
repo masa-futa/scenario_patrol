@@ -174,6 +174,11 @@ abstract class Messages {
   String checkMissing(String path);
   String checkStale(String path);
   String get checkHint;
+  String checkUnreadable(String path);
+  String get checkUnreadableHint;
+  String leftoverCopy(String path);
+  String get leftoverCopyHint;
+  String asideNotDeleted(String path);
   String summary(int errors, int warnings);
   String generated(int tests, String idsPath);
   String validated(int files);
@@ -563,6 +568,20 @@ class JaMessages implements Messages {
   String checkOutdated(String path) => '$path が YAML から生成される内容と一致しません。';
   @override
   String checkMissing(String path) => '$path がまだ生成されていません。';
+  @override
+  String checkUnreadable(String path) =>
+      '$path を読めないため、生成されるテストと一致するか確かめられません。';
+  @override
+  String get checkUnreadableHint => 'ファイルを読めるようにしてから、もう一度実行してください。';
+  @override
+  String leftoverCopy(String path) =>
+      '前回の generate が途中で止まったときに残ったコピーがあります: $path';
+  @override
+  String get leftoverCopyHint =>
+      '古い生成テストを一時的に移しておいたものです。どのコマンドも読まないので、消してください。';
+  @override
+  String asideNotDeleted(String path) =>
+      '一時的に移しておいた古いテスト $path を消せませんでした。手で消してください。';
   @override
   String checkStale(String path) => '$path に対応する YAML がありません。';
   @override

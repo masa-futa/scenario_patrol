@@ -1142,6 +1142,103 @@ scenarios:
       expect(file('e2e/test_ids.yaml').readAsStringSync(), before);
     });
 
+    group('(#29)', () {
+      test('--check reports a test it cannot read', () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect((await run(['generate'])).$1, 0);
+        final locked = file('patrol_test/generated/locked_test.dart')
+          ..writeAsStringSync('$generatedMarker old\n');
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+        final (code, err) = await run(['generate', '--check']);
+        expect(code, 1);
+        expect(
+          err,
+          contains(
+            ja.checkUnreadable('patrol_test/generated/locked_test.dart'),
+          ),
+        );
+      });
+
+      test('--check reports a planned test it cannot read', () async {
+        file(
+          'scenario_patrol.yaml',
+        ).writeAsStringSync('commit:\n  tests: true\n');
+        expect((await run(['generate'])).$1, 0);
+        final planned = file('patrol_test/generated/sample_test.dart');
+        expect(planned.existsSync(), isTrue);
+        Process.runSync('chmod', ['000', planned.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', planned.path]));
+        final (code, err) = await run(['generate', '--check']);
+        expect(code, 1);
+        expect(
+          err,
+          contains(
+            ja.checkUnreadable('patrol_test/generated/sample_test.dart'),
+          ),
+        );
+      });
+
+      test('a copy left by a stopped run is reported', () {
+        const copy =
+            'patrol_test/generated/.old_test.dart.scenario_patrol-undo';
+        file(copy)
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        final warnings = [
+          for (final d in runPipeline(dir.path).diags.all)
+            if (d.severity == Severity.warning) d.message,
+        ];
+        expect(warnings, contains(ja.leftoverCopy(copy)));
+      });
+
+      test('a copy that cannot be deleted afterwards is reported', () {
+        final old = file('patrol_test/generated/old_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('$generatedMarker old\n');
+        final out = p.join(dir.path, 'patrol_test', 'generated');
+        final plan = OutputPlan(dir.path)
+          ..deletes.add('patrol_test/generated/old_test.dart');
+        // Moved aside, then its directory becomes read-only.
+        plan.afterChange = (_) => Process.runSync('chmod', ['555', out]);
+        addTearDown(() => Process.runSync('chmod', ['755', out]));
+        plan.apply();
+        expect(old.existsSync(), isFalse);
+        expect(plan.leftAside, hasLength(1));
+        expect(
+          p.basename(plan.leftAside.single),
+          '.old_test.dart.scenario_patrol-undo',
+        );
+      });
+
+      test('discovery does not enter an output directory outside', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'generated'),
+        ).createSync(elsewhere.path, recursive: true);
+        final locked = Directory(p.join(elsewhere.path, 'locked'))
+          ..createSync();
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked.path]));
+        // Listing it would have thrown before the error was reported.
+        final messages = runPipeline(
+          dir.path,
+        ).diags.all.map((d) => d.message).toList();
+        expect(
+          messages,
+          contains(ja.outputOutsideProject('patrol_test/generated')),
+        );
+      });
+
+      test('discovery follows a link to a parent without looping', () {
+        Link(
+          p.join(dir.path, 'patrol_test', 'steps', 'loop'),
+        ).createSync(p.join(dir.path, 'patrol_test'));
+        expect(runPipeline(dir.path).ok, isTrue);
+      });
+    });
+
     group('(#21)', () {
       test('an output directory outside is reported before it is read', () {
         Link(

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:path/path.dart' as p;
 
 import '../emitter/test_emitter.dart';
 import '../generator.dart';
@@ -97,6 +98,14 @@ class _CliContext {
   bool apply(OutputPlan plan, Messages msg) {
     try {
       plan.apply();
+      if (plan.leftAside.isNotEmpty) {
+        final diags = Diagnostics();
+        for (final aside in plan.leftAside) {
+          final path = p.relative(aside, from: plan.root).replaceAll(r'\', '/');
+          diags.warning(msg.asideNotDeleted(path), path: path);
+        }
+        reportOutput(diags, msg);
+      }
       return true;
     } on OutputFailure catch (e) {
       reportOutput(
@@ -177,7 +186,20 @@ class _GenerateCommand extends Command<int> {
       final file = File(config.abs(path));
       if (!file.existsSync()) {
         diags.error(msg.checkMissing(path), path: path, hint: msg.checkHint);
-      } else if (file.readAsStringSync() != expected) {
+        return;
+      }
+      final String actual;
+      try {
+        actual = file.readAsStringSync();
+      } on FileSystemException {
+        diags.error(
+          msg.checkUnreadable(path),
+          path: path,
+          hint: msg.checkUnreadableHint,
+        );
+        return;
+      }
+      if (actual != expected) {
         diags.error(msg.checkOutdated(path), path: path, hint: msg.checkHint);
       }
     }
@@ -191,6 +213,16 @@ class _GenerateCommand extends Command<int> {
           : staleTests(result);
       for (final path in stale) {
         diags.error(msg.checkStale(path), path: path, hint: msg.checkHint);
+      }
+      // A test that cannot be read might be a stale generated one: the
+      // check cannot pass without knowing. Planned tests were compared.
+      for (final path in scanOutput(config).unreadable) {
+        if (result.tests.containsKey(path)) continue;
+        diags.error(
+          msg.checkUnreadable(path),
+          path: path,
+          hint: msg.checkUnreadableHint,
+        );
       }
     }
     if (config.commitIds) compare(config.idsDart, result.ids!);

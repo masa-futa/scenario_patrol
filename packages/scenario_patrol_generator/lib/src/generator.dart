@@ -106,6 +106,13 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   if (!isInsideProject(config.root, config.abs(config.output))) {
     diags.error(msg.outputOutsideProject(config.output), path: configFileName);
   }
+  for (final copy in scanOutput(config).leftoverCopies) {
+    diags.warning(
+      msg.leftoverCopy(copy),
+      path: copy,
+      hint: msg.leftoverCopyHint,
+    );
+  }
   final paths = _scenarioFiles(config);
   if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
@@ -262,29 +269,59 @@ List<String> staleTests(GenerationResult result) {
 
 /// Generated `_test.dart` files under the output directory, except the
 /// identifier constants, which are never a test even if named like one.
-List<String> generatedTests(ScenarioPatrolConfig config) {
+List<String> generatedTests(ScenarioPatrolConfig config) =>
+    scanOutput(config).generated;
+
+/// What the output directory holds that matters to `generate` and
+/// `generate --check`.
+class OutputScan {
+  OutputScan(this.generated, this.unreadable, this.leftoverCopies);
+
+  /// `_test.dart` files that start with the generated header.
+  final List<String> generated;
+
+  /// `_test.dart` files that cannot be read, so it is not known whether
+  /// they are generated (#29).
+  final List<String> unreadable;
+
+  /// Stale tests that a run moved aside (`.<name>.scenario_patrol-undo`)
+  /// and never removed, because it was stopped before it finished (#29).
+  final List<String> leftoverCopies;
+}
+
+final _asideName = RegExp(r'^\..+\.scenario_patrol-undo\d*$');
+
+/// Looks through the output directory without following links: a stale
+/// test is deleted, and a link could lead outside the project.
+OutputScan scanOutput(ScenarioPatrolConfig config) {
+  final generated = <String>[];
+  final unreadable = <String>[];
+  final copies = <String>[];
   final dir = Directory(config.abs(config.output));
-  if (!dir.existsSync()) return const [];
   // `runPipeline` reports an output directory outside the project.
-  if (!isInsideProject(config.root, dir.path)) return const [];
-  final found = <String>[];
-  // Links are not followed: a stale test is deleted, and a link could lead
-  // outside the project.
+  if (!dir.existsSync() || !isInsideProject(config.root, dir.path)) {
+    return OutputScan(generated, unreadable, copies);
+  }
   for (final entity in dir.listSync(recursive: true, followLinks: false)) {
-    if (entity is! File || !entity.path.endsWith('_test.dart')) continue;
+    if (entity is! File) continue;
     final relative = p
         .relative(entity.path, from: config.root)
         .replaceAll(r'\', '/');
-    if (relative == config.idsDart) continue;
-    // A file that cannot be read cannot be shown to be generated, so it is
-    // left alone like a hand-written one.
-    try {
-      if (entity.readAsStringSync().startsWith(generatedMarker)) {
-        found.add(relative);
-      }
-    } on FileSystemException {
+    if (_asideName.hasMatch(p.basename(entity.path))) {
+      copies.add(relative);
       continue;
     }
+    if (!entity.path.endsWith('_test.dart')) continue;
+    if (relative == config.idsDart) continue;
+    // A file that cannot be read cannot be shown to be generated, so
+    // `generate` leaves it alone like a hand-written one.
+    try {
+      if (entity.readAsStringSync().startsWith(generatedMarker)) {
+        generated.add(relative);
+      }
+    } on FileSystemException {
+      unreadable.add(relative);
+    }
   }
-  return found..sort();
+  return OutputScan(generated..sort(), unreadable..sort(), copies..sort());
 }
