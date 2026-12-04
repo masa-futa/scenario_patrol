@@ -245,7 +245,7 @@ A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode
 
 | Step | Use it to | Example |
 | --- | --- | --- |
-| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android, and on web from patrol 4.12. On iOS, and on web with patrol 4.10 or 4.11, it does nothing (validation warns) | `- screenshot: cart_before_checkout` |
+| `screenshot` | Take a screenshot. The value is added to the file name. With patrol 4 it works on Android, and on web from patrol 4.12. On iOS, and on web with patrol 4.10 or 4.11, it does nothing. Validation warns when the scenario's `platforms` names iOS (or web with those versions); without `platforms` it does not | `- screenshot: cart_before_checkout` |
 | `log` | Write a line to the test log, to make a long scenario easier to follow | `- log: Cart is ready` |
 
 Do not put passwords or other `${env...}` values in either: both write them out as they are.
@@ -268,7 +268,7 @@ The editor and `steps` list the custom steps of your project with what they do a
 
 ### Waiting
 
-You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `waitGone`, native steps) take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
+You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `waitGone`) and `nativeTap` / `nativeEnterText` take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
 
 ```yaml
 - see:
