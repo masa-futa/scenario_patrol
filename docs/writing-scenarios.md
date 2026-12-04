@@ -82,7 +82,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `name` | yes | What the scenario checks, as a sentence. Give each scenario in a file a different name, so test reports tell them apart |
+| `name` | yes | What the scenario checks, as a sentence. Give each scenario in a file a different name, so test reports tell them apart. Keep `feature` and `name` short enough together: Android cannot run a test whose name is too long (see [Common mistakes](#common-mistakes)) |
 | `steps` | yes | The steps |
 | `platforms` | | Replaces the file's `platforms` for this scenario |
 | `tags` | | Added to the file's `tags` |
@@ -341,6 +341,8 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 **An element far down the screen.** Steps wait for an element to be visible, but they do not scroll. Use `scrollTo` first.
 
 **A lowercase one-word label.** `tap: ok` is read as the identifier `ok`. Write `tap: { text: ok }`.
+
+**A long `feature` and scenario name.** On Android, a test's full name (the generated file's path, `feature` and the scenario name) becomes a file name, which can be at most 255 bytes. Japanese text takes 3 bytes per character, so a sentence-long `feature` plus a sentence-long name can go over. The test run then stops partway with only "Process crashed", and the scenarios after it are not run. Validation warns about a name that is too long; shorten the `feature` (it is repeated in every scenario's name) or the scenario name.
 
 **A scenario that relies on an earlier one.** Each scenario starts the app again with `launch`, but what the app saved earlier (a login, settings, data) may still be there: whether it is cleared between scenarios depends on the project's setup and the platform. Do not rely on either. Put shared steps in `background`, and ask an engineer for a custom step that sets up or clears the state a scenario needs.
 

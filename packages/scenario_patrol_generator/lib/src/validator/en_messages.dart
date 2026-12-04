@@ -50,6 +50,12 @@ class EnMessages implements Messages {
   String notYetSupported(String what, String stage) =>
       '$what is planned for $stage and is not available in this version.';
   @override
+  String testNameTooLong(int bytes, int limit) =>
+      'The test name is too long ($bytes bytes; Android allows $limit). On Android the test run stops partway and the remaining scenarios are not run. Shorten the feature or the scenario name.';
+  @override
+  String get testNameTooLongHint =>
+      'The test name joins the generated file\'s path, the feature and the scenario name. Non-English text takes 2 to 4 bytes per character (3 for Japanese).';
+  @override
   String duplicateScenario(String name) =>
       'The scenario name "$name" is used twice. Duplicate names cannot be told apart in --name filters or reports.';
   @override

@@ -32,6 +32,8 @@ abstract class Messages {
   String unknownKey(String key, String where);
   String notYetSupported(String what, String stage);
   String duplicateScenario(String name);
+  String testNameTooLong(int bytes, int limit);
+  String get testNameTooLongHint;
   String invalidPlatform(String value);
   String invalidChoice(String value, List<String> options);
   String get skipValue;
@@ -224,6 +226,12 @@ class JaMessages implements Messages {
   @override
   String notYetSupported(String what, String stage) =>
       '$what は $stage で対応予定で、このバージョンではまだ使えません。';
+  @override
+  String testNameTooLong(int bytes, int limit) =>
+      'テスト名が長すぎます（$bytes バイト、Android の上限は $limit バイト）。Android ではテストの実行が途中で止まり、残りのシナリオが実行されません。feature かシナリオ名を短くしてください。';
+  @override
+  String get testNameTooLongHint =>
+      'テスト名は、生成ファイルのパス・feature・シナリオ名をつないだものです。日本語は 1 文字 3 バイトです。';
   @override
   String duplicateScenario(String name) =>
       'シナリオ名 "$name" が重複しています。同じ名前だと --name での絞り込みやレポートで区別できません。';
