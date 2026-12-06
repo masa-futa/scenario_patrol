@@ -1125,6 +1125,39 @@ app:
       expect(code, contains("import '../steps/presets.dart' as presets;"));
     });
 
+    test('wrapApp.call and a tear-off count as using it', () {
+      presets('''
+@ScenarioPreset('via_call')
+Future<void> viaCall(PresetContext ctx) async {
+  ctx.wrapApp.call((app) => app);
+}
+
+@ScenarioPreset('via_tear_off')
+Future<void> viaTearOff(PresetContext ctx) async {
+  register(ctx.wrapApp);
+}
+''');
+      final result = run(
+        '''
+feature: Sample
+scenarios:
+  - name: one
+    given: [via_call, via_tear_off]
+    steps:
+      - launch
+''',
+        config: '''
+app:
+  launch: main
+  import: package:shop/main.dart
+''',
+      );
+      expect(errors(result), [
+        ja.presetWrapsAppWithMain('via_call'),
+        ja.presetWrapsAppWithMain('via_tear_off'),
+      ]);
+    });
+
     test('wrapApp in a string does not count as a call', () {
       presets('''
 @ScenarioPreset('quiet')

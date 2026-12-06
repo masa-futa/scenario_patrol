@@ -16,6 +16,7 @@ class LaunchContext {
   final Map<String, Object?> args;
 
   final List<Widget Function(Widget app)> _wrappers = [];
+  var _fromPresets = false;
   var _wrapped = false;
 
   /// Registers a wrapper that [wrap] applies to the app widget.
@@ -40,10 +41,14 @@ class LaunchContext {
   /// Fails if a preset registered a wrapper but the app was launched without
   /// [wrap], which would leave the preset's fakes out without a word.
   ///
-  /// Generated tests call this right after the launch function in a
-  /// scenario that uses presets.
+  /// Generated tests call this right after each launch in a file that uses
+  /// presets. Each call checks the launch since the previous one, so a
+  /// second launch that skips [wrap] fails too. Wrappers the launch
+  /// function registers itself are not checked.
   void expectWrapped() {
-    if (_wrappers.isNotEmpty && !_wrapped) {
+    final missed = _fromPresets && !_wrapped;
+    _wrapped = false;
+    if (missed) {
       fail(
         'A preset (given:) registered a wrapper with wrapApp, but the launch '
         'function did not pass the app through ctx.wrap(...), so the '
@@ -68,5 +73,9 @@ class PresetContext {
   /// function calls `ctx.wrap(...)` (or by generated code with
   /// `app.launch: widget`). Presets use it to inject fakes:
   /// `ctx.wrapApp((app) => ProviderScope(overrides: [...], child: app))`.
-  void wrapApp(Widget Function(Widget app) wrapper) => _launch.wrapApp(wrapper);
+  void wrapApp(Widget Function(Widget app) wrapper) {
+    _launch
+      .._fromPresets = true
+      ..wrapApp(wrapper);
+  }
 }

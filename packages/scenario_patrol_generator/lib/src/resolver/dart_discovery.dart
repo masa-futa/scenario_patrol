@@ -495,8 +495,9 @@ PresetFunction? _readPreset(
   );
 }
 
-/// Whether [body] calls a method named `wrapApp`, as in
-/// `ctx.wrapApp(...)`. The text in a string or comment does not count.
+/// Whether [body] uses `wrapApp` in code: a call (`ctx.wrapApp(...)`),
+/// `ctx.wrapApp.call(...)`, or a tear-off passed on. The text in a string
+/// or comment does not count.
 bool _callsWrapApp(FunctionBody body) {
   final finder = _WrapAppFinder();
   body.accept(finder);
@@ -507,9 +508,9 @@ class _WrapAppFinder extends RecursiveAstVisitor<void> {
   var found = false;
 
   @override
-  void visitMethodInvocation(MethodInvocation node) {
-    if (node.methodName.name == 'wrapApp') found = true;
-    super.visitMethodInvocation(node);
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (node.name == 'wrapApp') found = true;
+    super.visitSimpleIdentifier(node);
   }
 }
 

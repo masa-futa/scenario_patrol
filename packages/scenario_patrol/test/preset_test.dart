@@ -35,4 +35,19 @@ void main() {
   test('does not fail without wrappers', () {
     LaunchContext().expectWrapped();
   });
+
+  test('checks every launch, not only the first', () {
+    final launch = LaunchContext();
+    PresetContext(launch).wrapApp((app) => app);
+    launch
+      ..wrap(const SizedBox())
+      ..expectWrapped();
+    // A second launch that does not wrap.
+    expect(launch.expectWrapped, throwsA(isA<TestFailure>()));
+  });
+
+  test('ignores wrappers the launch function registers itself', () {
+    final launch = LaunchContext()..wrapApp((app) => app);
+    launch.expectWrapped();
+  });
 }
