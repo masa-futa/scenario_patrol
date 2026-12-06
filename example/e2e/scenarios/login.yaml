@@ -9,6 +9,14 @@ background:
   - launch
 
 scenarios:
+  - name: サインイン済みならホーム画面から始まる
+    given: [signed_in]
+    steps:
+      - seeText:
+          target: home_greeting
+          text: "Welcome, demo@example.com"
+      - notSee: login_submit
+
   - name: 正しいパスワードでログインできる
     steps:
       - enterText:

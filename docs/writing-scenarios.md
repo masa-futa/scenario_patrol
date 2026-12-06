@@ -72,6 +72,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `feature` | yes | The name of the file's group of tests. Shown in test reports |
 | `scenarios` | yes | The scenarios |
 | `background` | | Steps that run at the start of every scenario in the file, before its own steps. Usually `launch` and anything every scenario does first |
+| `given` | | Presets to start every scenario from (see [Start from a prepared state](#start-from-a-prepared-state)) |
 | `teardown` | | Steps that run at the end of every scenario, also when it fails. Use it to undo device settings (see [Device settings](../README.md#device-settings)) |
 | `platforms` | | `android`, `ios`, `web`, `macos`. The scenarios run only there and are skipped elsewhere. Without it, they run everywhere |
 | `tags` | | Labels such as `[smoke]`. Run only some tests with `patrol test --tags smoke` |
@@ -87,6 +88,27 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `platforms` | | Replaces the file's `platforms` for this scenario |
 | `tags` | | Added to the file's `tags` |
 | `skip` | | `true`, or the reason as text (`skip: waiting for the new login screen`). The scenario is not run |
+| `given` | | Presets for this scenario, applied after the file's |
+
+### Start from a prepared state
+
+Signing in or creating data through the screens at the start of every scenario makes scenarios long, slow and fragile. Instead, an engineer can write a *preset* that sets up the state before the app starts, and a scenario names it with `given`:
+
+```yaml
+feature: Cart
+given: signed_in              # every scenario in this file starts signed in
+
+background:
+  - launch
+
+scenarios:
+  - name: shows the items in the cart
+    given: [cart_has_items]   # this one also starts with items in the cart
+    steps:
+      - see: Limited set
+```
+
+Presets run before anything else in the scenario: the file's `given`, then the scenario's, then `background` and the steps. The editor and `dart run scenario_patrol steps` list the presets of your project with what each one does. Ask an engineer when you need one that is not there.
 
 ## Pointing at an element
 
@@ -344,7 +366,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 
 **A long `feature` and scenario name.** On Android, a test's full name (the generated file's path, `feature` and the scenario name) becomes a file name, which can be at most 255 bytes. Japanese text takes 3 bytes per character, so a sentence-long `feature` plus a sentence-long name can go over. The test run then stops partway with only "Process crashed", and the scenarios after it are not run. Validation warns about a name that is too long; shorten the `feature` (it is repeated in every scenario's name) or the scenario name.
 
-**A scenario that relies on an earlier one.** Each scenario starts the app again with `launch`, but what the app saved earlier (a login, settings, data) may still be there: whether it is cleared between scenarios depends on the project's setup and the platform. Do not rely on either. Put shared steps in `background`, and ask an engineer for a custom step that sets up or clears the state a scenario needs.
+**A scenario that relies on an earlier one.** Each scenario starts the app again with `launch`, but what the app saved earlier (a login, settings, data) may still be there: whether it is cleared between scenarios depends on the project's setup and the platform. Do not rely on either. Put shared steps in `background`, and ask an engineer for a preset (`given`) that sets up the state a scenario needs.
 
 **An Android-only step in a scenario for iOS too.** `pressBack` and some `platform` actions exist only on Android. Validation says which; set the scenario's `platforms`, or write the scenario differently for iOS. To go back a screen on both, use `goBack`.
 
@@ -354,7 +376,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 | --- | --- |
 | A reliable way to point at an element: a text field, an icon without text, one of several similar elements | An identifier. The engineer adds it to `e2e/test_ids.yaml` and to the element in the app |
 | Something the steps cannot do, or a long sequence repeated in many scenarios (logging in, adding test data) | A custom step, called with `step` |
-| A scenario that needs a particular starting state, such as a logged-in user | A custom step for now; presets that set this up before the app starts are planned |
+| A scenario that needs a particular starting state, such as a signed-in user or data already in the app | A preset, named with `given` |
 | A secret value in a scenario | An `${env...}` name, and the value passed in CI |
 | A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`) |
 
@@ -365,7 +387,6 @@ These appear in [the design document](design.md) but are not in this version. Va
 | Planned | What it will do |
 | --- | --- |
 | `examples` | Run one scenario with several sets of values |
-| `given` | Set up a starting state (presets) before the app starts |
 | `app` | Change how the app starts for one scenario |
 | `include` | Reuse a group of steps from another file |
 | `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |

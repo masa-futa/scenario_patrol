@@ -84,8 +84,18 @@ String emitTestFile(
   body.writeln('setUp(ignoreSemanticsEnabledChanges);');
   body.writeln();
 
+  // Presets and `launch` share one LaunchContext per test, so that the
+  // wrappers presets register reach the app.
+  final usesPresets = file.scenarios.any((s) => s.presets.isNotEmpty);
+  const contextVar = 'launchContext';
+  if (usesPresets) ctx.launchContextVar = contextVar;
+
   if (file.background.isNotEmpty) {
-    body.writeln('Future<void> background(PatrolIntegrationTester \$) async {');
+    body.writeln(
+      usesPresets
+          ? 'Future<void> background(PatrolIntegrationTester \$, LaunchContext $contextVar) async {'
+          : 'Future<void> background(PatrolIntegrationTester \$) async {',
+    );
     _writeSteps(body, file.background, ctx);
     body.writeln('}');
     body.writeln();
@@ -127,8 +137,25 @@ String emitTestFile(
           .join(', ');
       body.writeln('requireEnv({$entries});');
     }
+    if (usesPresets) {
+      body.writeln('final $contextVar = ${ctx.newLaunchContext()};');
+    }
     if (file.teardown.isNotEmpty) body.writeln('try {');
-    if (file.background.isNotEmpty) body.writeln('await background(\$);');
+    for (final preset in scenario.presets) {
+      final prefix = ctx.importProjectFile(preset.file);
+      body
+        ..writeln('// given: ${preset.name}')
+        ..writeln(
+          'await $prefix.${preset.function}(PresetContext($contextVar));',
+        );
+    }
+    if (file.background.isNotEmpty) {
+      body.writeln(
+        usesPresets
+            ? 'await background(\$, $contextVar);'
+            : 'await background(\$);',
+      );
+    }
     _writeSteps(body, scenario.steps, ctx);
     if (file.teardown.isNotEmpty) {
       // Runs even when a step fails.

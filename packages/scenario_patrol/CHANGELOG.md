@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add `@ScenarioPreset` and `PresetContext` for presets (`given:`). `LaunchContext.expectWrapped()`, which generated tests call after the launch function, fails a scenario whose preset registered a wrapper that the launch function did not apply with `ctx.wrap(...)`.
+
 ## 0.2.0-dev.6
 
 - Depend on `scenario_patrol_generator` 0.2.0-dev.6, which handles unreadable and leftover files in the output directory more carefully and no longer says "No problems" after warnings. The runtime helpers are unchanged.

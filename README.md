@@ -64,7 +64,7 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 | Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
 | Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
 | Recording | `screenshot`, `log` |
-| Custom | `step` for custom steps written in Dart |
+| Custom | `step` for custom steps written in Dart, and `given:` (file or scenario) for presets that set up a starting state before the app is launched |
 
 Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
 

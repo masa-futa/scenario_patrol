@@ -1,6 +1,7 @@
 feature: Smoke
 scenarios:
   - name: starts
+    given: [with_banner]
     steps:
       - launch
       - see: Hello

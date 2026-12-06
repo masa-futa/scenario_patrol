@@ -33,3 +33,30 @@ class ScenarioLaunch {
   /// Marks the launch function.
   const ScenarioLaunch();
 }
+
+/// Marks a function as a preset that scenarios name with `given:`.
+///
+/// A preset sets up the state a scenario starts from, before the app is
+/// launched: it seeds storage, signs in a test account, or registers a
+/// wrapper with `PresetContext.wrapApp` that injects fakes. Its signature is
+/// `Future<void> Function(PresetContext ctx)`.
+///
+/// ```dart
+/// @ScenarioPreset('logged_in_user', description: 'Logged in with a test account')
+/// Future<void> loggedInUser(PresetContext ctx) async {
+///   await TestAuthStore.saveToken('test-token');
+///   ctx.wrapApp((app) => ProviderScope(overrides: [...], child: app));
+/// }
+/// ```
+///
+/// `PresetContext` is in `package:scenario_patrol/runtime.dart`.
+class ScenarioPreset {
+  /// Creates a preset called [name] (snake_case) in YAML.
+  const ScenarioPreset(this.name, {this.description});
+
+  /// The name used in YAML: `given: [<name>]`.
+  final String name;
+
+  /// Shown in editor completion and the `steps` command.
+  final String? description;
+}

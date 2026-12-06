@@ -51,9 +51,17 @@ class ScenarioResolver {
     'background',
     'teardown',
     'config',
+    'given',
   ];
-  static const _scenarioKeys = ['name', 'steps', 'tags', 'platforms', 'skip'];
-  static const _planned = {'given': 'v0.3', 'examples': 'v0.3', 'app': 'v0.3'};
+  static const _scenarioKeys = [
+    'name',
+    'steps',
+    'tags',
+    'platforms',
+    'skip',
+    'given',
+  ];
+  static const _planned = {'examples': 'v0.3', 'app': 'v0.3'};
 
   ScenarioFile? resolve(YamlSource source) {
     final root = source.root;
@@ -106,12 +114,23 @@ class ScenarioResolver {
       if (c != null) testerConfig = testerConfig.merge(c);
     }
 
+    final fileGiven = top.nodes['given'] == null
+        ? const <PresetFunction>[]
+        : _given(top.nodes['given']!);
+
     final scenarios = <Scenario>[];
     final names = <String>{};
     if (top.nodes['scenarios'] case final n?) {
       final list = read.list(n, 'scenarios');
       for (final item in list?.nodes ?? const <YamlNode>[]) {
-        final scenario = _scenario(item, read, tags, filePlatforms, source);
+        final scenario = _scenario(
+          item,
+          read,
+          tags,
+          filePlatforms,
+          source,
+          fileGiven ?? const [],
+        );
         if (scenario == null) continue;
         final nameNode = (item as YamlMap).nodes['name']!;
         if (!names.add(scenario.name)) {
@@ -228,12 +247,58 @@ class ScenarioResolver {
     }
   }
 
+  /// Reads `given:`, a preset name or a list of them, and resolves each
+  /// against the `@ScenarioPreset` functions. Returns null on error.
+  List<PresetFunction>? _given(YamlNode node) {
+    final List<YamlNode> items;
+    if (node is YamlList) {
+      items = node.nodes;
+    } else if (node is YamlScalar && node.value is String) {
+      items = [node];
+    } else {
+      diags.error(msg.givenValue, span: spanOf(node));
+      return null;
+    }
+    final presets = <PresetFunction>[];
+    var ok = true;
+    for (final item in items) {
+      final name = item is YamlScalar ? item.value : null;
+      if (name is! String) {
+        diags.error(msg.givenValue, span: spanOf(item));
+        ok = false;
+        continue;
+      }
+      final preset = dart.presets[name];
+      if (preset == null) {
+        // An invalid preset was already reported where it is defined.
+        if (!dart.rejectedPresets.contains(name)) {
+          diags.error(
+            msg.unknownPreset(name),
+            span: spanOf(item),
+            suggestions: suggest(name, dart.presets.keys),
+          );
+        }
+        ok = false;
+        continue;
+      }
+      // `main` gives the generated code no app widget to wrap.
+      if (preset.wrapsApp && config.launch == LaunchMode.main) {
+        diags.error(msg.presetWrapsAppWithMain(name), span: spanOf(item));
+        ok = false;
+        continue;
+      }
+      presets.add(preset);
+    }
+    return ok ? presets : null;
+  }
+
   Scenario? _scenario(
     YamlNode node,
     ValueReader read,
     List<String> fileTags,
     Set<Platform>? filePlatforms,
     YamlSource source,
+    List<PresetFunction> fileGiven,
   ) {
     final map = read.map(node, msg.scenarioWhere);
     if (map == null) return null;
@@ -281,7 +346,10 @@ class ScenarioResolver {
             _context(read, platforms),
             source,
           );
-    if (!keysOk || name == null) return null;
+    final given = map.nodes['given'] == null
+        ? const <PresetFunction>[]
+        : _given(map.nodes['given']!);
+    if (!keysOk || name == null || given == null) return null;
     return Scenario(
       name: name,
       tags: tags,
@@ -289,6 +357,7 @@ class ScenarioResolver {
       skip: skip,
       skipReason: skipReason,
       steps: steps,
+      presets: [...fileGiven, ...given],
     );
   }
 

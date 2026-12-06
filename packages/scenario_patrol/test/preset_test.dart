@@ -1,0 +1,38 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:scenario_patrol/runtime.dart';
+
+void main() {
+  test('presets wrap the app through the launch context, in order', () {
+    final launch = LaunchContext(locale: 'ja');
+    final preset = PresetContext(launch);
+    expect(preset.locale, 'ja');
+    preset
+      ..wrapApp((app) => KeyedSubtree(key: const Key('first'), child: app))
+      ..wrapApp((app) => KeyedSubtree(key: const Key('second'), child: app));
+
+    final wrapped = launch.wrap(const SizedBox()) as KeyedSubtree;
+    expect(wrapped.key, const Key('second'));
+    expect((wrapped.child as KeyedSubtree).key, const Key('first'));
+    launch.expectWrapped();
+  });
+
+  test('fails when a wrapper was registered but the app was not wrapped', () {
+    final launch = LaunchContext();
+    PresetContext(launch).wrapApp((app) => app);
+    expect(
+      launch.expectWrapped,
+      throwsA(
+        isA<TestFailure>().having(
+          (e) => e.message,
+          'message',
+          contains('ctx.wrap'),
+        ),
+      ),
+    );
+  });
+
+  test('does not fail without wrappers', () {
+    LaunchContext().expectWrapped();
+  });
+}

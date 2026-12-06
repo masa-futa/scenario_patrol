@@ -107,12 +107,12 @@ e2e/scenarios/login.yaml:2:22 error
   2 | platforms: [android, iso]
     |                      ^^^
 
-e2e/scenarios/login.yaml:3:1 error
-  "given" は v0.3 で対応予定で、このバージョンではまだ使えません。
+e2e/scenarios/login.yaml:3:9 error
+  プリセット "logged_in_user" がありません。@ScenarioPreset('logged_in_user') を付けた関数をエンジニアに作ってもらってください。
 
   2 | platforms: [android, iso]
   3 | given: [logged_in_user]
-    | ^^^^^
+    |         ^^^^^^^^^^^^^^
 
 e2e/scenarios/login.yaml:10:14 error
   識別子 "login_sumbit" は e2e/test_ids.yaml にありません。

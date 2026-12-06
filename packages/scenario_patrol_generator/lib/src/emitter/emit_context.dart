@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../config/config.dart';
+import '../model/values.dart';
 import '../resolver/dart_discovery.dart';
 
 /// What step emitters need while writing one test file.
@@ -18,6 +19,19 @@ class EmitContext {
 
   /// Path of the file being written, relative to the project root.
   final String outputFile;
+
+  /// The variable that holds the test's `LaunchContext`, when the file uses
+  /// presets: presets register wrappers on it, and `launch` passes it on.
+  /// Null otherwise, and `launch` creates its own.
+  String? launchContextVar;
+
+  /// A new `LaunchContext` with the configured locale.
+  String newLaunchContext() {
+    final locale = config.locale;
+    return locale == null
+        ? 'LaunchContext()'
+        : 'LaunchContext(locale: ${dartString(locale)})';
+  }
 
   /// Import URIs, mapped to their prefix (null for none).
   final Map<String, String?> imports = {};

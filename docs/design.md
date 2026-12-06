@@ -164,6 +164,7 @@ scenarios:
 | `vars` |  | Variables for this file |
 | `background` |  | Steps run at the start of every scenario |
 | `teardown` |  | Steps always run at the end of every scenario |
+| `given` |  | Presets applied before every scenario in the file, before the scenario's own (see "Presets (given)") |
 | `config` |  | `PatrolTesterConfig` overrides for this file (`existsTimeout`, `visibleTimeout`, `settleTimeout`, `settlePolicy`). Overrides `config` in `scenario_patrol.yaml`; without either, Patrol's defaults apply (10 s and `trySettle`) |
 
 ### Scenario keys
@@ -245,11 +246,12 @@ Future<void> loggedInUser(PresetContext ctx) async {
 }
 ```
 
-- `given` can be set per file (all scenarios) and per scenario
-- Presets are discovered and validated the same way as custom steps (annotations collected with `package:analyzer`)
-- Order of execution: `given` (file, then scenario) → `background` → `steps`. Files that use `given` can still put `launch` in `background`
-- A preset cannot run after `launch` (validation error)
-- Wrappers registered with `ctx.wrapApp` are applied by `ctx.wrap(...)` in the launch function, or by the generated code with the `widget` launch method. The `main` launch method has nowhere to apply them, so combining it with a preset that calls `wrapApp` is a validation error
+- `given` can be set per file (all scenarios) and per scenario, as a name or a list of names. Unknown names are validation errors with close matches suggested
+- A preset is `Future<void> name(PresetContext ctx)`, annotated with `@ScenarioPreset('snake_case_name', description: ...)`. `PresetContext` offers `wrapApp` and `locale`. Presets are discovered and validated the same way as custom steps (annotations collected with `package:analyzer`), and listed by the `steps` command and in the JSON Schema
+- Order of execution: `given` (file, then scenario) → `background` → `steps`, so a preset always runs before `launch`. Files that use `given` can still put `launch` in `background`
+- A file that uses presets creates one `LaunchContext` per test; presets register wrappers on it and `launch` passes it on (to the launch function, or through `wrap(...)` with the `widget` launch method). Files without presets generate the same code as before
+- Wrappers registered with `ctx.wrapApp` are applied by `ctx.wrap(...)` in the launch function. Right after the launch function, generated code calls `expectWrapped()`, which fails the scenario if a wrapper was registered but the app was not passed through `ctx.wrap(...)`, instead of running without the preset's fakes
+- The `main` launch method has nowhere to apply wrappers, so combining it with a preset that calls `wrapApp` is a validation error. Whether a preset calls it is read from its source text, so a call made in another function is caught only by `expectWrapped()` at run time ([#43](https://github.com/masa-futa/scenario_patrol/issues/43))
 
 ## Selectors
 
@@ -887,7 +889,7 @@ We will settle the YAML spec by using it in real apps through v0.2, and publish 
 | --- | --- | --- |
 | v0.1 (MVP) | Basic steps (`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission` allow / deny, `step`), identifier catalog and Dart constants, launch function (`@ScenarioLaunch`) and the `init` template, custom step discovery with analyzer (unknown names, missing required arguments, wrong argument types), `generate` / `validate`, Japanese errors, snapshot tests | Login and one main flow of a real app run in CI |
 | v0.2 | Native steps imported through `platform:` and aliases for common ones, screenshots, more Flutter actions (long press, swipe, ...), JSON Schema and VS Code integration (including custom step completion), English errors | A non-engineer completes a scenario relying on completion |
-| v0.3 | Sub-flows (`include`), `examples`, control flow, presets (`given`) | Every step in the catalog has snapshot tests; first pub.dev release |
+| v0.3 | Sub-flows (`include`), `examples`, control flow, presets (`given`) | Every step in the catalog has snapshot tests (the packages were first published during v0.2) |
 | v0.4 | build_runner integration, `--watch`, `doctor`, the `test` wrapper, JSON output | Device tests on Android and iOS run continuously in CI |
 | 1.0 | Frozen YAML spec, plugins, documentation site, Patrol compatibility table | No more breaking changes from 0.x; migration guides complete |
 

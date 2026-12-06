@@ -407,6 +407,15 @@ class _StepsCommand extends Command<int> {
         row(params.isEmpty ? s.name : '${s.name} ($params)', s.description);
       }
     }
+    final presets = project.dart!.presets.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    if (presets.isNotEmpty) {
+      out.writeln();
+      out.writeln(msg.stepsPresets);
+      for (final p in presets) {
+        row(p.name, p.description);
+      }
+    }
     final api = project.patrol;
     if (api != null) {
       out.writeln();

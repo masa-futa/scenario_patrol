@@ -107,12 +107,12 @@ e2e/scenarios/login.yaml:2:22 error
   2 | platforms: [android, iso]
     |                      ^^^
 
-e2e/scenarios/login.yaml:3:1 error
-  "given" is planned for v0.3 and is not available in this version.
+e2e/scenarios/login.yaml:3:9 error
+  There is no preset "logged_in_user". Ask an engineer for a function annotated with @ScenarioPreset('logged_in_user').
 
   2 | platforms: [android, iso]
   3 | given: [logged_in_user]
-    | ^^^^^
+    |         ^^^^^^^^^^^^^^
 
 e2e/scenarios/login.yaml:10:14 error
   The identifier "login_sumbit" is not in e2e/test_ids.yaml.
