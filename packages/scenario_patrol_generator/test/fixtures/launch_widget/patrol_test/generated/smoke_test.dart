@@ -13,11 +13,12 @@ void main() {
     setUp(ignoreSemanticsEnabledChanges);
 
     patrolTest('starts', ($) async {
-      final launchContext = LaunchContext();
+      final presetContext = LaunchContext();
+      LaunchContext launchContext() => presetContext;
       // given: with_banner
-      await presets.withBanner(PresetContext(launchContext));
+      await presets.withBanner(PresetContext(presetContext));
       // smoke.yml:6  launch
-      await $.pumpWidgetAndSettle(launchContext.wrap(const MyApp()));
+      await $.pumpWidgetAndSettle(launchContext().wrap(const MyApp()));
       // smoke.yml:7  see: Hello
       await expectVisible($(shownText('Hello')));
     });

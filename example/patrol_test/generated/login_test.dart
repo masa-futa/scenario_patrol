@@ -24,19 +24,23 @@ void main() {
 
     Future<void> background(
       PatrolIntegrationTester $,
-      LaunchContext launchContext,
+      LaunchContext Function() launchContext,
     ) async {
       // login.yaml:9  launch
-      await launch.launchApp($, launchContext);
-      launchContext.expectWrapped();
+      {
+        final context = launchContext();
+        await launch.launchApp($, context);
+        context.expectWrapped();
+      }
     }
 
     patrolTest('サインイン済みならホーム画面から始まる', tags: ['smoke'], skip: notOnPlatform, (
       $,
     ) async {
-      final launchContext = LaunchContext(locale: 'en');
+      final presetContext = LaunchContext(locale: 'en');
+      LaunchContext launchContext() => presetContext;
       // given: signed_in
-      await session_presets.signedIn(PresetContext(launchContext));
+      await session_presets.signedIn(PresetContext(presetContext));
       await background($, launchContext);
       // login.yaml:15  seeText: { target: home_greeting, text: "Welcome, demo@example.com" }
       await expectText($(#home_greeting), 'Welcome, demo@example.com');
@@ -48,7 +52,7 @@ void main() {
       $,
     ) async {
       requireEnv({'EMAIL': _env_EMAIL, 'PASSWORD': _env_PASSWORD});
-      final launchContext = LaunchContext(locale: 'en');
+      LaunchContext launchContext() => LaunchContext(locale: 'en');
       await background($, launchContext);
       // login.yaml:22  enterText: { target: login_email, text: "${env.EMAIL}" }
       await $(#login_email).enterText(_env_EMAIL);
@@ -65,7 +69,7 @@ void main() {
     patrolTest('間違ったパスワードではエラーになる', tags: ['smoke'], skip: notOnPlatform, (
       $,
     ) async {
-      final launchContext = LaunchContext(locale: 'en');
+      LaunchContext launchContext() => LaunchContext(locale: 'en');
       await background($, launchContext);
       // login.yaml:34  step: { name: log_in, email: user@example.com, password: wrong }
       await auth_steps.logIn($, email: 'user@example.com', password: 'wrong');
@@ -78,7 +82,7 @@ void main() {
     patrolTest('メールアドレスが空だとエラーになる', tags: ['smoke'], skip: notOnPlatform, (
       $,
     ) async {
-      final launchContext = LaunchContext(locale: 'en');
+      LaunchContext launchContext() => LaunchContext(locale: 'en');
       await background($, launchContext);
       // login.yaml:43  tap: login_submit
       await $(#login_submit).tap();
@@ -90,7 +94,7 @@ void main() {
       $,
     ) async {
       requireEnv({'EMAIL': _env_EMAIL, 'PASSWORD': _env_PASSWORD});
-      final launchContext = LaunchContext(locale: 'en');
+      LaunchContext launchContext() => LaunchContext(locale: 'en');
       await background($, launchContext);
       // login.yaml:48  enterText: { target: login_email, text: typo@example.com }
       await $(#login_email).enterText('typo@example.com');
@@ -122,7 +126,7 @@ void main() {
       $,
     ) async {
       requireEnv({'EMAIL': _env_EMAIL});
-      final launchContext = LaunchContext(locale: 'en');
+      LaunchContext launchContext() => LaunchContext(locale: 'en');
       await background($, launchContext);
       // login.yaml:73  enterText: { target: login_email, text: "${env.EMAIL}" }
       await $(#login_email).enterText(_env_EMAIL);

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
@@ -80,9 +81,8 @@ class PresetFunction {
   final String? description;
 
   /// Whether its body calls `wrapApp`, which `app.launch: main` cannot
-  /// apply. Read from the source text, so a call hidden in another
-  /// function is missed; the runtime check in `LaunchContext.expectWrapped`
-  /// still catches it.
+  /// apply. Read from the syntax tree, so a call made in another function
+  /// is missed; `LaunchContext.expectWrapped` still catches it at run time.
   final bool wrapsApp;
 
   String get location => '$file:$line';
@@ -491,8 +491,26 @@ PresetFunction? _readPreset(
     file: relative,
     line: file.getLine(decl.name.offset) + 1,
     description: _stringArgument(args, named: 'description'),
-    wrapsApp: decl.functionExpression.body.toSource().contains('wrapApp'),
+    wrapsApp: _callsWrapApp(decl.functionExpression.body),
   );
+}
+
+/// Whether [body] calls a method named `wrapApp`, as in
+/// `ctx.wrapApp(...)`. The text in a string or comment does not count.
+bool _callsWrapApp(FunctionBody body) {
+  final finder = _WrapAppFinder();
+  body.accept(finder);
+  return finder.found;
+}
+
+class _WrapAppFinder extends RecursiveAstVisitor<void> {
+  var found = false;
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'wrapApp') found = true;
+    super.visitMethodInvocation(node);
+  }
 }
 
 LaunchFunction? _readLaunch(

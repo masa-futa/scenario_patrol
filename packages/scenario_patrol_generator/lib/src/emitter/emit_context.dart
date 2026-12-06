@@ -33,10 +33,13 @@ class EmitContext {
         : 'LaunchContext(locale: ${dartString(locale)})';
   }
 
-  /// Import URIs, mapped to their prefix (null for none).
-  final Map<String, String?> imports = {};
+  /// Imports as (URI, prefix) pairs, the prefix null for none. One URI can
+  /// be imported more than once, with different prefixes: a project file
+  /// can hold both a preset (imported with a prefix) and the app widget of
+  /// `app.launch: widget` (imported as configured).
+  final Set<(String, String?)> imports = {};
 
-  void addImport(String uri, {String? prefix}) => imports[uri] = prefix;
+  void addImport(String uri, {String? prefix}) => imports.add((uri, prefix));
 
   final Map<String, String> _projectPrefixes = {};
 
@@ -68,7 +71,7 @@ class EmitContext {
 
   bool _prefixAvailable(String prefix) =>
       !_projectPrefixes.containsValue(prefix) &&
-      !imports.containsValue(prefix) &&
+      !imports.any((i) => i.$2 == prefix) &&
       !_takenNames.contains(prefix);
 
   /// Names a prefix cannot be or must not shadow: Dart reserved words,
@@ -78,7 +81,7 @@ class EmitContext {
   static const _takenNames = {
     // Generated code
     'app', 'background', 'teardown', 'main', 'group', 'expect',
-    'notOnPlatform',
+    'notOnPlatform', 'launchContext', 'presetContext', 'context',
     // Reserved words
     'assert', 'break', 'case', 'catch', 'class', 'const', 'continue',
     'default', 'do', 'else', 'enum', 'extends', 'false', 'final', 'finally',

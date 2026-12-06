@@ -1044,7 +1044,115 @@ scenarios:
         code.indexOf('presets.signedIn('),
         lessThan(code.indexOf('presets.seeded(')),
       );
-      expect(code, contains('launchContext.expectWrapped();'));
+      expect(code, contains('context.expectWrapped();'));
+    });
+
+    test('teardown can launch in a file that uses presets', () {
+      presets(seeded);
+      final result = run('''
+feature: Sample
+teardown:
+  - launch
+scenarios:
+  - name: one
+    given: [seeded]
+    steps:
+      - launch
+''');
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(
+        code,
+        contains(
+          'Future<void> teardown(\n'
+          '      PatrolIntegrationTester \$,\n'
+          '      LaunchContext Function() launchContext,\n',
+        ),
+      );
+      expect(code, contains('await teardown(\$, launchContext);'));
+    });
+
+    test('a scenario without presets launches with a new context', () {
+      presets(seeded);
+      final code = run('''
+feature: Sample
+background:
+  - launch
+scenarios:
+  - name: with
+    given: [seeded]
+    steps:
+      - launch
+  - name: without
+    steps:
+      - launch
+''').tests.values.single;
+      final without = code.substring(code.indexOf("'without'"));
+      expect(
+        without,
+        contains('LaunchContext launchContext() => LaunchContext();'),
+      );
+      expect(without, isNot(contains('presetContext')));
+    });
+
+    test('a preset file can also hold the app widget', () {
+      presets('''
+$seeded
+class App {
+  const App();
+}
+''');
+      final result = run(
+        '''
+feature: Sample
+scenarios:
+  - name: one
+    given: [seeded]
+    steps:
+      - launch
+''',
+        config: '''
+app:
+  launch: widget
+  import: ../steps/presets.dart
+  widget: const App()
+''',
+      );
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      // The same file, once with the preset's prefix, once as configured.
+      expect(code, contains("import '../steps/presets.dart';"));
+      expect(code, contains("import '../steps/presets.dart' as presets;"));
+    });
+
+    test('wrapApp in a string does not count as a call', () {
+      presets('''
+@ScenarioPreset('quiet')
+Future<void> quiet(PresetContext ctx) async {
+  print('wrapApp is not used');
+}
+''');
+      final result = run(
+        '''
+feature: Sample
+scenarios:
+  - name: one
+    given: [quiet]
+    steps:
+      - launch
+''',
+        config: '''
+app:
+  launch: main
+  import: package:shop/main.dart
+''',
+      );
+      expect(errors(result), isEmpty);
+      // A call made elsewhere is still caught at run time.
+      expect(
+        result.tests.values.single,
+        contains('launchContext().expectWrapped();'),
+      );
     });
 
     test('reports an unknown preset with a close name', () {

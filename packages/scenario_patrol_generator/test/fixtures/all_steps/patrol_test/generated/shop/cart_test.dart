@@ -28,16 +28,22 @@ void main() {
 
     Future<void> background(
       PatrolIntegrationTester $,
-      LaunchContext launchContext,
+      LaunchContext Function() launchContext,
     ) async {
       // cart.yaml:9  launch
-      await launch.startApp($, launchContext);
-      launchContext.expectWrapped();
+      {
+        final context = launchContext();
+        await launch.startApp($, context);
+        context.expectWrapped();
+      }
       // cart.yaml:10  permission: allow
       await handlePermission($, PermissionAnswer.allow);
     }
 
-    Future<void> teardown(PatrolIntegrationTester $) async {
+    Future<void> teardown(
+      PatrolIntegrationTester $,
+      LaunchContext Function() launchContext,
+    ) async {
       // cart.yaml:13  step: clear_cart
       await cart_steps.clearCart($);
     }
@@ -46,12 +52,13 @@ void main() {
       $,
     ) async {
       requireEnv({'PRODUCT': _env_PRODUCT, 'USER_NAME': _env_USER_NAME});
-      final launchContext = LaunchContext();
+      final presetContext = LaunchContext();
+      LaunchContext launchContext() => presetContext;
       try {
         // given: signed_in
-        await presets.signedIn(PresetContext(launchContext));
+        await presets.signedIn(PresetContext(presetContext));
         // given: cart_has_items
-        await presets.cartHasItems(PresetContext(launchContext));
+        await presets.cartHasItems(PresetContext(presetContext));
         await background($, launchContext);
         // cart.yaml:20  tap: checkout
         await $(#checkout).tap();
@@ -123,7 +130,7 @@ void main() {
         // cart.yaml:56  permission: deny
         await handlePermission($, PermissionAnswer.deny);
       } finally {
-        await teardown($);
+        await teardown($, launchContext);
       }
     });
 
@@ -131,10 +138,11 @@ void main() {
       $,
     ) async {
       requireEnv({'PRODUCT': _env_PRODUCT});
-      final launchContext = LaunchContext();
+      final presetContext = LaunchContext();
+      LaunchContext launchContext() => presetContext;
       try {
         // given: signed_in
-        await presets.signedIn(PresetContext(launchContext));
+        await presets.signedIn(PresetContext(presetContext));
         await background($, launchContext);
         // cart.yaml:60  longPress: item_card
         await $(#item_card).longPress();
@@ -190,7 +198,7 @@ void main() {
         // cart.yaml:92  log: "Checked out: it's done"
         $.log('Checked out: it\'s done');
       } finally {
-        await teardown($);
+        await teardown($, launchContext);
       }
     });
 
@@ -201,10 +209,11 @@ void main() {
       config: _config,
       ($) async {
         requireEnv({'PRODUCT': _env_PRODUCT});
-        final launchContext = LaunchContext();
+        final presetContext = LaunchContext();
+        LaunchContext launchContext() => presetContext;
         try {
           // given: signed_in
-          await presets.signedIn(PresetContext(launchContext));
+          await presets.signedIn(PresetContext(presetContext));
           await background($, launchContext);
           // cart.yaml:97  nativeTap: Agree and continue
           await $.platform.mobile.tap(
@@ -316,7 +325,7 @@ void main() {
           // cart.yaml:130  platform: { swipeBack: { dy: 0.3 } }
           await $.platform.mobile.swipeBack(dy: 0.3);
         } finally {
-          await teardown($);
+          await teardown($, launchContext);
         }
       },
     );
@@ -327,10 +336,11 @@ void main() {
       skip: !isOnPlatform({ScenarioPlatform.android}),
       config: _config,
       ($) async {
-        final launchContext = LaunchContext();
+        final presetContext = LaunchContext();
+        LaunchContext launchContext() => presetContext;
         try {
           // given: signed_in
-          await presets.signedIn(PresetContext(launchContext));
+          await presets.signedIn(PresetContext(presetContext));
           await background($, launchContext);
           // cart.yaml:135  pressBack
           await $.platform.android.pressBack();
@@ -345,7 +355,7 @@ void main() {
             ),
           );
         } finally {
-          await teardown($);
+          await teardown($, launchContext);
         }
       },
     );
@@ -356,10 +366,11 @@ void main() {
       skip: !isOnPlatform({ScenarioPlatform.ios}),
       config: _config,
       ($) async {
-        final launchContext = LaunchContext();
+        final presetContext = LaunchContext();
+        LaunchContext launchContext() => presetContext;
         try {
           // given: signed_in
-          await presets.signedIn(PresetContext(launchContext));
+          await presets.signedIn(PresetContext(presetContext));
           await background($, launchContext);
           // cart.yaml:144  platform: closeHeadsUpNotification
           await $.platform.ios.closeHeadsUpNotification();
@@ -368,7 +379,7 @@ void main() {
             timeout: Duration(seconds: 3),
           );
         } finally {
-          await teardown($);
+          await teardown($, launchContext);
         }
       },
     );
@@ -380,10 +391,11 @@ void main() {
       config: _config,
       ($) async {
         requireEnv({'PRODUCT': _env_PRODUCT});
-        final launchContext = LaunchContext();
+        final presetContext = LaunchContext();
+        LaunchContext launchContext() => presetContext;
         try {
           // given: signed_in
-          await presets.signedIn(PresetContext(launchContext));
+          await presets.signedIn(PresetContext(presetContext));
           await background($, launchContext);
           // cart.yaml:150  step: clear_cart
           await cart_steps.clearCart($);
@@ -404,7 +416,7 @@ void main() {
             sizes: ['S', 'M'],
           );
         } finally {
-          await teardown($);
+          await teardown($, launchContext);
         }
       },
     );
@@ -413,16 +425,20 @@ void main() {
     patrolTest('skipped for now', tags: ['cart'], skip: true, config: _config, (
       $,
     ) async {
-      final launchContext = LaunchContext();
+      final presetContext = LaunchContext();
+      LaunchContext launchContext() => presetContext;
       try {
         // given: signed_in
-        await presets.signedIn(PresetContext(launchContext));
+        await presets.signedIn(PresetContext(presetContext));
         await background($, launchContext);
         // cart.yaml:166  launch
-        await launch.startApp($, launchContext);
-        launchContext.expectWrapped();
+        {
+          final context = launchContext();
+          await launch.startApp($, context);
+          context.expectWrapped();
+        }
       } finally {
-        await teardown($);
+        await teardown($, launchContext);
       }
     });
   });
