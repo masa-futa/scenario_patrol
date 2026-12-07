@@ -281,17 +281,21 @@ FlowLibrary _loadFlows(
 }
 
 /// Scenario files: YAML files under `paths.scenarios`, except flow files
-/// when `paths.flows` is inside it.
+/// when `paths.flows` is inside it. (When `paths.scenarios` is inside
+/// `paths.flows` instead, the flows leave the scenarios out; see
+/// flowFiles.)
 List<String> _scenarioFiles(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.scenarios));
   if (!dir.existsSync()) return const [];
-  final flows = config.flows;
+  final flows = p.posix.isWithin(config.scenarios, config.flows)
+      ? config.flows
+      : null;
   return [
     for (final entity in dir.listSync(recursive: true))
       if (entity is File && RegExp(r'\.ya?ml$').hasMatch(entity.path))
         if (p.relative(entity.path, from: config.root).replaceAll(r'\', '/')
             case final path
-            when flows == config.scenarios || !p.posix.isWithin(flows, path))
+            when flows == null || !p.posix.isWithin(flows, path))
           path,
   ]..sort();
 }

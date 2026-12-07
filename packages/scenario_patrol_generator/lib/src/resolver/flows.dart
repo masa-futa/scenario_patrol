@@ -221,6 +221,11 @@ class FlowLibrary {
               span: spanOf(item),
             );
             ok = false;
+          } else if (value == 'flow') {
+            // `flow` names the flow in `include`, so it cannot be an
+            // argument too.
+            diags.error(msg.flowParamReserved(value), span: spanOf(item));
+            ok = false;
           } else if (paramNodes.containsKey(value)) {
             diags.error(msg.duplicateFlowParam(value), span: spanOf(item));
             ok = false;
@@ -303,22 +308,48 @@ List<String> flowFiles(ScenarioPatrolConfig config) {
 /// every scenario that includes it (directly or through other flows), and
 /// the parameters some caller passes a `--dart-define` value to.
 class FlowUse {
-  /// Null means every platform.
+  /// Every platform some caller runs on; null means every platform. The
+  /// generated function is checked against these, since every caller runs
+  /// the same code.
   Set<Platform>? platforms = {};
   final Set<String> secret = {};
 
-  /// Adds [more] (null: every platform). Returns whether anything changed.
+  /// The platforms of each scenario that includes the flow, by [_key]. The
+  /// flow is also checked against each of them: a check that "every
+  /// platform" passes, such as native steps in a web scenario, must not
+  /// pass because another scenario has no `platforms`.
+  final Map<String, Set<Platform>?> callers = {};
+
+  static String _key(Set<Platform>? platforms) => platforms == null
+      ? '*'
+      : ([for (final p in platforms) p.name]..sort()).join(',');
+
+  /// Adds the platforms of one caller (null: every platform). Returns
+  /// whether anything changed.
   bool addPlatforms(Set<Platform>? more) {
+    var changed = false;
+    final key = _key(more);
+    if (!callers.containsKey(key)) {
+      callers[key] = more == null ? null : {...more};
+      changed = true;
+    }
     final current = platforms;
-    if (current == null) return false;
+    if (current == null) return changed;
     if (more == null) {
       platforms = null;
       return true;
     }
     final before = current.length;
     current.addAll(more);
-    return current.length != before;
+    return changed || current.length != before;
   }
+
+  /// The callers' platform sets other than [platforms] itself, in a fixed
+  /// order.
+  List<Set<Platform>?> get otherCallers => [
+    for (final key in callers.keys.toList()..sort())
+      if (key != _key(platforms)) callers[key],
+  ];
 }
 
 /// Works out, for one test file, which flows it needs and how each is
@@ -352,7 +383,11 @@ Map<String, FlowUse> flowUses(
     final name = pending.removeLast();
     final use = uses[name]!;
     for (final site in library.flows[name]!.includes) {
-      if (add(site, use.platforms, use.secret)) pending.add(site.flow);
+      var changed = false;
+      for (final platforms in [...use.callers.values]) {
+        changed |= add(site, platforms, use.secret);
+      }
+      if (changed) pending.add(site.flow);
     }
   }
   return {for (final name in uses.keys.toList()..sort()) name: uses[name]!};

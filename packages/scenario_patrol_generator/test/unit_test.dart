@@ -1574,6 +1574,52 @@ scenarios:
       expect(result.tests.values.single, contains(r"$(shownText('Welcome'))"));
     });
 
+    test('a scenario for some platforms is checked even if another is not', () {
+      flow('native', 'flow: native\nsteps:\n  - nativeTap: Allow\n');
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: everywhere
+    steps:
+      - include: native
+  - name: web
+    platforms: [web]
+    steps:
+      - include: native
+''',
+      });
+      expect(errors(result), [ja.nativeNotOnPlatform('nativeTap', 'web')]);
+    });
+
+    test('flow is not a parameter name', () {
+      flow('odd', 'flow: odd\nparams: [flow]\nsteps:\n  - launch\n');
+      final result = run({
+        'a':
+            'feature: A\nscenarios:\n  - name: s\n    steps:\n'
+            '      - include: { flow: odd }\n',
+      });
+      expect(errors(result), [ja.flowParamReserved('flow')]);
+    });
+
+    test('scenarios under the flows directory are still scenarios', () {
+      write('scenario_patrol.yaml', '''
+paths:
+  scenarios: e2e/flows/cases
+  flows: e2e/flows
+''');
+      flow('start', 'flow: start\nsteps:\n  - launch\n');
+      write(
+        'e2e/flows/cases/a.yaml',
+        'feature: A\nscenarios:\n  - name: s\n    steps:\n'
+            '      - include: start\n',
+      );
+      final result = runPipeline(dir.path);
+      expect(errors(result), isEmpty);
+      expect(warnings(result), isEmpty);
+      expect(result.tests.keys, ['patrol_test/generated/a_test.dart']);
+    });
+
     test('circular includes are an error', () {
       flow('a', 'flow: a\nsteps:\n  - include: a\n');
       final result = run({

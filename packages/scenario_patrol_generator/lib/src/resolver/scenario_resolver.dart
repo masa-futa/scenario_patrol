@@ -270,6 +270,11 @@ class ScenarioResolver {
         _context(read, use.platforms),
         flow.source,
       );
+      // Checked once more for each scenario's own platforms, for what the
+      // union above lets through; only the problems are kept.
+      for (final platforms in use.otherCallers) {
+        _steps(flow.steps, 'steps', _context(read, platforms), flow.source);
+      }
       diags.addAllNew(own);
       if (own.hasErrors) {
         ok = false;

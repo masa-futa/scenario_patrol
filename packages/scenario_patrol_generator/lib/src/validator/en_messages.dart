@@ -449,6 +449,9 @@ class EnMessages implements Messages {
   String duplicateFlowParam(String name) =>
       'The parameter "$name" is written twice.';
   @override
+  String flowParamReserved(String name) =>
+      '"$name" is the key that names the flow in include, so it cannot be a parameter name. Choose another name.';
+  @override
   String flowUnreadable(String path, String reason) =>
       'Cannot read the flow file $path ($reason).';
   @override

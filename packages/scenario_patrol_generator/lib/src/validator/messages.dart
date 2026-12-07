@@ -182,6 +182,7 @@ abstract class Messages {
   String get flowParamsValue;
   String flowParamFormat(String name);
   String duplicateFlowParam(String name);
+  String flowParamReserved(String name);
   String flowUnreadable(String path, String reason);
   String circularInclude(String chain);
   String unknownFlow(String name, String dir);
@@ -637,6 +638,9 @@ class JaMessages implements Messages {
       'パラメーター名 "$name" は英字・数字・_ で、数字以外から始めてください（例: email）。';
   @override
   String duplicateFlowParam(String name) => 'パラメーター "$name" が 2 回書かれています。';
+  @override
+  String flowParamReserved(String name) =>
+      '"$name" は include でフロー名を書くキーなので、パラメーター名には使えません。別の名前にしてください。';
   @override
   String flowUnreadable(String path, String reason) =>
       'フローファイル $path を読めません（$reason）。';
