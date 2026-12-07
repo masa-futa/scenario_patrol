@@ -6,6 +6,7 @@ import 'package:watcher/watcher.dart';
 
 import '../config/config.dart';
 import '../schema/schema.dart' show schemaPath;
+import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 
 /// What one generation run reports back to [GenerateWatcher].
@@ -43,7 +44,8 @@ class WatchOptions {
 }
 
 /// Regenerates when a file generation reads changes: scenarios, flows, the
-/// identifier catalog, custom steps, presets and the launch function,
+/// identifier catalog, custom steps, presets and the launch function, the
+/// app's `lib/` (widget classes for the `type` selector),
 /// `scenario_patrol.yaml` and `pubspec.lock` (which decides the patrol
 /// version).
 ///
@@ -55,8 +57,9 @@ class GenerateWatcher {
     required this.root,
     required this.generate,
     required this.out,
+    IOSink? err,
     this.options = const WatchOptions(),
-  });
+  }) : err = err ?? out;
 
   /// Absolute path of the project root.
   final String root;
@@ -64,10 +67,17 @@ class GenerateWatcher {
   /// Runs `generate` once, printing its diagnostics.
   final WatchRun Function() generate;
   final IOSink out;
+
+  /// Where a run that could not finish is reported.
+  final IOSink err;
   final WatchOptions options;
 
   final _subscriptions = <StreamSubscription<Object>>[];
   Set<String> _watched = {};
+
+  /// Directories and files the last run reads that did not exist when the
+  /// watchers were set up: creating one of their parents matters.
+  Set<String> _missing = {};
   ScenarioPatrolConfig? _config;
   Messages get _msg => (_config ?? ScenarioPatrolConfig(root: root)).messages;
 
@@ -118,10 +128,26 @@ class GenerateWatcher {
   Future<void> _generate() async {
     _running = true;
     try {
-      final result = generate();
+      // What the files were before the run, to find changes made before
+      // new watchers were ready (#74).
+      final before = _snapshot(_loadConfig());
+      WatchRun result;
+      try {
+        result = generate();
+      } on Exception catch (e) {
+        // A file removed while the run read it (a `git checkout`), for
+        // example: say so and wait for the next change.
+        err.writeln(_msg.watchRunFailed(_reason(e)));
+        result = WatchRun(ok: false, config: _config ?? _loadConfig());
+      }
       _config = result.config;
       if (!result.ok) out.writeln(_msg.watchKept);
-      if (!_stopped) await _watch(result.config);
+      if (!_stopped && await _watch(result.config)) {
+        final after = _snapshot(result.config);
+        for (final path in {...before.keys, ...after.keys}) {
+          if (before[path] != after[path]) changed(path);
+        }
+      }
       options.onRun?.call(result);
     } finally {
       _running = false;
@@ -149,17 +175,62 @@ class GenerateWatcher {
     return 0;
   }
 
-  /// Watches the directories [config] reads from. Runs after every run, as
-  /// a changed `scenario_patrol.yaml` may move them.
-  Future<void> _watch(ScenarioPatrolConfig config) async {
-    final recursive = <String>{};
+  ScenarioPatrolConfig _loadConfig() =>
+      ScenarioPatrolConfig.load(root, Diagnostics());
+
+  static String _reason(Exception e) => e is FileSystemException
+      ? [e.path, e.osError?.message ?? e.message].whereType<String>().join(': ')
+      : e.toString();
+
+  /// The directories [config] reads from, recursively.
+  static List<String> _readDirs(ScenarioPatrolConfig config) => [
     for (final dir in [
       config.scenarios,
       config.flows,
       ...config.dartSearchDirs,
-    ]) {
-      recursive.add(p.posix.normalize(dir));
+      // The app's widget classes, for the `type` selector.
+      'lib',
+    ])
+      p.posix.normalize(dir),
+  ];
+
+  /// Modification time and size of every file a run reads, by path.
+  Map<String, String> _snapshot(ScenarioPatrolConfig config) {
+    final files = <String, String>{};
+    void add(File file) {
+      final path = _relative(file.path);
+      if (!_relevantFor(config, path)) return;
+      try {
+        final stat = file.statSync();
+        if (stat.type == FileSystemEntityType.notFound) return;
+        files[path] = '${stat.modified.microsecondsSinceEpoch} ${stat.size}';
+      } on FileSystemException {
+        // Gone again: not there either way.
+      }
     }
+
+    for (final path in [configFileName, 'pubspec.lock', config.ids]) {
+      add(File(config.abs(path)));
+    }
+    for (final dir in _readDirs(config)) {
+      final d = Directory(config.abs(dir));
+      if (!d.existsSync()) continue;
+      try {
+        for (final entity in d.listSync(recursive: true, followLinks: false)) {
+          if (entity is File) add(entity);
+        }
+      } on FileSystemException {
+        // Unreadable: the run reports it.
+      }
+    }
+    return files;
+  }
+
+  /// Watches the directories [config] reads from. Runs after every run, as
+  /// a changed `scenario_patrol.yaml` may move them. Returns whether new
+  /// watchers were set up.
+  Future<bool> _watch(ScenarioPatrolConfig config) async {
+    final recursive = _readDirs(config).toSet();
     // A directory inside another is watched with it.
     recursive.removeWhere(
       (d) =>
@@ -169,28 +240,44 @@ class GenerateWatcher {
       (d) => d == '.' || d == path || p.posix.isWithin(d, path),
     );
 
+    bool exists(String dir) => Directory(config.abs(dir)).existsSync();
+    // The closest directory of [path] that exists.
+    String existingParent(String path) {
+      var dir = p.posix.dirname(path);
+      while (dir != '.' && !exists(dir)) {
+        dir = p.posix.dirname(dir);
+      }
+      return dir;
+    }
+
     // Files outside those, and directories that do not exist yet, are seen
-    // from their parent: only its own entries.
+    // from the closest directory that exists: only its own entries. A
+    // created parent is a change (see _relevantFor), and the run after it
+    // watches one level further.
     final flat = <String>{'.'};
-    final ids = p.posix.dirname(config.ids);
-    if (!covered(ids)) flat.add(ids);
+    final missing = <String>{};
     final existing = <String>{};
     for (final dir in recursive) {
-      if (Directory(config.abs(dir)).existsSync()) {
+      if (exists(dir)) {
         existing.add(dir);
       } else {
-        flat.add(p.posix.dirname(dir));
+        missing.add(dir);
+        flat.add(existingParent(dir));
       }
     }
-    flat.removeWhere(
-      (d) => covered(d) || !Directory(config.abs(d)).existsSync(),
-    );
+    if (!covered(config.ids)) {
+      final parent = existingParent(config.ids);
+      flat.add(parent);
+      if (parent != p.posix.dirname(config.ids)) missing.add(config.ids);
+    }
+    flat.removeWhere((d) => covered(d) || !exists(d));
+    _missing = missing;
 
     final wanted = {
       for (final d in existing) 'r:$d',
       for (final d in flat) 'f:$d',
     };
-    if (_sameSet(wanted, _watched)) return;
+    if (_sameSet(wanted, _watched)) return false;
     await _unwatch();
     _watched = wanted;
     for (final dir in existing) {
@@ -213,6 +300,7 @@ class GenerateWatcher {
         }, onError: (Object _) {}),
       );
     }
+    return true;
   }
 
   Future<void> _unwatch() async {
@@ -241,21 +329,25 @@ class GenerateWatcher {
 
   /// Whether a change to [path] can change what `generate` produces. The
   /// files it writes do not, or every run would start another.
-  bool _relevant(String path) {
-    final config = _config ?? ScenarioPatrolConfig(root: root);
+  bool _relevant(String path) =>
+      _relevantFor(_config ?? ScenarioPatrolConfig(root: root), path);
+
+  bool _relevantFor(ScenarioPatrolConfig config, String path) {
     if (path == configFileName || path == 'pubspec.lock') return true;
     if (path == config.ids) return true;
     if (path == config.idsDart || path == schemaPath) return false;
-    if (_under(config.output, path)) return false;
-    // A directory that was created, deleted or renamed.
-    for (final dir in [
-      config.scenarios,
-      config.flows,
-      ...config.dartSearchDirs,
-    ]) {
-      if (p.posix.normalize(dir) == path) return true;
-    }
     final name = p.posix.basename(path);
+    // Generated tests. Only them: the output directory may hold inputs
+    // too (`output: .`).
+    if (_under(config.output, path) && name.endsWith('_test.dart')) {
+      return false;
+    }
+    // A directory that was created, deleted or renamed, or a parent of one
+    // that did not exist.
+    for (final dir in _readDirs(config)) {
+      if (dir == path) return true;
+    }
+    if (_missing.any((m) => p.posix.isWithin(path, m))) return true;
     // Hidden files: editors' swap files and the copies a run moves aside.
     if (name.startsWith('.')) return false;
     if (RegExp(r'\.ya?ml$').hasMatch(name) &&
@@ -263,7 +355,7 @@ class GenerateWatcher {
       return true;
     }
     if (name.endsWith('.dart')) {
-      return config.dartSearchDirs.any((d) => _under(d, path));
+      return [...config.dartSearchDirs, 'lib'].any((d) => _under(d, path));
     }
     return false;
   }

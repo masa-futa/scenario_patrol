@@ -119,6 +119,66 @@ void main() {
     expect(severe.first.message, contains('e2e/test_ids.yaml'));
   });
 
+  test('builds again after a change, also with output: .', () async {
+    file('scenario_patrol.yaml').writeAsStringSync('paths:\n  output: .\n');
+    // One builder for both builds, like build_runner watch.
+    final builder = ScenarioPatrolBuilder(root: dir.path);
+    Future<void> buildWith(String text) async {
+      await testBuilder(
+        builder,
+        sources(),
+        rootPackage: 'shop',
+        outputs: {
+          'shop|sample_test.dart': decodedMatches(contains("'$text'")),
+          'shop|checkout/pay_test.dart': isNotEmpty,
+          'shop|lib/test_ids.g.dart': isNotEmpty,
+        },
+      );
+    }
+
+    String scenario(String text) =>
+        'feature: S\nscenarios:\n'
+        '  - name: s\n    steps:\n      - launch\n      - tap: $text\n';
+    file('e2e/scenarios/sample.yaml').writeAsStringSync(scenario('Pay'));
+    await buildWith('Pay');
+    file('e2e/scenarios/sample.yaml').writeAsStringSync(scenario('Buy'));
+    await buildWith('Buy');
+  });
+
+  test('reports errors in a scenario whose step does not run', () async {
+    file('e2e/scenarios/checkout/pay.yaml').writeAsStringSync(
+      'feature: Pay\nscenarios:\n'
+      '  - name: pays\n    steps:\n      - launch\n      - tapp: Pay\n',
+    );
+    final logs = <LogRecord>[];
+    await testBuilder(
+      ScenarioPatrolBuilder(root: dir.path),
+      sources(),
+      rootPackage: 'shop',
+      // Like `generate_for` leaving the file out.
+      generateFor: {r'shop|$package$', 'shop|e2e/scenarios/sample.yaml'},
+      outputs: {
+        'shop|patrol_test/generated/sample_test.dart': isNotEmpty,
+        'shop|lib/test_ids.g.dart': isNotEmpty,
+      },
+      onLog: logs.add,
+    );
+    expect(logs.where((l) => l.level >= Level.SEVERE).map((l) => l.message), [
+      contains('e2e/scenarios/checkout/pay.yaml:6:9'),
+    ]);
+  });
+
+  test('a file name with a space is still a scenario file', () async {
+    file('e2e/scenarios/bad name.yaml').writeAsStringSync('scenarios: [\n');
+    final result = runPipeline(dir.path, partial: true);
+    expect(result.ok, isFalse);
+    expect(
+      result.tests.keys,
+      contains('patrol_test/generated/sample_test.dart'),
+    );
+    expect(result.ids, isNotNull);
+  });
+
   test('says so when no scenario is in the sources', () async {
     final logs = await build(
       sources(include: (path) => !path.startsWith('e2e/scenarios/')),

@@ -72,10 +72,11 @@ class ScenarioPatrolBuilder implements Builder {
     final input = buildStep.inputId;
 
     if (input.path == r'$package$') {
-      // What no scenario step reports: everything that is not about a
-      // scenario build_runner sees.
+      // Every problem is reported here, once: a scenario's own step may
+      // not run at all (`generate_for`), and its errors must still fail
+      // the build.
       for (final d in result.diags.sorted) {
-        if (!read.scenarios.contains(_fileOf(d))) _log(d, result);
+        _log(d, result);
       }
       if (read.scenarios.isEmpty && result.files > 0) {
         log.warning(
@@ -99,13 +100,10 @@ class ScenarioPatrolBuilder implements Builder {
       return;
     }
 
-    for (final d in result.diags.sorted) {
-      if (_fileOf(d) == input.path) _log(d, result);
-    }
     final output = testPathFor(result.config, input.path);
-    // Nothing is written for a scenario with errors (reported above), for
-    // any when the errors are outside scenarios (reported by the package
-    // step), or for a flow inside the scenarios.
+    // Nothing is written for a scenario with errors, for any when the
+    // errors are outside scenarios (both reported by the package step), or
+    // for a flow inside the scenarios.
     final test = result.tests[output];
     if (test == null) return;
     // Paths changed since build_runner started: the declared output is
@@ -125,8 +123,6 @@ class ScenarioPatrolBuilder implements Builder {
     }
   }
 
-  static String? _fileOf(Diagnostic d) => d.span?.sourceUrl?.path ?? d.path;
-
   /// Reads, through build_runner, every file the pipeline reads, so that
   /// build_runner runs the step again when one changes. Files outside the
   /// target's `sources` cannot be read this way: the pipeline still reads
@@ -134,13 +130,6 @@ class ScenarioPatrolBuilder implements Builder {
   Future<_Read> _read(BuildStep step) async {
     final package = step.inputId.package;
     final c = config;
-    final output = p.posix.normalize(c.output);
-    bool skip(String path) =>
-        path == c.idsDart ||
-        output == '.' ||
-        path == output ||
-        p.posix.isWithin(output, path);
-
     final globs = <String>[
       configFileName,
       'pubspec.lock',
@@ -148,27 +137,35 @@ class ScenarioPatrolBuilder implements Builder {
       '${_prefix(c.scenarios)}**.{yaml,yml}',
       '${_prefix(c.flows)}**.{yaml,yml}',
       for (final dir in c.dartSearchDirs) '${_prefix(dir)}**.dart',
+      // The app's widget classes, for the `type` selector.
+      'lib/**.dart',
     ];
     final ids = <AssetId>{};
     for (final glob in globs) {
       await for (final id in step.findAssets(Glob(glob))) {
-        if (!skip(id.path)) ids.add(id);
+        ids.add(id);
       }
     }
-    final sorted = ids.toList()..sort((a, b) => a.path.compareTo(b.path));
-    final key = StringBuffer();
-    final scenarios = <String>{};
     final scenarioFiles = RegExp(r'\.ya?ml$');
+    final scenariosDir = p.posix.normalize(c.scenarios);
     final flows = p.posix.normalize(c.flows);
+    final scenarios = <String>{
+      for (final id in ids)
+        if (scenarioFiles.hasMatch(id.path) &&
+            (scenariosDir == '.' || p.posix.isWithin(scenariosDir, id.path)) &&
+            !(flows != scenariosDir && p.posix.isWithin(flows, id.path)))
+          id.path,
+    };
+    // This builder's own outputs are left out: a step must not read
+    // another step's output. Only them, as the output directory can hold
+    // inputs too (`output: .`).
+    final outputs = {c.idsDart, for (final s in scenarios) testPathFor(c, s)};
+    final sorted = ids.where((id) => !outputs.contains(id.path)).toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    final key = StringBuffer();
     for (final id in sorted) {
       if (!await step.canRead(id)) continue;
       key.writeln('${id.path} ${await step.digest(id)}');
-      final scenariosDir = p.posix.normalize(c.scenarios);
-      if (scenarioFiles.hasMatch(id.path) &&
-          (scenariosDir == '.' || p.posix.isWithin(scenariosDir, id.path)) &&
-          !(flows != scenariosDir && p.posix.isWithin(flows, id.path))) {
-        scenarios.add(id.path);
-      }
     }
     // `package` keeps two packages' runs apart (one builder per package).
     return _Read('$package\n$key', scenarios);
@@ -179,6 +176,6 @@ class _Read {
   _Read(this.key, this.scenarios);
   final String key;
 
-  /// Scenario files build_runner sees, which their own steps report on.
+  /// Scenario files build_runner sees.
   final Set<String> scenarios;
 }

@@ -201,10 +201,141 @@ void main() {
         ..changed('.scenario_patrol/schema.json')
         ..changed('e2e/scenarios/.a.yaml.swp')
         ..changed('e2e/scenarios/notes.txt')
-        ..changed('lib/main.dart')
         ..changed('README.md');
       await settle();
       expect(runCount, 1);
+    });
+  });
+
+  group('GenerateWatcher edge cases', () {
+    late Completer<void> stop;
+    late Future<int> exit;
+    late List<WatchRun> runs;
+
+    /// Starts a watcher whose runs call [generate] (by default: report
+    /// success with [config]) and waits for its first run.
+    Future<GenerateWatcher> start({
+      ScenarioPatrolConfig? config,
+      WatchRun Function(int run)? generate,
+      IOSink? err,
+    }) async {
+      stop = Completer<void>();
+      runs = [];
+      final first = Completer<void>();
+      final c = config ?? ScenarioPatrolConfig(root: dir.path);
+      var count = 0;
+      final watcher = GenerateWatcher(
+        root: dir.path,
+        out: IOSink(_Capture()),
+        err: err,
+        options: WatchOptions(
+          stop: stop.future,
+          debounce: const Duration(milliseconds: 50),
+          onRun: (r) {
+            runs.add(r);
+            if (!first.isCompleted) first.complete();
+          },
+        ),
+        generate: () {
+          count++;
+          return generate?.call(count) ?? WatchRun(ok: true, config: c);
+        },
+      );
+      exit = watcher.run();
+      await first.future;
+      return watcher;
+    }
+
+    tearDown(() async {
+      if (!stop.isCompleted) stop.complete();
+      expect(await exit, 0);
+    });
+
+    Future<void> settle() =>
+        Future<void>.delayed(const Duration(milliseconds: 200));
+
+    test('with output: . inputs still count, generated tests do not', () async {
+      final watcher = await start(
+        config: ScenarioPatrolConfig(root: dir.path, output: '.'),
+      );
+      watcher.changed('e2e/scenarios/sample_test.dart');
+      watcher.changed('login_test.dart');
+      await settle();
+      expect(runs, hasLength(1));
+      watcher.changed('e2e/scenarios/sample.yaml');
+      await settle();
+      expect(runs, hasLength(2));
+      watcher.changed('patrol_test/steps/login.dart');
+      await settle();
+      expect(runs, hasLength(3));
+    });
+
+    test('a change to the app under lib/ counts', () async {
+      final watcher = await start();
+      watcher.changed('lib/widgets/product_card.dart');
+      await settle();
+      expect(runs, hasLength(2));
+    });
+
+    test('a run that throws is reported and watching goes on', () async {
+      final err = _Capture();
+      final watcher = await start(
+        err: IOSink(err),
+        generate: (run) {
+          if (run == 1) {
+            throw const FileSystemException(
+              'Cannot open file',
+              'e2e/scenarios/gone.yaml',
+            );
+          }
+          return WatchRun(
+            ok: true,
+            config: ScenarioPatrolConfig(root: dir.path),
+          );
+        },
+      );
+      expect(runs.single.ok, isFalse);
+      await _waitFor(() => err.text.contains('e2e/scenarios/gone.yaml'));
+      watcher.changed('e2e/scenarios/sample.yaml');
+      await settle();
+      expect(runs.map((r) => r.ok), [false, true]);
+    });
+
+    test(
+      'a change made while the first run read the files is not lost',
+      () async {
+        await start(
+          generate: (run) {
+            // Saved after the run read the scenario, before the watchers
+            // were ready.
+            if (run == 1) {
+              file(
+                'e2e/scenarios/sample.yaml',
+              ).writeAsStringSync(scenarioWith('tap: During'));
+            }
+            return WatchRun(
+              ok: true,
+              config: ScenarioPatrolConfig(root: dir.path),
+            );
+          },
+        );
+        await _waitFor(() => runs.length == 2);
+      },
+    );
+
+    test('notices a directory created later', () async {
+      final config = ScenarioPatrolConfig(
+        root: dir.path,
+        ids: 'catalog/ids.yaml',
+      );
+      await start(config: config);
+      Directory(p.join(dir.path, 'catalog')).createSync();
+      await _waitFor(() => runs.length >= 2);
+      // Watchers for the new directory are ready after that run.
+      final before = runs.length;
+      await settle();
+      file('catalog/ids.yaml').writeAsStringSync('home:\n  start: Start\n');
+      await _waitFor(() => runs.length > before);
     });
   });
 }

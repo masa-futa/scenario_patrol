@@ -186,7 +186,7 @@ GenerationResult runPipeline(
   if (diags.hasErrors) {
     final inError = {
       for (final d in diags.all)
-        if (d.severity == Severity.error) d.span?.sourceUrl?.path ?? d.path,
+        if (d.severity == Severity.error) d.file,
     };
     if (!partial || !paths.toSet().containsAll(inError)) {
       return GenerationResult(config, diags, const {}, null, paths.length);

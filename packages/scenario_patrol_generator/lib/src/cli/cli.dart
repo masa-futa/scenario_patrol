@@ -164,6 +164,7 @@ class _GenerateCommand extends Command<int> {
       return GenerateWatcher(
         root: context.root,
         out: context.out,
+        err: context.err,
         options: context.watch,
         generate: () {
           final result = runPipeline(
