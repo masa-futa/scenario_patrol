@@ -200,55 +200,83 @@ e2e/scenarios/gestures.yaml:13:18 error
   13 |       - seeText: { target: login_submit }
      |                  ^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:14:15 error
-  "soon" は時間として読めません。500ms / 10s / 2m のように単位を付けて書いてください。
+e2e/scenarios/gestures.yaml:14:38 error
+  "see" には "enabled" を書けません。押せる状態かどうかは、seeEnabled（押せる）か seeDisabled（押せない・グレーアウト）で確かめてください。例: seeDisabled: reset_button
 
   13 |       - seeText: { target: login_submit }
-  14 |       - pump: soon
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
+     |                                      ^^^^^^^
+
+e2e/scenarios/gestures.yaml:14:54 error
+  "see" には "disabled" を書けません。押せる状態かどうかは、seeEnabled（押せる）か seeDisabled（押せない・グレーアウト）で確かめてください。例: seeDisabled: reset_button
+
+  13 |       - seeText: { target: login_submit }
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
+     |                                                      ^^^^^^^^
+
+e2e/scenarios/gestures.yaml:14:70 error
+  "see" に "wait" というキーはありません。
+
+  13 |       - seeText: { target: login_submit }
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
+     |                                                                      ^^^^
+
+e2e/scenarios/gestures.yaml:15:46 error
+  "seeDisabled" に "wait" というキーはありません。
+
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
+  15 |       - seeDisabled: { target: login_submit, wait: 5s }
+     |                                              ^^^^
+
+e2e/scenarios/gestures.yaml:16:15 error
+  "soon" は時間として読めません。500ms / 10s / 2m のように単位を付けて書いてください。
+
+  15 |       - seeDisabled: { target: login_submit, wait: 5s }
+  16 |       - pump: soon
      |               ^^^^
 
-e2e/scenarios/gestures.yaml:15:9 warning
+e2e/scenarios/gestures.yaml:17:9 warning
   screenshot は patrol 4.x では android と web でだけ撮れます。platforms にある ios では何もしません（iOS は patrol 5.0 から対応）。
 
-  14 |       - pump: soon
-  15 |       - screenshot: home
+  16 |       - pump: soon
+  17 |       - screenshot: home
      |         ^^^^^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:16:9 warning
+e2e/scenarios/gestures.yaml:18:9 warning
   log は値をログや成果物にそのまま書き出すので、--dart-define の値（API_TOKEN）が CI のログなどから読めるようになります。秘密の値でないことを確かめてください。
 
-  15 |       - screenshot: home
-  16 |       - log: "token: ${env.API_TOKEN}"
+  17 |       - screenshot: home
+  18 |       - log: "token: ${env.API_TOKEN}"
      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:17:9 warning
+e2e/scenarios/gestures.yaml:19:9 warning
   screenshot は値をログや成果物にそのまま書き出すので、--dart-define の値（API_TOKEN）が CI のログなどから読めるようになります。秘密の値でないことを確かめてください。
 
-  16 |       - log: "token: ${env.API_TOKEN}"
-  17 |       - screenshot: "${env.API_TOKEN}"
+  18 |       - log: "token: ${env.API_TOKEN}"
+  19 |       - screenshot: "${env.API_TOKEN}"
      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:17:9 warning
+e2e/scenarios/gestures.yaml:19:9 warning
   screenshot は patrol 4.x では android と web でだけ撮れます。platforms にある ios では何もしません（iOS は patrol 5.0 から対応）。
 
-  16 |       - log: "token: ${env.API_TOKEN}"
-  17 |       - screenshot: "${env.API_TOKEN}"
+  18 |       - log: "token: ${env.API_TOKEN}"
+  19 |       - screenshot: "${env.API_TOKEN}"
      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/gestures.yaml:18:30 error
+e2e/scenarios/gestures.yaml:20:30 error
   "enterText" はテキスト欄を識別子で探します。表示テキストでは欄は見つかりません（見つかるのはラベルなどの文字で、その中に欄はありません。欄に入力された文字は探しません）。
   テキスト欄に識別子を付けて（e2e/test_ids.yaml とアプリの Key）、target に書いてください。
 
-  17 |       - screenshot: "${env.API_TOKEN}"
-  18 |       - enterText: { target: Email, text: user@example.com }
+  19 |       - screenshot: "${env.API_TOKEN}"
+  20 |       - enterText: { target: Email, text: user@example.com }
      |                              ^^^^^
 
-e2e/scenarios/gestures.yaml:19:16 error
+e2e/scenarios/gestures.yaml:21:16 error
   "clear" はテキスト欄を識別子で探します。表示テキストでは欄は見つかりません（見つかるのはラベルなどの文字で、その中に欄はありません。欄に入力された文字は探しません）。
   テキスト欄に識別子を付けて（e2e/test_ids.yaml とアプリの Key）、target に書いてください。
 
-  18 |       - enterText: { target: Email, text: user@example.com }
-  19 |       - clear: { textContains: Search, within: { id: login_submit } }
+  20 |       - enterText: { target: Email, text: user@example.com }
+  21 |       - clear: { textContains: Search, within: { id: login_submit } }
      |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 e2e/scenarios/login.yaml:2:22 error
@@ -536,4 +564,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-エラー 69 件、警告 5 件
+エラー 73 件、警告 5 件

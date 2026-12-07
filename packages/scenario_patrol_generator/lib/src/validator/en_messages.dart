@@ -145,6 +145,9 @@ class EnMessages implements Messages {
   String get fieldByTextHint =>
       'Give the field an identifier (in e2e/test_ids.yaml and as the Key in the app) and use it as target.';
   @override
+  String seeEnabledOption(String key) =>
+      '"see" does not take "$key". Check whether an element can be used with seeEnabled (enabled) or seeDisabled (disabled, greyed out). Example: seeDisabled: reset_button';
+  @override
   String platformOnlyStep(String step, String platform) =>
       '"$step" is only available on $platform. Set the scenario\'s (or file\'s) platforms to [$platform].';
   @override
@@ -168,6 +171,9 @@ class EnMessages implements Messages {
     'notSee': 'Check that an element does not exist (does not wait)',
     'seeCount': 'Check that exactly count elements exist (does not wait)',
     'seeText': 'Check that the text an element shows equals text',
+    'seeEnabled': 'Check that a button or field is enabled (waits until it is)',
+    'seeDisabled':
+        'Check that a button or field is disabled, greyed out (waits until it is)',
     'waitUntilVisible':
         'Wait until an element is visible (for engineers; use see otherwise)',
     'waitUntilExists':

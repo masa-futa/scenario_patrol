@@ -280,6 +280,8 @@ Each step below shows the short way to write it. Steps that act on an element ta
 | `waitGone` | Wait until something disappears, such as a loading indicator or a closed dialog. Fails if it is still there after the waiting time | Yes, until it is gone | `- waitGone: Loading` |
 | `seeText` | Check the exact text an element shows, such as the value in a field or a total | Until the element appears, then reads its text once | see below |
 | `seeCount` | Check how many elements match **now** | No | see below |
+| `seeEnabled` | Check that a button, switch or field can be used | Yes, until it appears and can be used | `- seeEnabled: reset_button` |
+| `seeDisabled` | Check that a button, switch or field cannot be used: it is greyed out | Yes, until it appears and is greyed out | `- seeDisabled: reset_button` |
 
 ```yaml
 - seeText:
@@ -289,6 +291,16 @@ Each step below shows the short way to write it. Steps that act on an element ta
     target: cart_item
     count: 3
 ```
+
+`seeEnabled` and `seeDisabled` check whether an element can be used, such as a "Reset to default" button that is greyed out until you change a setting:
+
+```yaml
+- seeDisabled: reset_button
+- tap: dark_mode_switch
+- seeEnabled: reset_button
+```
+
+They read what the app tells screen readers, which Flutter's buttons, switches, checkboxes, list items and text fields always do. You can point at the element by its identifier or by the text of its label (`seeDisabled: Reset to default`). If the step says the element "has no enabled or disabled state", it is a custom widget that does not say; ask an engineer to add it (`Semantics(enabled: ...)` in the app). They wait like `see`, so a button that becomes usable a moment later (after a check with the server) passes once it does; if it never does, the step fails after the waiting time.
 
 `see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field. `seeText` does not wait for the text to change: if the element is already there and its text updates a moment later (a total being recalculated), wait for the update first. When the new text appears nowhere else on the screen, `see` it before `seeText`. Otherwise `see` may find it elsewhere and pass too early: wait for a sign that the update has finished (`waitGone` on a loading indicator), or ask an engineer for a custom step that waits for that element.
 
@@ -349,7 +361,7 @@ The editor and `steps` list the custom steps of your project with what they do a
 
 ### Waiting
 
-You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `waitGone`) and `nativeTap` / `nativeEnterText` take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
+You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitGone`) and `nativeTap` / `nativeEnterText` take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
 
 ```yaml
 - see:
