@@ -52,7 +52,7 @@ dart run scenario_patrol steps      # list the steps a scenario can use
 patrol test
 ```
 
-In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario files get completion and inline errors for steps, identifiers and custom steps from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
+In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 
@@ -64,6 +64,7 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 | Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
 | Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
 | Recording | `screenshot`, `log` |
+| Reuse | `include: { flow, ...args }` runs the steps of a flow file (`e2e/flows/`), generated once per test file as a function |
 | Custom | `step` for custom steps written in Dart, and `given:` (file or scenario) for presets that set up a starting state before the app is launched |
 
 Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
@@ -105,6 +106,8 @@ Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, 
 | `log`, `screenshot` | Written to the Patrol log or into screenshot names as is. Validation warns |
 | `openUrl` | Patrol's step log names only the method, and a failure message names only the error type. The OS still opens the URL in another app or the browser |
 | `enterText`, `nativeEnterText` | Typed into the app. A text field that is not obscured shows it on screen, so failure screenshots and videos can show it |
+
+Inside a flow, a parameter that some caller in the test file passes an env value to is treated as an env value, so the steps above protect it the same way.
 
 Failure messages hide the value by leaving out the whole message; rerun with a value that is not secret to see it. Some output stays outside these helpers: Flutter's warning when a tap lands on another widget, which lists the widget found, and the device's own logs (logcat, the Xcode console). `--dart-define` values are compiled into the test build, so treat the built app as secret too.
 

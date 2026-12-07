@@ -1,0 +1,7 @@
+feature: Cart
+
+scenarios:
+  - name: opens the cart
+    steps:
+      - launch
+      - include: open_cart

@@ -25,18 +25,28 @@ void main() {
   ];
 
   final roots = [
-    for (final name in ['all_steps', 'login', 'launch_main', 'launch_widget'])
+    for (final name in [
+      'all_steps',
+      'flows',
+      'login',
+      'launch_main',
+      'launch_widget',
+    ])
       p.join('test', 'fixtures', name),
     p.join('..', '..', 'example'),
   ];
   for (final root in roots) {
-    test('accepts every scenario in $root', () {
+    test('accepts every scenario and flow in $root', () {
       final schema = schemaFor(root);
-      final dir = Directory(p.join(root, 'e2e', 'scenarios'));
-      final files = dir
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => RegExp(r'\.ya?ml$').hasMatch(f.path));
+      final files = [
+        for (final name in ['scenarios', 'flows'])
+          if (Directory(p.join(root, 'e2e', name)) case final dir
+              when dir.existsSync())
+            ...dir
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((f) => RegExp(r'\.ya?ml$').hasMatch(f.path)),
+      ];
       expect(files, isNotEmpty);
       for (final file in files) {
         expect(

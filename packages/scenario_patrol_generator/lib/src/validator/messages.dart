@@ -175,6 +175,33 @@ abstract class Messages {
   String get schemaGiven;
   String get stepsPresets;
 
+  // Flows (include)
+  String get flowWhere;
+  String flowNameFormat(String name);
+  String duplicateFlow(String name, String other);
+  String get flowParamsValue;
+  String flowParamFormat(String name);
+  String duplicateFlowParam(String name);
+  String flowUnreadable(String path, String reason);
+  String circularInclude(String chain);
+  String unknownFlow(String name, String dir);
+  String get includeValue;
+  String unknownFlowArg(String arg, String flow);
+  String flowTakesNoArgs(String flow);
+  String flowParamsHint(String flow, String params);
+  String missingFlowArgs(String flow, String params);
+  String flowParamShadowsVar(String param, String flow, String path);
+  String flowParamShadowsVarHint(String param);
+  String undefinedInFlow(String name, String flow);
+  String flowInScenarios(String scenarios, String flows);
+  String flowsDirIsScenarios(String dir);
+  String flowNotIncluded(String name);
+  String get stepsFlows;
+  String get schemaFlowName;
+  String get schemaFlowDescription;
+  String get schemaFlowParams;
+  String get schemaFlowSteps;
+
   // Commands
   String noScenarios(String dir);
   String leftoverTests(int count, String dir);
@@ -372,6 +399,7 @@ class JaMessages implements Messages {
         'OS の戻るボタンを押す（Android のみ。platforms を [android] にする。アプリの中で戻るだけなら goBack）',
     'platform': r'Patrol の $.platform のメソッドを呼ぶ（enableWifi など）',
     'step': 'エンジニアが Dart で書いたカスタムステップを呼ぶ',
+    'include': 'フローファイルのステップを実行する。{ flow: 名前, パラメーター: 値 }',
   };
   @override
   String? stepDescription(String step) => _stepDescriptions[step];
@@ -592,6 +620,75 @@ class JaMessages implements Messages {
       'アプリの起動前に適用するプリセット（エンジニアが Dart で書いたもの）。ファイルの given、シナリオの given の順に適用される';
   @override
   String get stepsPresets => 'プリセット（given:）';
+
+  @override
+  String get flowWhere => 'フローファイルの先頭';
+  @override
+  String flowNameFormat(String name) =>
+      'フロー名 "$name" は小文字の snake_case（例: login）にしてください。';
+  @override
+  String duplicateFlow(String name, String other) =>
+      'フロー名 "$name" は $other でも使われています。別の名前にしてください。';
+  @override
+  String get flowParamsValue =>
+      'params にはパラメーター名の一覧（[email, password]）を書いてください。';
+  @override
+  String flowParamFormat(String name) =>
+      'パラメーター名 "$name" は英字・数字・_ で、数字以外から始めてください（例: email）。';
+  @override
+  String duplicateFlowParam(String name) => 'パラメーター "$name" が 2 回書かれています。';
+  @override
+  String flowUnreadable(String path, String reason) =>
+      'フローファイル $path を読めません（$reason）。';
+  @override
+  String circularInclude(String chain) =>
+      'フローが自分自身を include しています（$chain）。このままでは終わらないので、どこかの include を外してください。';
+  @override
+  String unknownFlow(String name, String dir) =>
+      'フロー "$name" がありません。$dir に flow: $name と書いたファイルを作るか、名前を確認してください。';
+  @override
+  String get includeValue =>
+      'include にはフロー名か、{ flow: フロー名, パラメーター: 値 } を書いてください。';
+  @override
+  String unknownFlowArg(String arg, String flow) =>
+      'フロー "$flow" には "$arg" というパラメーターがありません。';
+  @override
+  String flowTakesNoArgs(String flow) => 'フロー "$flow" はパラメーターを取りません。';
+  @override
+  String flowParamsHint(String flow, String params) =>
+      'フロー "$flow" のパラメーター: $params';
+  @override
+  String missingFlowArgs(String flow, String params) =>
+      'フロー "$flow" のパラメーター $params の値を書いてください。';
+  @override
+  String flowParamShadowsVar(String param, String flow, String path) =>
+      '変数 "$param" はフロー "$flow"（$path）のパラメーターと同じ名前です。フローの中の \${$param} はパラメーターの値になり、この変数は使われません。';
+  @override
+  String flowParamShadowsVarHint(String param) =>
+      'フローにこの変数の値を渡すなら include に $param: ... と書いてください。別の値なら、どちらかの名前を変えてください。';
+  @override
+  String undefinedInFlow(String name, String flow) =>
+      '変数 "$name" は、フロー "$flow" のパラメーターにも、このフローを include するファイルの vars にもありません。params に追加するか、名前を確認してください。';
+  @override
+  String flowInScenarios(String scenarios, String flows) =>
+      'これはフローファイルです。$scenarios の中のファイルはシナリオとして読まれるので、$flows に移してください。';
+  @override
+  String flowsDirIsScenarios(String dir) =>
+      'paths.flows と paths.scenarios が同じ $dir です。フローは別のディレクトリ（例: e2e/flows）に置いてください。';
+  @override
+  String flowNotIncluded(String name) =>
+      'フロー "$name" はどのシナリオからも include されていないので、ステップを確かめていません。';
+  @override
+  String get stepsFlows => 'フロー（include:）';
+  @override
+  String get schemaFlowName => 'フローの名前。include: { flow: 名前 } で呼び出す';
+  @override
+  String get schemaFlowDescription => 'フローの説明。補完と steps コマンドに表示される';
+  @override
+  String get schemaFlowParams =>
+      'パラメーター名の一覧。フローの中で \${名前} と書くと、include で渡された値になる';
+  @override
+  String get schemaFlowSteps => 'フローが実行するステップ';
 
   @override
   String noScenarios(String dir) => '$dir にシナリオ（.yaml）がありません。';

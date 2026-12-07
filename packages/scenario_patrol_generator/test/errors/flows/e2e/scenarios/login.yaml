@@ -1,0 +1,21 @@
+feature: Login
+platforms: [ios]
+vars:
+  email: fixed@example.com
+
+scenarios:
+  - name: unknown flow
+    steps:
+      - include: sign_im
+  - name: missing and unknown arguments
+    steps:
+      - include: { flow: sign_in, emial: a@example.com }
+  - name: platform check inside the flow
+    steps:
+      - include: { flow: sign_in, email: "${email}", password: x }
+  - name: circular
+    steps:
+      - include: loop_a
+  - name: wrong value
+    steps:
+      - include: [sign_in]

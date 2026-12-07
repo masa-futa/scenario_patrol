@@ -10,13 +10,27 @@ import '../validator/messages.dart';
 /// Every method returns null after reporting an error, so callers can keep
 /// going and report the next mistake too.
 class ValueReader {
-  ValueReader(this.diags, this.msg, {this.vars = const {}});
+  ValueReader(
+    this.diags,
+    this.msg, {
+    this.vars = const {},
+    this.params = const {},
+    this.flow,
+  });
 
   final Diagnostics diags;
   final Messages msg;
 
   /// File variables (`vars`), expanded at generation time.
   final Map<String, String> vars;
+
+  /// Inside a flow, its parameters, each with whether some caller passes it
+  /// a `--dart-define` value. They are run-time values, and a parameter
+  /// wins over a file variable of the same name.
+  final Map<String, bool> params;
+
+  /// The flow being read, if any.
+  final String? flow;
 
   YamlMap? map(YamlNode node, String what) {
     if (node is YamlMap) return node;
@@ -154,14 +168,18 @@ class ValueReader {
       final env = _envName.firstMatch(expression);
       if (env != null) {
         parts.add(EnvPart(env.group(1)!));
+      } else if (params[expression] case final secret?) {
+        parts.add(ParamPart(expression, secret: secret));
       } else if (_varName.hasMatch(expression)) {
         final value = vars[expression];
         if (value == null) {
           ok = false;
           diags.error(
-            msg.undefinedVariable(expression),
+            flow == null
+                ? msg.undefinedVariable(expression)
+                : msg.undefinedInFlow(expression, flow!),
             span: _subSpan(node, m.group(0)!),
-            suggestions: suggest(expression, vars.keys),
+            suggestions: suggest(expression, {...params.keys, ...vars.keys}),
           );
         } else {
           literal(value);

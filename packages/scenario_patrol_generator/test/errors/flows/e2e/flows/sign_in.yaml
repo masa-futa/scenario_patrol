@@ -1,0 +1,7 @@
+flow: sign_in
+params: [email, password]
+steps:
+  - enterText: { target: login_email, text: "${email}" }
+  - enterText: { target: login_password, text: "${pasword}" }
+  - tap: login_submit
+  - pressBack

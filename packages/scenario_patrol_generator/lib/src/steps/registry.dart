@@ -2,6 +2,7 @@ import 'clear.dart';
 import 'custom_step.dart';
 import 'enter_text.dart';
 import 'go_back.dart';
+import 'include.dart';
 import 'launch.dart';
 import 'log.dart';
 import 'long_press.dart';
@@ -59,6 +60,7 @@ final Map<String, StepDefinition> builtInSteps = {
     ScreenshotDefinition(),
     LogDefinition(),
     CustomStepDefinition(),
+    IncludeDefinition(),
   ])
     step.name: step,
 };
@@ -66,7 +68,6 @@ final Map<String, StepDefinition> builtInSteps = {
 /// Steps in the catalog that arrive in a later version, with that version,
 /// so validation can say "not yet" instead of "unknown".
 const Map<String, String> plannedSteps = {
-  'include': 'v0.3',
   'repeat': 'v0.3',
   'ifVisible': 'v0.3',
   'onPlatform': 'v0.3',

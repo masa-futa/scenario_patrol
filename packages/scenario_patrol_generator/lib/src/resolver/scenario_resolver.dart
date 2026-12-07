@@ -7,13 +7,16 @@ import 'package:yaml/yaml.dart';
 import '../config/config.dart';
 import '../emitter/test_emitter.dart';
 import '../model/model.dart';
+import '../model/values.dart';
 import '../parser/yaml_source.dart';
+import '../steps/include.dart';
 import '../steps/platform_step.dart';
 import '../steps/registry.dart';
 import '../steps/step_definition.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 import 'dart_discovery.dart';
+import 'flows.dart';
 import 'id_catalog.dart';
 import 'patrol_api.dart';
 import 'test_names.dart';
@@ -30,7 +33,8 @@ class ScenarioResolver {
     required this.msg,
     required this.patrol,
     this.testNames,
-  });
+    FlowLibrary? flows,
+  }) : flows = flows ?? FlowLibrary.empty();
 
   final ScenarioPatrolConfig config;
   final IdCatalog catalog;
@@ -38,6 +42,12 @@ class ScenarioResolver {
   final Diagnostics diags;
   final Messages msg;
   final PatrolApiSource patrol;
+
+  /// The project's flows, for `include`.
+  final FlowLibrary flows;
+
+  /// Names of flows included by some scenario file read so far.
+  final Set<String> includedFlows = {};
 
   /// Reports names too long for Android; null skips the check.
   final AndroidTestNames? testNames;
@@ -70,6 +80,15 @@ class ScenarioResolver {
     final base = ValueReader(diags, msg);
     final top = base.map(root, source.path);
     if (top == null) return null;
+    // A flow file put with the scenarios: say where it belongs instead of
+    // listing every key that a scenario file does not have.
+    if (top.nodes['flow'] case final n? when !top.containsKey('feature')) {
+      diags.error(
+        msg.flowInScenarios(config.scenarios, config.flows),
+        span: spanOf(n),
+      );
+      return null;
+    }
     checkKeys(
       top,
       diags,
@@ -81,11 +100,13 @@ class ScenarioResolver {
     );
 
     final vars = <String, String>{};
+    final varNodes = <String, YamlNode>{};
     if (top.nodes['vars'] case final n?) {
       final m = base.map(n, 'vars');
       if (m != null) {
         for (final MapEntry(:key, :value) in m.nodes.entries) {
           final name = (key as YamlNode).value.toString();
+          varNodes[name] = key;
           if (value is YamlScalar &&
               value.value != null &&
               value.value is! bool) {
@@ -119,6 +140,7 @@ class ScenarioResolver {
         : _given(top.nodes['given']!);
 
     final scenarios = <Scenario>[];
+    final scenarioPlatforms = <(YamlNode, Set<Platform>?)>[];
     final names = <String>{};
     if (top.nodes['scenarios'] case final n?) {
       final list = read.list(n, 'scenarios');
@@ -131,6 +153,7 @@ class ScenarioResolver {
           source,
           fileGiven ?? const [],
         );
+        scenarioPlatforms.add((item, scenario?.platforms ?? filePlatforms));
         if (scenario == null) continue;
         final nameNode = (item as YamlMap).nodes['name']!;
         if (!names.add(scenario.name)) {
@@ -158,12 +181,37 @@ class ScenarioResolver {
         ? <StepCall>[]
         : _steps(top.nodes['teardown']!, 'teardown', sharedCtx, source);
 
-    _warnUnrestoredSettings([
-      ...background,
-      for (final s in scenarios) ...s.steps,
-    ], teardown);
+    // The flows this file includes, each resolved once against every
+    // scenario that includes it.
+    final includeSites = <(IncludeSite, Set<Platform>?)>[
+      for (final key in const ['background', 'teardown'])
+        for (final site in scanIncludes(top.nodes[key]))
+          (site, sharedCtx.platforms),
+    ];
+    for (final (item, platforms) in scenarioPlatforms) {
+      if (item is! YamlMap) continue;
+      for (final site in scanIncludes(item.nodes['steps'])) {
+        includeSites.add((site, platforms));
+      }
+    }
+    final (flowFunctions, flowsOk) = _flows(
+      flowUses(flows, includeSites),
+      vars,
+      varNodes,
+      source,
+    );
 
-    if (diags.errorCount > errorsBefore || feature == null) return null;
+    _warnUnrestoredSettings(
+      _withFlows([
+        ...background,
+        for (final s in scenarios) ...s.steps,
+      ], flowFunctions),
+      _withFlows(teardown, flowFunctions),
+    );
+
+    if (diags.errorCount > errorsBefore || !flowsOk || feature == null) {
+      return null;
+    }
     return ScenarioFile(
       path: source.path,
       sourceHash: sha256
@@ -177,7 +225,88 @@ class ScenarioResolver {
       background: background,
       teardown: teardown,
       scenarios: scenarios,
+      flows: flowFunctions,
     );
+  }
+
+  /// Resolves the steps of each flow in [uses] for one test file. A flow's
+  /// steps read the file's [vars] too; a parameter of the same name wins,
+  /// with a warning.
+  ///
+  /// Problems go to a separate list first and are added once: a flow that
+  /// several files include is resolved for each of them. Returns false as
+  /// the second value if any flow has errors.
+  (List<FlowFunction>, bool) _flows(
+    Map<String, FlowUse> uses,
+    Map<String, String> vars,
+    Map<String, YamlNode> varNodes,
+    YamlSource file,
+  ) {
+    var ok = true;
+    final functions = <FlowFunction>[];
+    for (final MapEntry(key: name, value: use) in uses.entries) {
+      includedFlows.add(name);
+      final flow = flows.flows[name]!;
+      for (final param in flow.params) {
+        if (varNodes[param] case final node?) {
+          diags.warning(
+            msg.flowParamShadowsVar(param, name, flow.path),
+            span: spanOf(node),
+            hint: msg.flowParamShadowsVarHint(param),
+          );
+        }
+      }
+      final own = Diagnostics();
+      final read = ValueReader(
+        own,
+        msg,
+        vars: vars,
+        params: {for (final p in flow.params) p: use.secret.contains(p)},
+        flow: name,
+      );
+      final steps = _steps(
+        flow.steps,
+        'steps',
+        _context(read, use.platforms),
+        flow.source,
+      );
+      diags.addAllNew(own);
+      if (own.hasErrors) {
+        ok = false;
+        continue;
+      }
+      functions.add(
+        FlowFunction(
+          name: name,
+          path: flow.path,
+          params: flow.params,
+          steps: steps,
+        ),
+      );
+    }
+    return (functions, ok);
+  }
+
+  /// [steps] followed by the steps of the flows they include, at any depth.
+  static List<StepCall> _withFlows(
+    List<StepCall> steps,
+    List<FlowFunction> flows,
+  ) {
+    final byName = {for (final f in flows) f.name: f};
+    final seen = <String>{};
+    final result = <StepCall>[];
+    void add(List<StepCall> calls) {
+      for (final call in calls) {
+        result.add(call);
+        final step = call.step;
+        if (step is IncludeStep && seen.add(step.flow)) {
+          add(byName[step.flow]?.steps ?? const []);
+        }
+      }
+    }
+
+    add(steps);
+    return result;
   }
 
   /// `platform: enableWifi` and the like change the device, and the change
@@ -380,6 +509,7 @@ class ScenarioResolver {
         config: config,
         platforms: platforms,
         patrol: patrol,
+        flows: flows,
       );
 
   Set<Platform>? _platforms(YamlNode? node, ValueReader read) {
@@ -435,7 +565,11 @@ class ScenarioResolver {
       final v = node.nodes.values.single;
       value = v is YamlScalar && v.value == null ? null : v;
     } else {
-      diags.error(msg.stepShape, span: spanOf(node), hint: msg.stepShapeHint);
+      ctx.diags.error(
+        msg.stepShape,
+        span: spanOf(node),
+        hint: msg.stepShapeHint,
+      );
       return null;
     }
 
@@ -443,9 +577,9 @@ class ScenarioResolver {
     if (definition == null) {
       final stage = plannedSteps[name];
       if (stage != null) {
-        diags.error(msg.plannedStep(name, stage), span: spanOf(nameNode));
+        ctx.diags.error(msg.plannedStep(name, stage), span: spanOf(nameNode));
       } else {
-        diags.error(
+        ctx.diags.error(
           msg.unknownStep(name),
           span: spanOf(nameNode),
           suggestions: suggest(name, builtInSteps.keys),
@@ -454,14 +588,14 @@ class ScenarioResolver {
       return null;
     }
     if (definition.takesValue && value == null) {
-      diags.error(
+      ctx.diags.error(
         msg.stepNeedsValue(name, definition.example),
         span: spanOf(nameNode),
       );
       return null;
     }
     if (!definition.takesValue && value != null) {
-      diags.error(msg.stepTakesNoValue(name), span: spanOf(value));
+      ctx.diags.error(msg.stepTakesNoValue(name), span: spanOf(value));
       return null;
     }
     final step = definition.resolve(value, node, ctx);
@@ -472,7 +606,7 @@ class ScenarioResolver {
           '${p.posix.basename(source.path)}:${node.span.start.line + 1}'
           '  ${_oneLine(node)}',
       step: step,
-      env: step.env,
+      env: dartDefines(step.env),
       span: spanOf(node),
     );
   }

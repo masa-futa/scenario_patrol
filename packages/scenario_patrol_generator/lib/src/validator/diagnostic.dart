@@ -82,6 +82,24 @@ class Diagnostics {
 
   void addAll(Diagnostics other) => all.addAll(other.all);
 
+  /// Adds the diagnostics in [other] that are not here yet. A flow is
+  /// checked once for each file that includes it, and its problems are
+  /// reported once.
+  void addAllNew(Diagnostics other) {
+    String key(Diagnostic d) => [
+      d.severity.name,
+      d.location,
+      d.span?.end.offset,
+      d.message,
+      d.hint,
+      ...d.suggestions,
+    ].join('\u0000');
+    final seen = {for (final d in all) key(d)};
+    for (final d in other.all) {
+      if (seen.add(key(d))) all.add(d);
+    }
+  }
+
   /// Diagnostics ordered by file, line and column, so output is stable.
   List<Diagnostic> get sorted {
     final list = [...all];

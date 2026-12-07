@@ -7,6 +7,7 @@ import '../model/native_selector.dart';
 import '../model/selector.dart';
 import '../model/values.dart';
 import '../resolver/dart_discovery.dart';
+import '../resolver/flows.dart';
 import '../resolver/id_catalog.dart';
 import '../resolver/patrol_api.dart';
 import '../resolver/values.dart';
@@ -43,7 +44,8 @@ class StepContext {
     required this.config,
     required this.platforms,
     required this.patrol,
-  });
+    FlowLibrary? flows,
+  }) : flows = flows ?? FlowLibrary.empty();
 
   final ValueReader read;
   final IdCatalog catalog;
@@ -55,6 +57,9 @@ class StepContext {
 
   /// The native API of the project's patrol package, read on first use.
   final PatrolApiSource patrol;
+
+  /// The project's flows, for `include`.
+  final FlowLibrary flows;
 
   Diagnostics get diags => read.diags;
   Messages get msg => read.msg;

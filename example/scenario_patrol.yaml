@@ -1,6 +1,7 @@
 # scenario_patrol の設定
 paths:
   scenarios: e2e/scenarios
+  flows: e2e/flows
   ids: e2e/test_ids.yaml
   steps: patrol_test/steps
   output: patrol_test/generated

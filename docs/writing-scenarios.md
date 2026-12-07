@@ -293,6 +293,38 @@ Do not put passwords or other `${env...}` values in either: both write them out 
 
 The editor and `steps` list the custom steps of your project with what they do and the values they take.
 
+### Reuse steps from another file
+
+When several scenarios repeat the same steps, such as logging in, write them once in a *flow* file under `e2e/flows/` (`paths.flows` in `scenario_patrol.yaml`) and run them with `include`. A flow file has a name, the names of the values it takes (`params`), and steps:
+
+```yaml
+# e2e/flows/sign_in.yaml
+flow: sign_in
+description: Signs in from the login screen     # optional, shown in completion
+params: [email, password]
+steps:
+  - enterText: { target: login_email, text: "${email}" }
+  - enterText: { target: login_password, text: "${password}" }
+  - tap: login_submit
+```
+
+```yaml
+# in a scenario
+- include:
+    flow: sign_in
+    email: "${env.EMAIL}"
+    password: "${env.PASSWORD}"
+- include: open_cart               # a flow without params
+```
+
+- Every value in `params` must be given, as text. Inside the flow, `${email}` is the value the scenario gave
+- A flow can use the `vars` of the file that includes it. If a param has the same name as one of those variables, the param wins and validation warns
+- A flow can include other flows, but not itself, directly or through others
+- The steps in a flow are checked like any other steps, against the `platforms` of every scenario that includes it. A flow that no scenario includes is not checked; validation warns about it
+- Do not put flow files in `e2e/scenarios/`: every file there is read as a scenario
+
+The editor and `steps` list the flows of your project with their params. A flow is for steps you can write yourself; for something the steps cannot do, ask an engineer for a custom step.
+
 ### Waiting
 
 You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `waitGone`) and `nativeTap` / `nativeEnterText` take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
@@ -375,7 +407,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 | You need | Ask for |
 | --- | --- |
 | A reliable way to point at an element: a text field, an icon without text, one of several similar elements | An identifier. The engineer adds it to `e2e/test_ids.yaml` and to the element in the app |
-| Something the steps cannot do, or a long sequence repeated in many scenarios (logging in, adding test data) | A custom step, called with `step` |
+| Something the steps cannot do, or a sequence that is long or slow through the screens (adding test data) | A custom step, called with `step`. Steps you can write yourself and repeat in many scenarios can go in a [flow](#reuse-steps-from-another-file) instead |
 | A scenario that needs a particular starting state, such as a signed-in user or data already in the app | A preset, named with `given` |
 | A secret value in a scenario | An `${env...}` name, and the value passed in CI |
 | A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`) |
@@ -388,6 +420,5 @@ These appear in [the design document](design.md) but are not in this version. Va
 | --- | --- |
 | `examples` | Run one scenario with several sets of values |
 | `app` | Change how the app starts for one scenario |
-| `include` | Reuse a group of steps from another file |
 | `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |
 | `type` in the detailed form | Find an element by its kind of widget |

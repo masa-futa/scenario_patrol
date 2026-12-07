@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../config/config.dart';
 import '../model/model.dart';
 import '../resolver/dart_discovery.dart';
+import '../resolver/flows.dart';
 import '../resolver/id_catalog.dart';
 import '../resolver/patrol_api.dart';
 import '../steps/registry.dart';
@@ -43,7 +44,8 @@ class SchemaBuilder {
     required this.dart,
     required this.patrol,
     required this.msg,
-  });
+    FlowLibrary? flows,
+  }) : flows = flows ?? FlowLibrary.empty();
 
   final IdCatalog catalog;
   final DartDiscovery dart;
@@ -52,6 +54,9 @@ class SchemaBuilder {
   /// then offered without its method list.
   final PatrolApi? patrol;
   final Messages msg;
+
+  /// The project's flows, offered for `include`.
+  final FlowLibrary flows;
 
   static const _ref = r'$ref';
 
@@ -218,6 +223,7 @@ class SchemaBuilder {
     ),
     'platform' => _platform(),
     'step' => _customStep(),
+    'include' => _include(),
     _ => throw ArgumentError.value(step, 'step', 'has no schema'),
   };
 
@@ -276,9 +282,34 @@ class SchemaBuilder {
           'items': ref('scenario'),
           'description': msg.schemaScenarios,
         },
+        // A flow file (under paths.flows) has these keys instead.
+        'flow': {'type': 'string', 'description': msg.schemaFlowName},
+        'description': {
+          'type': 'string',
+          'description': msg.schemaFlowDescription,
+        },
+        'params': {
+          'type': 'array',
+          'items': {'type': 'string'},
+          'uniqueItems': true,
+          'description': msg.schemaFlowParams,
+        },
+        'steps': described(ref('steps'), msg.schemaFlowSteps),
       },
-      'required': const ['feature', 'scenarios'],
       'additionalProperties': false,
+      'if': {
+        'required': const ['flow'],
+      },
+      'then': {
+        'required': const ['flow', 'steps'],
+        'propertyNames': {'enum': _flowKeys},
+      },
+      'else': {
+        'required': const ['feature', 'scenarios'],
+        'propertyNames': {
+          'not': {'enum': _flowKeys},
+        },
+      },
       'definitions': {
         'scenario': {
           'type': 'object',
@@ -512,6 +543,44 @@ class SchemaBuilder {
     };
   }
 
+  static const _flowKeys = ['flow', 'description', 'params', 'steps'];
+
+  /// `include:`: a flow name, or `{ flow, ...arguments }`.
+  Json _include() {
+    final all = flows.flows.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    if (all.isEmpty) {
+      return {
+        'anyOf': [
+          {'type': 'string'},
+          {
+            'type': 'object',
+            'properties': {
+              'flow': {'type': 'string'},
+            },
+            'required': const ['flow'],
+          },
+        ],
+      };
+    }
+    return {
+      'anyOf': [
+        for (final f in all)
+          if (f.params.isEmpty) _const(f.name, f.description),
+        for (final f in all)
+          {
+            'type': 'object',
+            'properties': {
+              'flow': _const(f.name, f.description),
+              for (final p in f.params) p: {'type': textTypes},
+            },
+            'required': ['flow', ...f.params],
+            'additionalProperties': false,
+          },
+      ],
+    };
+  }
+
   /// `step:`: a custom step name, or `{ name, ...arguments }`.
   Json _customStep() {
     final steps = dart.steps.values.toList()
@@ -563,12 +632,14 @@ String encodeSchema(Json schema) =>
     '${const JsonEncoder.withIndent('  ').convert(schema)}\n';
 
 /// `.vscode/settings.json` content that associates the schema with the
-/// scenario files of [config].
+/// scenario and flow files of [config].
 Json vscodeSettings(ScenarioPatrolConfig config) => {
   'yaml.schemas': {
     schemaPath: [
       '${config.scenarios}/**/*.yaml',
       '${config.scenarios}/**/*.yml',
+      '${config.flows}/**/*.yaml',
+      '${config.flows}/**/*.yml',
     ],
   },
 };

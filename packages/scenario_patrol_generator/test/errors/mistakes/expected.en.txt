@@ -139,12 +139,12 @@ e2e/scenarios/login.yaml:12:9 error
   12 |       - taps: Log in
      |         ^^^^
 
-e2e/scenarios/login.yaml:13:9 error
-  "include" is planned for v0.3 and is not available in this version.
+e2e/scenarios/login.yaml:13:18 error
+  There is no flow "login_flow". Create a file in e2e/flows with flow: login_flow, or check the name.
 
   12 |       - taps: Log in
   13 |       - include: login_flow
-     |         ^^^^^^^
+     |                  ^^^^^^^^^^
 
 e2e/scenarios/login.yaml:14:15 error
   The variable "greting" is not defined. Add it to vars, or check its name.

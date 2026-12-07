@@ -222,6 +222,13 @@ steps:
 
 A sub-flow is generated once as a Dart function and called from each caller. Circular includes are a validation error.
 
+- Flow files live under `paths.flows` (`e2e/flows` by default) and have `flow` (a lowercase snake_case name, unique in the project), `steps`, and optionally `params` (a list of names) and `description` (shown in completion and by `steps`). They are never read as scenarios: when `paths.flows` is inside `paths.scenarios`, its files are left out of the scenarios, and the two cannot be the same directory. A flow file found among the scenarios is an error that says where it belongs
+- `include: name` runs a flow without parameters; `include: { flow: name, ...args }` gives a value, as text, for every parameter. Unknown flows and unknown arguments are errors with close names suggested, and missing arguments are errors that list them
+- Inside a flow, `${param}` is a run-time value: each test file that includes the flow gets one top-level function, `_flow_<name>(PatrolIntegrationTester $, [LaunchContext Function() launchContext,] String _p_<param>, ...)`, called with the arguments in the order of `params`. Flows are emitted in name order, so the same YAML gives the same code. In a file that uses presets, flows take `launchContext` like `background` and `teardown`
+- A flow can also read the `vars` of the file that includes it. A parameter with the same name wins, with a warning on the variable
+- A flow's steps are resolved for each test file that includes it, directly or through other flows, against every platform a scenario that includes it runs on. A parameter that some caller in that file passes a `--dart-define` value to (directly or through other flows) is treated like `${env.NAME}`: its targets use `secretText` and `hideSecrets`, and `log` / `screenshot` warn. A scenario's `requireEnv` lists the `--dart-define` names its flows read. Problems found in a flow are reported once, at the flow file, however many files include it
+- Each cycle of includes is reported once, at the `include` that closes it. A flow no scenario includes is not resolved, and validation warns that its steps are unchecked ([#41](https://github.com/masa-futa/scenario_patrol/issues/41))
+
 ### Presets (given)
 
 Building preconditions such as "logged in" or "items in the cart" through the UI in every scenario makes scenarios long, slow and flaky. Engineers instead write presets in Dart that run before the app starts, and scenarios refer to them by name.
@@ -651,7 +658,7 @@ Because non-engineers write the scenarios, mistakes are caught at two points: wh
 | Identifiers | Identifiers (snake_case strings) not in the catalog, with close matches suggested |
 | Custom steps | Unknown names, missing required arguments, wrong argument types |
 | Variables | Undefined `${...}`, columns missing from `examples` |
-| Sub-flows | Unknown flows, missing arguments, circular includes |
+| Sub-flows | Unknown flows and arguments (with close matches suggested), missing arguments, circular includes, and a warning when a parameter hides a file variable. A flow's steps are checked against the platforms of the scenarios that include it |
 | Platforms | Android-only steps in a `platforms: [ios]` scenario. `background` and `teardown` are checked against every platform a scenario runs on, after scenario-level overrides |
 | Test names | A warning when a scenario that can run on Android has a test name too long for the Android test orchestrator: it writes each test's output to a file named `<package>.MainActivityTest#runDartTest[<group> <feature> <name>].txt`, at most 255 bytes, and crashes otherwise, skipping the rest of the run. The group is the test file's path relative to Patrol's `test_directory`, as patrol_cli names it; the package and `test_directory` come from `patrol:` in pubspec.yaml ([#32](https://github.com/masa-futa/scenario_patrol/issues/32)) |
 | Versions | Steps not available in the resolved patrol version (for example macOS before 4.11). `screenshot` on iOS before patrol 5.0 (and on web before 4.12) is a warning rather than an error, because Patrol skips it there without failing |

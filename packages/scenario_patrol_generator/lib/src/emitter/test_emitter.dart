@@ -7,6 +7,7 @@ import '../model/model.dart';
 import '../model/values.dart';
 import '../resolver/dart_discovery.dart';
 import '../resolver/id_catalog.dart';
+import '../steps/include.dart';
 import '../version.dart';
 import 'emit_context.dart';
 
@@ -45,10 +46,10 @@ String emitTestFile(
   );
 
   final body = StringBuffer();
+  final flows = {for (final f in file.flows) f.name: f};
   final env = <String>{
-    for (final c in [...file.background, ...file.teardown]) ...c.env,
-    for (final s in file.scenarios)
-      for (final c in s.steps) ...c.env,
+    ..._envOf([...file.background, ...file.teardown], flows),
+    for (final s in file.scenarios) ..._envOf(s.steps, flows),
   }.toList()..sort();
   for (final name in env) {
     body.writeln(
@@ -68,6 +69,35 @@ String emitTestFile(
     body.writeln();
   }
 
+  // In a file that uses presets, every test gets a `launchContext()`
+  // function that `launch` calls for its LaunchContext. A scenario with
+  // presets returns the one its presets registered wrappers on, so they
+  // reach the app; a scenario without returns a new one each time, as
+  // `launch` does in other files. Files without presets are unchanged.
+  final usesPresets = file.scenarios.any((s) => s.presets.isNotEmpty);
+  const contextFn = 'launchContext';
+  if (usesPresets) ctx.launchContextVar = contextFn;
+  final helperParams = usesPresets
+      ? 'PatrolIntegrationTester \$, LaunchContext Function() $contextFn'
+      : 'PatrolIntegrationTester \$';
+  final helperArgs = usesPresets ? '\$, $contextFn' : '\$';
+
+  // Flows are top-level functions, so that one can call another whatever
+  // their order.
+  for (final flow in file.flows) {
+    final params = [
+      helperParams,
+      for (final p in flow.params) 'String ${flowParamName(p)}',
+    ].join(', ');
+    body
+      ..writeln('// flow: ${flow.name} (${_line(flow.path)})')
+      ..writeln('Future<void> ${flowFunctionName(flow.name)}($params) async {');
+    _writeSteps(body, flow.steps, ctx);
+    body
+      ..writeln('}')
+      ..writeln();
+  }
+
   body.writeln('void main() {');
   final shared = file.platforms;
   final usesShared =
@@ -83,19 +113,6 @@ String emitTestFile(
   // see ignoreSemanticsEnabledChanges in package:scenario_patrol.
   body.writeln('setUp(ignoreSemanticsEnabledChanges);');
   body.writeln();
-
-  // In a file that uses presets, every test gets a `launchContext()`
-  // function that `launch` calls for its LaunchContext. A scenario with
-  // presets returns the one its presets registered wrappers on, so they
-  // reach the app; a scenario without returns a new one each time, as
-  // `launch` does in other files. Files without presets are unchanged.
-  final usesPresets = file.scenarios.any((s) => s.presets.isNotEmpty);
-  const contextFn = 'launchContext';
-  if (usesPresets) ctx.launchContextVar = contextFn;
-  final helperParams = usesPresets
-      ? 'PatrolIntegrationTester \$, LaunchContext Function() $contextFn'
-      : 'PatrolIntegrationTester \$';
-  final helperArgs = usesPresets ? '\$, $contextFn' : '\$';
 
   if (file.background.isNotEmpty) {
     body.writeln('Future<void> background($helperParams) async {');
@@ -130,10 +147,11 @@ String emitTestFile(
       body.writeln('// skip: ${_line(scenario.skipReason!)}');
     }
     body.writeln('patrolTest(${args.join(', ')}, (\$) async {');
-    final scenarioEnv = <String>{
-      for (final c in [...file.background, ...scenario.steps, ...file.teardown])
-        ...c.env,
-    }.toList()..sort();
+    final scenarioEnv = _envOf([
+      ...file.background,
+      ...scenario.steps,
+      ...file.teardown,
+    ], flows).toList()..sort();
     if (scenarioEnv.isNotEmpty) {
       final entries = scenarioEnv
           .map((n) => '${dartString(n)}: ${envConstName(n)}')
@@ -205,6 +223,25 @@ String emitTestFile(
   out.writeln();
   out.write(body);
   return _formatter.format(out.toString());
+}
+
+/// The `--dart-define` names [calls] read, with those of the flows they
+/// include, at any depth.
+Set<String> _envOf(List<StepCall> calls, Map<String, FlowFunction> flows) {
+  final env = <String>{};
+  final seen = <String>{};
+  void add(List<StepCall> calls) {
+    for (final call in calls) {
+      env.addAll(call.env);
+      final step = call.step;
+      if (step is IncludeStep && seen.add(step.flow)) {
+        add(flows[step.flow]?.steps ?? const []);
+      }
+    }
+  }
+
+  add(calls);
+  return env;
 }
 
 /// [text] on one line, so that it cannot end a `//` comment early.
