@@ -513,8 +513,9 @@ class _WrapAppFinder extends RecursiveAstVisitor<void> {
     // Only as a member (`ctx.wrapApp`), not a local of the same name.
     final parent = node.parent;
     final member = switch (parent) {
-      MethodInvocation(:final methodName, :final target) =>
-        methodName == node && target != null,
+      // `ctx..wrapApp(...)` has no target of its own: it is a cascade.
+      MethodInvocation(:final methodName, :final target, :final isCascaded) =>
+        methodName == node && (target != null || isCascaded),
       PrefixedIdentifier(:final identifier) => identifier == node,
       PropertyAccess(:final propertyName) => propertyName == node,
       _ => false,

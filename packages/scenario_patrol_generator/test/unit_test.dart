@@ -1136,13 +1136,18 @@ Future<void> viaCall(PresetContext ctx) async {
 Future<void> viaTearOff(PresetContext ctx) async {
   register(ctx.wrapApp);
 }
+
+@ScenarioPreset('via_cascade')
+Future<void> viaCascade(PresetContext ctx) async {
+  ctx..wrapApp((app) => app);
+}
 ''');
       final result = run(
         '''
 feature: Sample
 scenarios:
   - name: one
-    given: [via_call, via_tear_off]
+    given: [via_call, via_tear_off, via_cascade]
     steps:
       - launch
 ''',
@@ -1155,6 +1160,7 @@ app:
       expect(errors(result), [
         ja.presetWrapsAppWithMain('via_call'),
         ja.presetWrapsAppWithMain('via_tear_off'),
+        ja.presetWrapsAppWithMain('via_cascade'),
       ]);
     });
 
