@@ -9,6 +9,7 @@ scenarios:
       - repeat: { times: 2, steps: [] }
       - repeat: { times: 2, step: [tap: login_submit] }
       - ifVisible: { target: login_submit }
+      - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
       - ifVisible:
           target: login_sumbit
           then:

@@ -221,7 +221,7 @@ class SchemaBuilder {
       'type': 'object',
       'properties': {
         'times': {'type': 'integer', 'minimum': 1},
-        'steps': ref('steps'),
+        'steps': ref('nestedSteps'),
       },
       'required': const ['times', 'steps'],
       'additionalProperties': false,
@@ -230,19 +230,21 @@ class SchemaBuilder {
       'type': 'object',
       'properties': {
         'target': ref('target'),
-        'then': ref('steps'),
-        'else': ref('steps'),
+        'then': ref('nestedSteps'),
+        'else': ref('nestedSteps'),
       },
       'required': const ['target', 'then'],
       'additionalProperties': false,
     },
     'onPlatform' => {
       'type': 'object',
-      'properties': {for (final p in Platform.values) p.name: ref('steps')},
+      'properties': {
+        for (final p in Platform.values) p.name: ref('nestedSteps'),
+      },
       'minProperties': 1,
       'additionalProperties': false,
     },
-    'optional' => ref('steps'),
+    'optional' => ref('nestedSteps'),
     'step' => _customStep(),
     _ => throw ArgumentError.value(step, 'step', 'has no schema'),
   };
@@ -324,6 +326,9 @@ class SchemaBuilder {
         },
         'given': _given(),
         'steps': {'type': 'array', 'items': ref('step')},
+        // Steps inside a control-flow step: an empty list does nothing, and
+        // validate rejects it.
+        'nestedSteps': {'type': 'array', 'items': ref('step'), 'minItems': 1},
         // A string is a step without a value, anything else a one-key map.
         // if/then/else (not anyOf) keeps editors from reporting a misspelled
         // map key as "must be one of the bare steps".

@@ -42,74 +42,96 @@ e2e/scenarios/flow.yaml:11:20 error
   11 |       - ifVisible: { target: login_submit }
      |                    ^^^^^^^^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/flow.yaml:13:19 error
+e2e/scenarios/flow.yaml:12:26 error
+  times は 1 以上の整数で書いてください。
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                          ^
+
+e2e/scenarios/flow.yaml:12:37 error
+  "tapp" というステップはありません。
+  もしかして: tap
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                                     ^^^^
+
+e2e/scenarios/flow.yaml:12:58 error
+  "repeat" に "typo" というキーはありません。
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                                                          ^^^^
+
+e2e/scenarios/flow.yaml:14:19 error
   識別子 "login_sumbit" は e2e/test_ids.yaml にありません。
   もしかして: login_submit
   小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "login_sumbit" を指定する場合は { text: login_sumbit } と書いてください。
 
-  12 |       - ifVisible:
-  13 |           target: login_sumbit
+  13 |       - ifVisible:
+  14 |           target: login_sumbit
      |                   ^^^^^^^^^^^^
 
-e2e/scenarios/flow.yaml:17:13 error
+e2e/scenarios/flow.yaml:18:13 error
   "tapp" というステップはありません。
   もしかして: tap
 
-  16 |       - optional:
-  17 |           - tapp: login_submit
+  17 |       - optional:
+  18 |           - tapp: login_submit
      |             ^^^^
 
-e2e/scenarios/flow.yaml:18:19 error
+e2e/scenarios/flow.yaml:19:19 error
   optional はリスト（「- 」で始まる行）で書いてください。
   例: optional: [tap: close_banner]
 
-  17 |           - tapp: login_submit
-  18 |       - optional: tap
+  18 |           - tapp: login_submit
+  19 |       - optional: tap
      |                   ^^^
 
-e2e/scenarios/flow.yaml:19:21 error
+e2e/scenarios/flow.yaml:20:21 error
   onPlatform には android / ios / web / macos のどれかを書き、その下にステップを並べてください。
   例: onPlatform: { android: [pressBack], ios: [goBack] }
 
-  18 |       - optional: tap
-  19 |       - onPlatform: {}
+  19 |       - optional: tap
+  20 |       - onPlatform: {}
      |                     ^^
 
-e2e/scenarios/flow.yaml:21:11 error
+e2e/scenarios/flow.yaml:22:11 error
   "onPlatform" に "androd" というキーはありません。
   もしかして: android
 
-  20 |       - onPlatform:
-  21 |           androd: [pressBack]
+  21 |       - onPlatform:
+  22 |           androd: [pressBack]
      |           ^^^^^^
 
-e2e/scenarios/flow.yaml:23:17 error
+e2e/scenarios/flow.yaml:24:17 error
   "pressBack" は android でだけ使えます。シナリオ（またはファイル）の platforms を [android] にしてください。
   アプリの中で前の画面に戻るだけなら、iOS でも使える goBack を使えます。
 
-  22 |       - onPlatform:
-  23 |           ios: [pressBack]
+  23 |       - onPlatform:
+  24 |           ios: [pressBack]
      |                 ^^^^^^^^^
 
-e2e/scenarios/flow.yaml:24:11 warning
+e2e/scenarios/flow.yaml:25:11 warning
   web のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは web では実行されないためです。
 
-  23 |           ios: [pressBack]
-  24 |           web: [nativeTap: Allow]
+  24 |           ios: [pressBack]
+  25 |           web: [nativeTap: Allow]
      |           ^^^
 
-e2e/scenarios/flow.yaml:24:17 error
+e2e/scenarios/flow.yaml:25:17 error
   "nativeTap" は android / ios の OS の画面を操作するステップなので、platforms にある web では使えません。
 
-  23 |           ios: [pressBack]
-  24 |           web: [nativeTap: Allow]
+  24 |           ios: [pressBack]
+  25 |           web: [nativeTap: Allow]
      |                 ^^^^^^^^^^^^^^^^
 
-e2e/scenarios/flow.yaml:30:23 warning
+e2e/scenarios/flow.yaml:31:23 warning
   ios のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは ios では実行されないためです。
 
-  29 |                   - onPlatform:
-  30 |                       ios: [goBack]
+  30 |                   - onPlatform:
+  31 |                       ios: [goBack]
      |                       ^^^
 
-エラー 13 件、警告 2 件
+エラー 16 件、警告 2 件

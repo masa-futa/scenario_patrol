@@ -874,6 +874,26 @@ $steps
       expect(d.span!.start.line + 1, 7);
     });
 
+    test('reports every mistake after a key error', () {
+      expect(
+        messages('''
+      - repeat: { times: 0, steps: [tapp: Next], typo: true }
+      - ifVisible: { target: { id: missing_id }, then: [tapp: Next], typo: true }
+      - onPlatform: { andriod: [pressBack], ios: [] }
+'''),
+        [
+          ja.unknownKey('typo', '"repeat"'),
+          ja.expectedPositiveInt('times'),
+          ja.unknownStep('tapp'),
+          ja.unknownKey('typo', '"ifVisible"'),
+          contains('missing_id'),
+          ja.unknownStep('tapp'),
+          ja.unknownKey('andriod', '"onPlatform"'),
+          ja.emptyNestedSteps('ios'),
+        ],
+      );
+    });
+
     test('ifVisible checks now and runs then or else', () {
       final dart = code('''
       - ifVisible:

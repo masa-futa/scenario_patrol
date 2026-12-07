@@ -26,15 +26,15 @@ class OnPlatformDefinition extends StepDefinition {
     final map = ctx.stepMap(value!, name, example);
     if (map == null) return null;
     final names = [for (final p in Platform.values) p.name];
-    if (!checkKeys(
+    // Unknown keys are reported, and the known ones still checked, so that
+    // every mistake is reported at once.
+    var ok = checkKeys(
       map,
       ctx.diags,
       ctx.msg,
       where: '"onPlatform"',
       allowed: names,
-    )) {
-      return null;
-    }
+    );
     if (map.nodes.isEmpty) {
       ctx.diags.error(
         ctx.msg.onPlatformEmpty,
@@ -44,9 +44,9 @@ class OnPlatformDefinition extends StepDefinition {
       return null;
     }
     final branches = <Platform, List<StepCall>>{};
-    var ok = true;
     for (final MapEntry(:key, :value) in map.nodes.entries) {
-      final platform = Platform.tryParse((key as YamlNode).value.toString())!;
+      final platform = Platform.tryParse((key as YamlNode).value.toString());
+      if (platform == null) continue;
       if (ctx.platforms case final only? when !only.contains(platform)) {
         ctx.diags.warning(
           ctx.msg.onPlatformExcluded(platform.name),

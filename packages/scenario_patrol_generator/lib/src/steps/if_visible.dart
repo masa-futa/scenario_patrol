@@ -23,23 +23,27 @@ class IfVisibleDefinition extends StepDefinition {
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
     final map = ctx.stepMap(value!, name, example);
     if (map == null) return null;
-    if (!checkKeys(
+    // The keys that are there are still checked after a key error, so that
+    // every mistake is reported at once.
+    final keysOk = checkKeys(
       map,
       ctx.diags,
       ctx.msg,
       where: '"ifVisible"',
       allowed: const ['target', 'then', 'else'],
       required: const ['target', 'then'],
-    )) {
-      return null;
-    }
-    final target = ctx.selector(map.nodes['target']!);
-    final then = ctx.nestedSteps(map.nodes['then']!, 'then');
+    );
+    final targetNode = map.nodes['target'];
+    final target = targetNode == null ? null : ctx.selector(targetNode);
+    final thenNode = map.nodes['then'];
+    final then = thenNode == null ? null : ctx.nestedSteps(thenNode, 'then');
     final elseNode = map.nodes['else'];
     final orElse = elseNode == null
         ? const <StepCall>[]
         : ctx.nestedSteps(elseNode, 'else');
-    if (target == null || then == null || orElse == null) return null;
+    if (!keysOk || target == null || then == null || orElse == null) {
+      return null;
+    }
     return IfVisibleStep(target, then, orElse);
   }
 }

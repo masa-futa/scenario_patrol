@@ -102,6 +102,11 @@ scenarios:
       'an unknown onPlatform key': 'onPlatform: { androd: [pressBack] }',
       'onPlatform without a platform': 'onPlatform: {}',
       'an unknown step nested in optional': 'optional: [taps: checkout]',
+      'an empty optional': 'optional: []',
+      'repeat without steps in the list': 'repeat: { times: 1, steps: [] }',
+      'ifVisible with an empty then':
+          'ifVisible: { target: checkout, then: [] }',
+      'an empty onPlatform branch': 'onPlatform: { ios: [] }',
     };
     for (final MapEntry(:key, :value) in cases.entries) {
       test(key, () {
