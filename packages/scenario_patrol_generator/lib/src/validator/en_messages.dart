@@ -560,6 +560,9 @@ class EnMessages implements Messages {
   String catalogUnreadable(String path, String reason) =>
       'Cannot read the identifier catalog $path ($reason).';
   @override
+  String get unreadableFileHint =>
+      'Save the file as UTF-8 and check that it can be read.';
+  @override
   String circularInclude(String chain) =>
       'The flow includes itself ($chain), so it would never end. Remove one of these includes.';
   @override

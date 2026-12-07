@@ -180,6 +180,7 @@ class FlowLibrary {
         diags.error(
           msg.flowUnreadable(path, e.osError?.message ?? e.message),
           path: path,
+          hint: msg.unreadableFileHint,
         );
         continue;
       }

@@ -161,6 +161,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
       diags.error(
         msg.scenarioUnreadable(path, e.osError?.message ?? e.message),
         path: path,
+        hint: msg.unreadableFileHint,
       );
       continue;
     }

@@ -220,6 +220,12 @@ void main() {
         ('e2e/test_ids.yaml', 'error'),
       ]),
     );
+    for (final d in diagnostics) {
+      if (d['file'] == 'e2e/scenarios/broken.yaml' ||
+          d['file'] == 'e2e/test_ids.yaml') {
+        expect(d['hint'], const EnMessages().unreadableFileHint);
+      }
+    }
     expect(
       diagnostics.map((d) => d['message']),
       contains(

@@ -52,6 +52,7 @@ class IdCatalog {
       diags.error(
         msg.catalogUnreadable(config.ids, e.osError?.message ?? e.message),
         path: config.ids,
+        hint: msg.unreadableFileHint,
       );
       return IdCatalog(config.ids, const []);
     }

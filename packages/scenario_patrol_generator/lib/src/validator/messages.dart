@@ -218,6 +218,7 @@ abstract class Messages {
   String flowUnreadable(String path, String reason);
   String scenarioUnreadable(String path, String reason);
   String catalogUnreadable(String path, String reason);
+  String get unreadableFileHint;
   String circularInclude(String chain);
   String unknownFlow(String name, String dir);
   String get includeValue;
@@ -775,6 +776,8 @@ class JaMessages implements Messages {
   @override
   String catalogUnreadable(String path, String reason) =>
       '識別子カタログ $path を読めません（$reason）。';
+  @override
+  String get unreadableFileHint => 'ファイルを UTF-8 で保存し直し、読み取りの権限があるか確かめてください。';
   @override
   String circularInclude(String chain) =>
       'フローが自分自身を include しています（$chain）。このままでは終わらないので、どこかの include を外してください。';
