@@ -204,6 +204,14 @@ scenarios:
 
 Each row becomes its own `patrolTest`. Duplicate test names after expansion are a validation error, because they could not be told apart in `--name` filters or reports.
 
+- A row is a map of column → value. Values are plain text or numbers, like `vars`: they are expanded at generation time and cannot contain `${...}` themselves. Write an empty value as `""`
+- `${example.column}` works in the scenario's `name`, and anywhere in its `steps` and `app.args` that `${name}` works. In the name, other `${...}` are kept as written
+- Column names are free-form (`${example.ケース}` works)
+- Validation: `examples` must be a non-empty list of maps; a value that is not text or a number or that contains `${`, a column a row does not have (reported per row, at the `${example...}` that uses it, with close matches) and `${example...}` outside a scenario with `examples` (including `background` and `teardown`) are errors
+- Rows that cannot be read are left out of the check, so the remaining rows are still checked for missing columns. The steps are checked once per row; a problem that does not depend on the row is reported once
+- The Android test-name length check (#32) applies to each expanded name, and points at the row
+- The generated test carries a `// example: file:line  { ... }` comment naming its row
+
 ### Sub-flows (include)
 
 ```yaml
@@ -227,6 +235,7 @@ A sub-flow is generated once as a Dart function and called from each caller. Cir
 - `include: name` runs a flow without parameters; `include: { flow: name, ...args }` gives a value, as text, for every parameter. Unknown flows and unknown arguments are errors with close names suggested, and missing arguments are errors that list them
 - Inside a flow, `${param}` is a run-time value: each test file that includes the flow gets one top-level function, `_flow_<name>(PatrolIntegrationTester $, [LaunchContext Function() launchContext,] String _p_<param>, ...)`, called with the arguments in the order of `params`. Flows are emitted in name order, so the same YAML gives the same code. In a file that uses presets, flows take `launchContext` like `background` and `teardown`
 - A flow can also read the `vars` of the file that includes it. A parameter with the same name wins, with a warning on the variable
+- `${example.column}` works in `include` arguments of a scenario with `examples`, so each row calls the flow with its own values; inside a flow it is an error, since one function serves every row
 - A flow's steps are resolved for each test file that includes it, directly or through other flows: against every platform a scenario that includes it runs on (the generated function is shared), and against each such scenario's own platforms, so that a scenario without `platforms` does not hide a native step in a `platforms: [web]` one. A parameter that some caller in that file passes a `--dart-define` value to (directly or through other flows) is treated like `${env.NAME}`: its targets use `secretText` and `hideSecrets`, and `log` / `screenshot` warn. A scenario's `requireEnv` lists the `--dart-define` names its flows read. Problems found in a flow are reported once, at the flow file, however many files include it
 - Each cycle of includes is reported once, at the `include` that closes it. A flow no scenario includes is not resolved, and validation warns that its steps are unchecked ([#41](https://github.com/masa-futa/scenario_patrol/issues/41))
 

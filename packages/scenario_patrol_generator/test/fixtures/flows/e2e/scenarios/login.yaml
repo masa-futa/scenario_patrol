@@ -17,3 +17,10 @@ scenarios:
       - include:
           flow: sign_in_and_buy
           user: user@example.com
+
+  - name: "signs in as ${example.who}"
+    examples:
+      - { who: a member, email: member@example.com }
+      - { who: a guest, email: guest@example.com }
+    steps:
+      - include: { flow: sign_in, email: "${example.email}", password: secret }

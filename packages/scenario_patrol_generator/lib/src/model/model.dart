@@ -71,7 +71,8 @@ class FlowFunction {
   final List<StepCall> steps;
 }
 
-/// One scenario; becomes one `patrolTest`.
+/// One scenario, or one row of a scenario's `examples`; becomes one
+/// `patrolTest`.
 class Scenario {
   Scenario({
     required this.name,
@@ -81,10 +82,15 @@ class Scenario {
     required this.skipReason,
     required this.steps,
     this.presets = const [],
+    this.example,
     this.args = const {},
   });
 
   final String name;
+
+  /// The `examples` row this test runs, on one line with where it is
+  /// (`login.yaml:12  { case: ..., email: ... }`); null without examples.
+  final String? example;
 
   /// Arguments for the launch function (`app.args`): the file's, then the
   /// scenario's, which win key by key. Passed as `LaunchContext.args`.

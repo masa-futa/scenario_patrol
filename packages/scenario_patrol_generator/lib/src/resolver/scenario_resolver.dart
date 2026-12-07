@@ -22,6 +22,9 @@ import 'patrol_api.dart';
 import 'test_names.dart';
 import 'values.dart';
 
+/// A test made from a scenario: [at] is where its name comes from.
+typedef _Test = ({Scenario scenario, YamlNode at, bool fromExample});
+
 /// Resolves and validates one scenario file: variables, identifiers and
 /// steps. Reports every problem it finds; returns null if there were errors.
 class ScenarioResolver {
@@ -71,9 +74,10 @@ class ScenarioResolver {
     'platforms',
     'skip',
     'given',
+    'examples',
     'app',
   ];
-  static const _planned = {'examples': 'v0.3'};
+  static const _planned = <String, String>{};
 
   ScenarioFile? resolve(YamlSource source) {
     final root = source.root;
@@ -150,7 +154,7 @@ class ScenarioResolver {
     if (top.nodes['scenarios'] case final n?) {
       final list = read.list(n, 'scenarios');
       for (final item in list?.nodes ?? const <YamlNode>[]) {
-        final scenario = _scenario(
+        final tests = _scenario(
           item,
           read,
           tags,
@@ -159,17 +163,31 @@ class ScenarioResolver {
           fileGiven ?? const [],
           fileArgs ?? const {},
         );
-        scenarioPlatforms.add((item, scenario?.platforms ?? filePlatforms));
-        if (scenario == null) continue;
-        final nameNode = (item as YamlMap).nodes['name']!;
-        if (!names.add(scenario.name)) {
-          diags.error(
-            msg.duplicateScenario(scenario.name),
-            span: spanOf(nameNode),
-          );
+        for (final (:scenario, :at, :fromExample) in tests ?? const <_Test>[]) {
+          if (!names.add(scenario.name)) {
+            if (fromExample) {
+              diags.error(
+                msg.duplicateExampleName(scenario.name),
+                span: spanOf(at),
+                hint: msg.duplicateExampleNameHint,
+              );
+            } else {
+              diags.error(
+                msg.duplicateScenario(scenario.name),
+                span: spanOf(at),
+              );
+            }
+          }
+          _checkNameLength(source.path, feature, scenario, at);
+          scenarios.add(scenario);
         }
-        _checkNameLength(source.path, feature, scenario, nameNode);
-        scenarios.add(scenario);
+        // Every row of `examples` has the scenario's platforms.
+        scenarioPlatforms.add((
+          item,
+          tests == null || tests.isEmpty
+              ? filePlatforms
+              : tests.first.scenario.platforms,
+        ));
       }
     }
 
@@ -432,7 +450,10 @@ class ScenarioResolver {
     return ok ? presets : null;
   }
 
-  Scenario? _scenario(
+  /// The tests of one scenario: one, or one per `examples` row. [_Test.at]
+  /// is the node to point at for problems with the test's name: the
+  /// scenario's name, or the row. Returns null on error.
+  List<_Test>? _scenario(
     YamlNode node,
     ValueReader read,
     List<String> fileTags,
@@ -452,9 +473,6 @@ class ScenarioResolver {
       required: const ['name', 'steps'],
       planned: _planned,
     );
-    final name = map.nodes['name'] == null
-        ? null
-        : read.string(map.nodes['name']!, 'name');
     final tags = [...fileTags];
     if (map.nodes['tags'] case final n?) {
       for (final t in read.stringList(n, 'tags') ?? const <String>[]) {
@@ -478,32 +496,124 @@ class ScenarioResolver {
         diags.error(msg.skipValue, span: spanOf(n));
       }
     }
-
-    final steps = map.nodes['steps'] == null
-        ? <StepCall>[]
-        : _steps(
-            map.nodes['steps']!,
-            'steps',
-            _context(read, platforms),
-            source,
-          );
     final given = map.nodes['given'] == null
         ? const <PresetFunction>[]
         : _given(map.nodes['given']!);
-    final args = map.nodes['app'] == null
-        ? const <String, DartValue>{}
-        : _appArgs(map.nodes['app']!, read);
-    if (!keysOk || name == null || given == null || args == null) return null;
-    return Scenario(
-      name: name,
-      tags: tags,
-      platforms: platforms,
-      skip: skip,
-      skipReason: skipReason,
-      steps: steps,
-      presets: [...fileGiven, ...given],
-      args: {...fileArgs, ...args},
-    );
+
+    // Without examples, one test; with them, one per row. Rows that cannot
+    // be read are left out; when none can, the name and steps are still
+    // checked once.
+    final examplesNode = map.nodes['examples'];
+    final examples = examplesNode == null
+        ? null
+        : _examples(examplesNode, read);
+    final rows = examples?.rows ?? const [];
+    final List<(ExampleRow?, YamlNode?)> variants = examplesNode == null
+        ? [(null, null)]
+        : rows.isEmpty
+        ? [(ExampleRow.unread(), null)]
+        : rows;
+
+    final tests = <_Test>[];
+    for (final (row, rowNode) in variants) {
+      final rowRead = read.withExample(row);
+      final nameNode = map.nodes['name'];
+      final name = nameNode == null ? null : rowRead.name(nameNode, 'name');
+      final steps = map.nodes['steps'] == null
+          ? <StepCall>[]
+          : _steps(
+              map.nodes['steps']!,
+              'steps',
+              _context(rowRead, platforms),
+              source,
+            );
+      final args = map.nodes['app'] == null
+          ? const <String, DartValue>{}
+          : _appArgs(map.nodes['app']!, rowRead);
+      if (name == null || args == null) continue;
+      tests.add((
+        scenario: Scenario(
+          name: name,
+          tags: tags,
+          platforms: platforms,
+          skip: skip,
+          skipReason: skipReason,
+          steps: steps,
+          presets: [...fileGiven, ...?given],
+          args: {...fileArgs, ...args},
+          example: rowNode == null
+              ? null
+              : '${p.posix.basename(source.path)}:${rowNode.span.start.line + 1}'
+                    '  ${_oneLine(rowNode, top: false)}',
+        ),
+        at: rowNode ?? nameNode!,
+        fromExample: rowNode != null,
+      ));
+    }
+    if (!keysOk ||
+        given == null ||
+        (examplesNode != null && !(examples?.ok ?? false))) {
+      return null;
+    }
+    return tests;
+  }
+
+  /// Reads `examples:`, a list of rows that each map columns to text or
+  /// numbers. [ok] is false after an error; [rows] then holds the rows that
+  /// could be read, so that their columns are still checked.
+  ({List<(ExampleRow, YamlNode)> rows, bool ok})? _examples(
+    YamlNode node,
+    ValueReader read,
+  ) {
+    final list = read.list(node, 'examples');
+    if (list == null) return null;
+    if (list.nodes.isEmpty) {
+      diags.error(msg.examplesEmpty, span: spanOf(node));
+      return null;
+    }
+    final rows = <(ExampleRow, YamlNode)>[];
+    var ok = true;
+    for (final (i, item) in list.nodes.indexed) {
+      if (item is! YamlMap) {
+        diags.error(msg.exampleRowShape(i + 1), span: spanOf(item));
+        ok = false;
+        continue;
+      }
+      final values = <String, String>{};
+      final unread = <String>{};
+      for (final MapEntry(:key, :value) in item.nodes.entries) {
+        final column = (key as YamlNode).value.toString();
+        if (value is YamlScalar &&
+            value.value != null &&
+            value.value is! bool) {
+          final text = read.string(value, column)!;
+          // Values are plain text, so `${env.NAME}` here would not be read.
+          if (text.contains(r'${')) {
+            diags.error(msg.exampleValueVariable(column), span: spanOf(value));
+            unread.add(column);
+            ok = false;
+          } else {
+            values[column] = text;
+          }
+        } else {
+          // An empty value (`email:`) has no span of its own.
+          final at = value is YamlScalar && value.value == null ? key : value;
+          diags.error(msg.exampleValue(column), span: spanOf(at));
+          unread.add(column);
+          ok = false;
+        }
+      }
+      rows.add((
+        ExampleRow(
+          values,
+          number: i + 1,
+          line: item.span.start.line + 1,
+          unreadColumns: unread,
+        ),
+        item,
+      ));
+    }
+    return (rows: rows, ok: ok);
   }
 
   /// Keys of the project's `app` that a scenario file cannot change: the
@@ -702,8 +812,9 @@ class ScenarioResolver {
 
   /// The step's YAML on one line. Block-style maps and lists are shown in
   /// flow style (`{ target: a, text: b }`); scalars keep their quoting.
-  static String _oneLine(YamlNode node) {
-    final text = _flow(node, top: true);
+  /// With [top], a one-key map is shown as a step (`tap: x`).
+  static String _oneLine(YamlNode node, {bool top = true}) {
+    final text = _flow(node, top: top);
     return text.length > 120 ? '${text.substring(0, 117)}...' : text;
   }
 
