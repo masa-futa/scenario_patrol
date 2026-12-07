@@ -989,6 +989,9 @@ class EnMessages implements Messages {
   String doctorUiTestRunnerStaticMissing(String path) =>
       'emit_test_manifest: true (build-time test discovery) is set in pubspec.yaml, but $path does not have both PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) and #include "PatrolGeneratedTests.inc". patrol test stops before building.';
   @override
+  String doctorUiTestRunnerStaticIncomplete(String path) =>
+      '$path uses PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) without #include "PatrolGeneratedTests.inc". The generated tests never reach the iOS runner, with or without --emit-test-manifest.';
+  @override
   String get doctorUiTestRunnerStaticHint =>
       'Make RunnerUITests.m contain (https://patrol.leancode.co/documentation/ci/build-time-test-discovery):\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)\n#include "PatrolGeneratedTests.inc"';
   @override

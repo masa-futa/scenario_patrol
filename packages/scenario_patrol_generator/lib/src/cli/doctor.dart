@@ -16,6 +16,7 @@ import '../steps/registry.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 import '../version.dart';
+import 'report.dart';
 
 /// The patrol versions scenario_patrol supports (docs/design.md, "Supported
 /// Patrol versions").
@@ -197,7 +198,9 @@ class DoctorCommand extends Command<int> {
     this.out, {
     this.messagesLocale,
     PatrolCliProbe? patrolCli,
-  }) : patrolCli = patrolCli ?? probePatrolCli;
+  }) : patrolCli = patrolCli ?? probePatrolCli {
+    addFormatOption(argParser);
+  }
 
   final String root;
   final IOSink out;
@@ -219,14 +222,84 @@ class DoctorCommand extends Command<int> {
       messagesLocale: messagesLocale,
       patrolCli: patrolCli,
     );
-    final msg = sections.messages;
-    writeDoctorReport(out, sections.sections, msg);
-    return sections.sections.any(
-          (s) => s.findings.any((f) => f.level == DoctorLevel.error),
-        )
-        ? 1
-        : 0;
+    final code = sections.hasErrors ? 1 : 0;
+    if (formatOf(argResults!) == OutputFormat.json) {
+      out.writeln(
+        const JsonEncoder.withIndent(
+          '  ',
+        ).convert(doctorJson(sections.sections, code)),
+      );
+    } else {
+      writeDoctorReport(out, sections.sections, sections.messages);
+    }
+    return code;
   }
+}
+
+/// The `--format json` document of `doctor`, in the shape the other
+/// commands use (docs/design.md, "JSON output"): errors and warnings are
+/// `diagnostics`, and `result.sections` lists every check, passing ones
+/// included.
+Map<String, Object?> doctorJson(List<DoctorSection> sections, int exitCode) {
+  // A finding's path may end with `:line` (the launch function).
+  (String?, int?) fileAndLine(String? path) {
+    final m = path == null ? null : RegExp(r'^(.*):(\d+)$').firstMatch(path);
+    if (m == null) return (path, null);
+    return (m.group(1), int.parse(m.group(2)!));
+  }
+
+  final findings = sections.expand((s) => s.findings);
+  final problems = [
+    for (final f in findings)
+      if (f.level == DoctorLevel.error || f.level == DoctorLevel.warning) f,
+  ];
+  final errors = problems.where((f) => f.level == DoctorLevel.error).length;
+  return {
+    'version': jsonFormatVersion,
+    'command': 'doctor',
+    'ok': exitCode == 0,
+    'summary': {
+      'errors': errors,
+      'warnings': problems.length - errors,
+      'files': null,
+    },
+    'diagnostics': [
+      for (final f in problems)
+        if (fileAndLine(f.path) case (final file, final line))
+          {
+            'severity': f.level.name,
+            'message': f.message,
+            'hint': f.hint,
+            'suggestions': const <String>[],
+            'file': file,
+            'line': line,
+            'column': null,
+            'endLine': null,
+            'endColumn': null,
+            'source': null,
+          },
+    ],
+    'result': {
+      'sections': [
+        for (final section in sections)
+          if (section.findings.isNotEmpty)
+            {
+              'title': section.title,
+              'checks': [
+                for (final f in section.findings)
+                  if (fileAndLine(f.path) case (final file, final line))
+                    {
+                      'level': f.level.name,
+                      'message': f.message,
+                      'hint': f.hint,
+                      'file': file,
+                      'line': line,
+                    },
+              ],
+            },
+      ],
+    },
+  };
 }
 
 /// Prints [sections] with a summary line.
@@ -1045,13 +1118,21 @@ class _Doctor {
           path: runner,
           hint: msg.doctorUiTestRunnerStaticHint,
         );
-      } else if (staticBase) {
+      } else if (staticRunner) {
         // Right when every run passes --emit-test-manifest, which doctor
         // cannot see: a warning, not an error.
         section.warning(
           msg.doctorUiTestRunnerStaticWithoutManifest(runner),
           path: runner,
           hint: msg.doctorUiTestRunnerStaticWithoutManifestHint,
+        );
+      } else if (staticBase) {
+        // Without the #include no generated test is compiled in, with or
+        // without --emit-test-manifest.
+        section.error(
+          msg.doctorUiTestRunnerStaticIncomplete(runner),
+          path: runner,
+          hint: msg.doctorUiTestRunnerStaticHint,
         );
       } else {
         section.error(

@@ -696,7 +696,7 @@ dart run scenario_patrol test e2e/scenarios/login.yaml e2e/scenarios/cart -- --f
 
 ### Checking the setup (doctor)
 
-`doctor` ([#50](https://github.com/masa-futa/scenario_patrol/issues/50)) checks what `validate` does not: whether the project can run the generated tests at all. Each check prints ✓ or a finding with a level, the file and a fix. Only errors make it exit 1, so it fits CI before `patrol test`. Missing folders, a project without `android/` or `ios/`, and files that cannot be read are reported, never a crash; a file that cannot be read is an error, except `.vscode/settings.json`, `ios/Podfile` and `.gitignore`, whose problems are warnings anyway. Messages follow `messages.locale`.
+`doctor` ([#50](https://github.com/masa-futa/scenario_patrol/issues/50)) checks what `validate` does not: whether the project can run the generated tests at all. Each check prints ✓ or a finding with a level, the file and a fix. Only errors make it exit 1, so it fits CI before `patrol test`; `--format json` prints the checks as one document (see "JSON output"). Missing folders, a project without `android/` or `ios/`, and files that cannot be read are reported, never a crash; a file that cannot be read is an error, except `.vscode/settings.json`, `ios/Podfile` and `.gitignore`, whose problems are warnings anyway. Messages follow `messages.locale`.
 
 | Area | Checks | Level when wrong |
 | --- | --- | --- |
@@ -782,7 +782,7 @@ e2e/scenarios/login.yaml:18:14 error
 
 ### JSON output
 
-`validate`, `generate` (with or without `--check`), `schema` and `steps` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. `schema` and `steps` are the exception: they help fix the catalog and custom steps, so errors there are reported but the command still writes the schema or lists the steps and exits 0, with `ok: true` and `summary.errors` above 0. They exit 1 only when the config file cannot be used, or when `schema` cannot write the schema. To fail CI on any error, check `summary.errors` rather than the exit code, or run `validate`. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` (interactive setup) and `test` (whose output is that of `patrol test`) have no JSON output; in CI, run `validate --format json` before `test`.
+`validate`, `generate` (with or without `--check`), `schema`, `steps` and `doctor` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. `schema` and `steps` are the exception: they help fix the catalog and custom steps, so errors there are reported but the command still writes the schema or lists the steps and exits 0, with `ok: true` and `summary.errors` above 0. They exit 1 only when the config file cannot be used, or when `schema` cannot write the schema. To fail CI on any error, check `summary.errors` rather than the exit code, or run `validate`. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` (interactive setup) and `test` (whose output is that of `patrol test`) have no JSON output; in CI, run `validate --format json` before `test`.
 
 ```json
 {
@@ -811,7 +811,7 @@ e2e/scenarios/login.yaml:18:14 error
 | Key | Value |
 | --- | --- |
 | `version` | Version of this format, now `1`. It is raised only for a change that could break a reader (a key removed or renamed, or a value of another type); keys may be added without raising it |
-| `command` | `validate`, `generate`, `schema` or `steps` |
+| `command` | `validate`, `generate`, `schema`, `steps` or `doctor` |
 | `ok` | `true` when the exit code is 0 (for `schema` and `steps`, also when there are errors; see above) |
 | `summary` | Number of `errors` and `warnings`, and of scenario `files` read, not counting one that could not be read (`null` for `schema` and `steps`, which read none) |
 | `diagnostics` | Every problem, in the order text output prints them: sorted by file and position within each stage of the run. Each has every key, `null` when it does not apply |
@@ -826,6 +826,7 @@ A diagnostic's `severity` is `error` or `warning`. `message`, `hint` and `sugges
 | `generate --check` | `outdated`, `missing`, `stale` (a generated test with no YAML) and `unreadable` files; all empty when the check passes |
 | `schema` | `written` and `unchanged`, like `generate`, with `.scenario_patrol/schema.json` in one of them; `deleted` is always empty |
 | `steps` | `builtIn`, `custom` (with `parameters`: `name`, `type`, `required`), `presets` and `flows` (with `parameters`: names), each item with `name` and `description`, and `platform`: `patrolVersion` and `methods` (`platforms` is `null` for a method of Patrol's shared mobile API, else the platforms that declare it: `["android"]`, `["ios"]`, or `["android", "ios"]` when each declares its own), or `null` when patrol was not found |
+| `doctor` | `sections`, each with `title` and `checks`: every check in the order text output prints them, passing ones included, with `level` (`ok`, `info`, `warning` or `error`), `message`, `hint`, `file` and `line` (the line only for the launch function; `null` when it does not apply). Errors and warnings are also in `diagnostics`, without a column or `source`; `summary.files` is `null` |
 
 File lists are sorted. The same inputs give the same document.
 

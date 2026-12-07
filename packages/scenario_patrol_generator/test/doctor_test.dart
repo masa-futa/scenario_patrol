@@ -819,6 +819,22 @@ dependencies {
       expect(report.hasErrors, isFalse);
     });
 
+    test('STATIC_BASE without the #include is an error either way', () async {
+      project.write(
+        'ios/RunnerUITests/RunnerUITests.m',
+        _runnerUiTests.replaceFirst(
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+        ),
+      );
+      final report = await project.run();
+      final finding = report.findings.firstWhere(
+        (f) => f.message.contains('without #include'),
+      );
+      expect(finding.level, DoctorLevel.error);
+      expect(finding.hint, contains('#include "PatrolGeneratedTests.inc"'));
+    });
+
     test('a commented-out iOS runner is an error', () async {
       project.write(
         'ios/RunnerUITests/RunnerUITests.m',
@@ -1096,6 +1112,40 @@ dependencies {
       await sink.flush();
       expect(buffer.text, contains('! warning:'));
       expect(buffer.text, contains('file: .gitignore'));
+    });
+
+    test('--format json prints one document', () async {
+      final buffer = _Buffer();
+      final sink = IOSink(buffer);
+      final runner = CommandRunner<int>('scenario_patrol', '')
+        ..addCommand(
+          DoctorCommand(
+            project.root,
+            sink,
+            messagesLocale: 'en',
+            patrolCli: () async => const PatrolCliInfo.notFound(),
+          ),
+        );
+      project.delete('.vscode');
+      expect(await runner.run(['doctor', '--format', 'json']), 1);
+      await sink.flush();
+      final json = jsonDecode(buffer.text) as Map<String, dynamic>;
+      expect(json['command'], 'doctor');
+      expect(json['ok'], isFalse);
+      expect(json['summary'], {'errors': 1, 'warnings': 1, 'files': null});
+      final diagnostics = (json['diagnostics'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(diagnostics.map((d) => d['severity']), ['error', 'warning']);
+      expect(diagnostics.last['file'], '.vscode/settings.json');
+      final checks = [
+        for (final section in (json['result'] as Map)['sections'] as List)
+          ...(section as Map)['checks'] as List,
+      ].cast<Map<String, dynamic>>();
+      final launch = checks.firstWhere(
+        (c) => '${c['message']}'.contains('launchApp'),
+      );
+      expect(launch['level'], 'ok');
+      expect(launch['file'], isNull);
     });
 
     test('Japanese messages', () async {

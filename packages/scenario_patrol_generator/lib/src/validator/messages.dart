@@ -369,6 +369,7 @@ abstract class Messages {
   String get doctorUiTestRunnerHint;
   String doctorUiTestRunnerStaticMissing(String path);
   String get doctorUiTestRunnerStaticHint;
+  String doctorUiTestRunnerStaticIncomplete(String path);
   String doctorUiTestRunnerStaticWithoutManifest(String path);
   String get doctorUiTestRunnerStaticWithoutManifestHint;
   String get doctorPodfileOk;
@@ -1323,6 +1324,9 @@ class JaMessages implements Messages {
   @override
   String doctorUiTestRunnerStaticMissing(String path) =>
       'pubspec.yaml で emit_test_manifest: true（ビルド時のテスト検出）にしていますが、$path に PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) と #include "PatrolGeneratedTests.inc" の両方がありません。patrol test はビルドの前に止まります。';
+  @override
+  String doctorUiTestRunnerStaticIncomplete(String path) =>
+      '$path は PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) を使っていますが、#include "PatrolGeneratedTests.inc" がありません。このままでは --emit-test-manifest を付けても生成されたテストが iOS のランナーに入りません。';
   @override
   String get doctorUiTestRunnerStaticHint =>
       'RunnerUITests.m の中身を次にしてください（https://patrol.leancode.co/documentation/ci/build-time-test-discovery）:\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)\n#include "PatrolGeneratedTests.inc"';
