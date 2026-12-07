@@ -51,11 +51,23 @@ class EmitContext {
   /// prefix (`cart_steps.addToCart($)`), so their names never clash with
   /// the generated `background` / `teardown` functions, the runtime helpers
   /// or each other. The prefix is the file name, made unique in this file.
-  String importProjectFile(String projectPath) {
-    final known = _projectPrefixes[projectPath];
+  String importProjectFile(String projectPath) => _importWithPrefix(
+    projectPath,
+    p.posix.relative(projectPath, from: p.posix.dirname(outputFile)),
+  );
+
+  /// Imports the library [uri] (`package:my_app/widgets/card.dart`) with a
+  /// prefix made from its file name, like [importProjectFile], and returns
+  /// the prefix.
+  String importLibrary(String uri) => _importWithPrefix(uri, uri);
+
+  /// Imports [uri] under a prefix made unique in this file; [key] says
+  /// which file it is, so that one file gets one prefix.
+  String _importWithPrefix(String key, String uri) {
+    final known = _projectPrefixes[key];
     if (known != null) return known;
     var base = p.posix
-        .basenameWithoutExtension(projectPath)
+        .basenameWithoutExtension(key)
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9_]'), '_');
     if (!RegExp(r'^[a-z]').hasMatch(base)) base = 'f_$base';
@@ -63,9 +75,8 @@ class EmitContext {
     for (var n = 2; !_prefixAvailable(prefix); n++) {
       prefix = '${base}_$n';
     }
-    _projectPrefixes[projectPath] = prefix;
-    final from = p.posix.dirname(outputFile);
-    addImport(p.posix.relative(projectPath, from: from), prefix: prefix);
+    _projectPrefixes[key] = prefix;
+    addImport(uri, prefix: prefix);
     return prefix;
   }
 
