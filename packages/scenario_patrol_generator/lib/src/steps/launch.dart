@@ -29,7 +29,7 @@ class LaunchStep extends ResolvedStep {
       case LaunchMode.function:
         final launch = ctx.launch!;
         final prefix = ctx.importProjectFile(launch.file);
-        // In a file that uses presets, the LaunchContext comes from the
+        // In a file that uses presets or app.args, the LaunchContext comes from the
         // test's `launchContext()` (see emitTestFile).
         final fn = ctx.launchContextVar;
         if (fn == null) {

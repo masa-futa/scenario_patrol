@@ -17,6 +17,12 @@ void main() {
     launch.expectWrapped();
   });
 
+  test('presets see the scenario\'s launch arguments', () {
+    final launch = LaunchContext(args: {'flavor': 'staging', 'retries': 3});
+    expect(PresetContext(launch).args, {'flavor': 'staging', 'retries': 3});
+    expect(LaunchContext().args, isEmpty);
+  });
+
   test('fails when a wrapper was registered but the app was not wrapped', () {
     final launch = LaunchContext();
     PresetContext(launch).wrapApp((app) => app);

@@ -257,6 +257,7 @@ import 'package:scenario_patrol/runtime.dart';
 ///
 /// main() と同じ初期化（Firebase、DI など）を呼んでから、アプリを表示する。
 /// main() を「初期化」と「runApp」に分けておくと、ここから初期化だけ呼べる。
+/// シナリオの app.args で渡した値は ctx.args で読める（例: ctx.args['flavor']）。
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester \$, LaunchContext ctx) async {
   // await bootstrap();                                    // main() と共通の初期化
@@ -332,7 +333,8 @@ import 'package:scenario_patrol/runtime.dart';
 ///
 /// Run the same initialization as main() (Firebase, DI, ...), then show the
 /// app. Splitting main() into initialization and runApp lets this function
-/// call the initialization alone.
+/// call the initialization alone. Values a scenario passes with app.args are
+/// in ctx.args (for example ctx.args['flavor']).
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester \$, LaunchContext ctx) async {
   // await bootstrap();                                    // initialization shared with main()
