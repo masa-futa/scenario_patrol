@@ -1,0 +1,10 @@
+e2e/scenarios/flows/sign_in.yaml:1:7 warning
+  フロー "sign_in" はどのシナリオからも include されていないので、ステップを確かめていません。
+
+  1 | flow: sign_in
+    |       ^^^^^^^
+
+エラー 0 件、警告 1 件
+e2e/scenarios/flows/sign_in.yaml error
+  e2e/scenarios/flows/sign_in.yaml はシナリオファイルではありません。シナリオファイル（.yaml）かフォルダーを指定してください。patrol test に渡す引数は、- で始まる引数から後ろか、-- の後ろに書いてください。
+

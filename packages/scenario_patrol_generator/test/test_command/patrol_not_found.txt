@@ -1,0 +1,1 @@
+patrol コマンドが見つかりません。patrol_cli を入れて（dart pub global activate patrol_cli）、pub のコマンドの置き場（macOS・Linux では ~/.pub-cache/bin）を PATH に加えてから、もう一度実行してください。手順: https://patrol.leancode.co/documentation

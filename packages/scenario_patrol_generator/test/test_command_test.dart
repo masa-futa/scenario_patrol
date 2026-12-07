@@ -5,9 +5,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/src/cli/cli.dart';
 import 'package:scenario_patrol_generator/src/cli/test_command.dart';
-import 'package:scenario_patrol_generator/src/validator/en_messages.dart';
-import 'package:scenario_patrol_generator/src/validator/messages.dart';
 import 'package:test/test.dart';
+
+// The error output of `test` is compared with test/test_command/<case>.txt
+// (Japanese) and <case>.en.txt (English). Run with UPDATE_GOLDENS=1 to
+// rewrite them after an intended change.
+final _update = Platform.environment['UPDATE_GOLDENS'] == '1';
 
 void main() {
   group('TestArguments.parse', () {
@@ -92,6 +95,24 @@ scenarios:
       await o.close();
       await e.close();
       return code;
+    }
+
+    /// Runs `test` with [args] in Japanese and in English, expecting [code],
+    /// and compares the error output with the files for [name].
+    Future<void> expectErrors(String name, List<String> args, int code) async {
+      for (final (locale, suffix) in [('ja', ''), ('en', '.en')]) {
+        out = _Collect();
+        err = _Collect();
+        expect(await run(args, locale: locale), code, reason: err.text);
+        final golden = File(p.join('test', 'test_command', '$name$suffix.txt'));
+        if (_update) {
+          golden
+            ..createSync(recursive: true)
+            ..writeAsStringSync(err.text);
+        } else {
+          expect(err.text, golden.readAsStringSync(), reason: golden.path);
+        }
+      }
     }
 
     setUp(() async {
@@ -235,30 +256,13 @@ scenarios:
       file('e2e/scenarios/notes.txt').writeAsStringSync('');
       file('docs/other.yaml').createSync(recursive: true);
       Directory(p.join(dir.path, 'e2e/scenarios/empty')).createSync();
-      expect(
-        await run([
-          'e2e/scenarios/nope.yaml',
-          'e2e/scenarios/notes.txt',
-          'docs/other.yaml',
-          'e2e/scenarios/empty',
-        ], locale: 'en'),
-        64,
-      );
+      await expectErrors('not_scenarios', [
+        'e2e/scenarios/nope.yaml',
+        'e2e/scenarios/notes.txt',
+        'docs/other.yaml',
+        'e2e/scenarios/empty',
+      ], 64);
       expect(calls, isEmpty);
-      const msg = EnMessages();
-      expect(
-        err.text,
-        contains(msg.testPathNotFound('e2e/scenarios/nope.yaml')),
-      );
-      expect(
-        err.text,
-        contains(msg.testNotScenario('e2e/scenarios/notes.txt')),
-      );
-      expect(
-        err.text,
-        contains(msg.testNotInScenarios('docs/other.yaml', 'e2e/scenarios')),
-      );
-      expect(err.text, contains(msg.testNoScenariosIn('e2e/scenarios/empty')));
       // Nothing is written when an argument is wrong.
       expect(
         file('patrol_test/generated/login_test.dart').existsSync(),
@@ -281,15 +285,7 @@ flow: sign_in
 steps:
   - launch
 ''');
-      expect(await run(['e2e/scenarios/flows/sign_in.yaml']), 64);
-      expect(
-        err.text,
-        contains(
-          const JaMessages().testNotScenario(
-            'e2e/scenarios/flows/sign_in.yaml',
-          ),
-        ),
-      );
+      await expectErrors('flow_file', ['e2e/scenarios/flows/sign_in.yaml'], 64);
     });
 
     test('says when there is nothing to run', () async {
@@ -298,21 +294,13 @@ steps:
       ).listSync(recursive: true).whereType<File>()) {
         f.deleteSync();
       }
-      expect(await run([]), 1);
+      await expectErrors('nothing_to_run', [], 1);
       expect(calls, isEmpty);
-      expect(
-        err.text,
-        contains(const JaMessages().testNothingToRun('e2e/scenarios')),
-      );
     });
 
     test('says how to install patrol when it is missing', () async {
       startError = const ProcessException('patrol', ['test'], 'not found', 2);
-      expect(await run([], locale: 'en'), 1);
-      expect(
-        err.text,
-        contains(const EnMessages().testPatrolNotFound('patrol')),
-      );
+      await expectErrors('patrol_not_found', [], 1);
       // The tests were generated before patrol was looked for.
       expect(
         file('patrol_test/generated/login_test.dart').existsSync(),
@@ -327,17 +315,7 @@ steps:
         'Permission denied',
         13,
       );
-      expect(await run([], locale: 'en'), 1);
-      expect(
-        err.text,
-        contains(
-          const EnMessages().testPatrolNotStarted(
-            'patrol',
-            'Permission denied',
-          ),
-        ),
-      );
-      expect(err.text, isNot(contains('not found')));
+      await expectErrors('patrol_not_started', [], 1);
     });
 
     test('hides the values of --dart-define in the log', () async {
@@ -368,16 +346,8 @@ steps:
 
     test('a test path with a comma is an error before writing', () async {
       scenario('e2e/scenarios/checkout,guest.yaml');
-      expect(await run([], locale: 'en'), 1);
+      await expectErrors('comma', [], 1);
       expect(calls, isEmpty);
-      expect(
-        err.text,
-        contains(
-          const EnMessages().testTargetComma(
-            'patrol_test/generated/checkout,guest_test.dart',
-          ),
-        ),
-      );
       expect(
         file('patrol_test/generated/login_test.dart').existsSync(),
         isFalse,
