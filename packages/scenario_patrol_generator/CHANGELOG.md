@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add presets ([#43](https://github.com/masa-futa/scenario_patrol/issues/43)): `given:` in a scenario file or a scenario names functions annotated with `@ScenarioPreset`, which run before the app is launched (the file's first, then the scenario's) to set up a starting state, such as a signed-in user. A preset can wrap the app with `PresetContext.wrapApp` to inject fakes. Presets are listed by `steps` and offered in editor completion. Unknown names are errors with close matches suggested, and a preset that wraps the app cannot be combined with `app.launch: main`.
+
 ## 0.2.0-dev.6
 
 - `validate` no longer ends with "No problems" when it printed warnings; it says there are no errors and how many warnings there were. The exit code is still 0.

@@ -407,6 +407,30 @@ class EnMessages implements Messages {
       'The launch function must have the form Future<void> name(PatrolIntegrationTester \$, LaunchContext ctx).';
 
   @override
+  String presetNameFormat(String name) =>
+      'The preset name "$name" must be lowercase snake_case (for example, logged_in_user).';
+  @override
+  String duplicatePresetName(String name, String other) =>
+      'The preset name "$name" is also used at $other.';
+  @override
+  String get presetSignature =>
+      'A preset must have the form Future<void> name(PresetContext ctx).';
+  @override
+  String unknownPreset(String name) =>
+      'There is no preset "$name". Ask an engineer for a function annotated with @ScenarioPreset(\'$name\').';
+  @override
+  String presetWrapsAppWithMain(String name) =>
+      'The preset "$name" wraps the app with wrapApp, which app.launch: main cannot apply. Use a launch function (app.launch: function).';
+  @override
+  String get givenValue =>
+      'Write a preset name or a list of them for given ([logged_in_user, cart_has_items]).';
+  @override
+  String get schemaGiven =>
+      'Presets that an engineer wrote in Dart, applied before the app is launched: the file\'s given first, then the scenario\'s';
+  @override
+  String get stepsPresets => 'Presets (given:)';
+
+  @override
   String noScenarios(String dir) => 'There are no scenarios (.yaml) in $dir.';
   @override
   String leftoverTests(int count, String dir) =>

@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../config/config.dart';
+import '../model/values.dart';
 import '../resolver/dart_discovery.dart';
 
 /// What step emitters need while writing one test file.
@@ -19,10 +20,26 @@ class EmitContext {
   /// Path of the file being written, relative to the project root.
   final String outputFile;
 
-  /// Import URIs, mapped to their prefix (null for none).
-  final Map<String, String?> imports = {};
+  /// The variable that holds the test's `LaunchContext`, when the file uses
+  /// presets: presets register wrappers on it, and `launch` passes it on.
+  /// Null otherwise, and `launch` creates its own.
+  String? launchContextVar;
 
-  void addImport(String uri, {String? prefix}) => imports[uri] = prefix;
+  /// A new `LaunchContext` with the configured locale.
+  String newLaunchContext() {
+    final locale = config.locale;
+    return locale == null
+        ? 'LaunchContext()'
+        : 'LaunchContext(locale: ${dartString(locale)})';
+  }
+
+  /// Imports as (URI, prefix) pairs, the prefix null for none. One URI can
+  /// be imported more than once, with different prefixes: a project file
+  /// can hold both a preset (imported with a prefix) and the app widget of
+  /// `app.launch: widget` (imported as configured).
+  final Set<(String, String?)> imports = {};
+
+  void addImport(String uri, {String? prefix}) => imports.add((uri, prefix));
 
   final Map<String, String> _projectPrefixes = {};
 
@@ -54,7 +71,7 @@ class EmitContext {
 
   bool _prefixAvailable(String prefix) =>
       !_projectPrefixes.containsValue(prefix) &&
-      !imports.containsValue(prefix) &&
+      !imports.any((i) => i.$2 == prefix) &&
       !_takenNames.contains(prefix);
 
   /// Names a prefix cannot be or must not shadow: Dart reserved words,
@@ -64,7 +81,7 @@ class EmitContext {
   static const _takenNames = {
     // Generated code
     'app', 'background', 'teardown', 'main', 'group', 'expect',
-    'notOnPlatform',
+    'notOnPlatform', 'launchContext', 'presetContext', 'context',
     // Reserved words
     'assert', 'break', 'case', 'catch', 'class', 'const', 'continue',
     'default', 'do', 'else', 'enum', 'extends', 'false', 'final', 'finally',

@@ -1,6 +1,7 @@
 import 'package:source_span/source_span.dart';
 
 import '../emitter/emit_context.dart';
+import '../resolver/dart_discovery.dart';
 import 'values.dart';
 
 /// Platforms a scenario can target.
@@ -57,9 +58,14 @@ class Scenario {
     required this.skip,
     required this.skipReason,
     required this.steps,
+    this.presets = const [],
   });
 
   final String name;
+
+  /// Presets to apply before anything else: the file's `given`, then the
+  /// scenario's.
+  final List<PresetFunction> presets;
 
   /// File tags followed by the scenario's own, without duplicates.
   final List<String> tags;

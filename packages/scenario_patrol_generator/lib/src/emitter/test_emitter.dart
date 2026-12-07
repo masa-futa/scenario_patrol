@@ -84,14 +84,27 @@ String emitTestFile(
   body.writeln('setUp(ignoreSemanticsEnabledChanges);');
   body.writeln();
 
+  // In a file that uses presets, every test gets a `launchContext()`
+  // function that `launch` calls for its LaunchContext. A scenario with
+  // presets returns the one its presets registered wrappers on, so they
+  // reach the app; a scenario without returns a new one each time, as
+  // `launch` does in other files. Files without presets are unchanged.
+  final usesPresets = file.scenarios.any((s) => s.presets.isNotEmpty);
+  const contextFn = 'launchContext';
+  if (usesPresets) ctx.launchContextVar = contextFn;
+  final helperParams = usesPresets
+      ? 'PatrolIntegrationTester \$, LaunchContext Function() $contextFn'
+      : 'PatrolIntegrationTester \$';
+  final helperArgs = usesPresets ? '\$, $contextFn' : '\$';
+
   if (file.background.isNotEmpty) {
-    body.writeln('Future<void> background(PatrolIntegrationTester \$) async {');
+    body.writeln('Future<void> background($helperParams) async {');
     _writeSteps(body, file.background, ctx);
     body.writeln('}');
     body.writeln();
   }
   if (file.teardown.isNotEmpty) {
-    body.writeln('Future<void> teardown(PatrolIntegrationTester \$) async {');
+    body.writeln('Future<void> teardown($helperParams) async {');
     _writeSteps(body, file.teardown, ctx);
     body.writeln('}');
     body.writeln();
@@ -127,13 +140,30 @@ String emitTestFile(
           .join(', ');
       body.writeln('requireEnv({$entries});');
     }
+    if (scenario.presets.isNotEmpty) {
+      body
+        ..writeln('final presetContext = ${ctx.newLaunchContext()};')
+        ..writeln('LaunchContext $contextFn() => presetContext;');
+    } else if (usesPresets) {
+      body.writeln('LaunchContext $contextFn() => ${ctx.newLaunchContext()};');
+    }
     if (file.teardown.isNotEmpty) body.writeln('try {');
-    if (file.background.isNotEmpty) body.writeln('await background(\$);');
+    for (final preset in scenario.presets) {
+      final prefix = ctx.importProjectFile(preset.file);
+      body
+        ..writeln('// given: ${preset.name}')
+        ..writeln(
+          'await $prefix.${preset.function}(PresetContext(presetContext));',
+        );
+    }
+    if (file.background.isNotEmpty) {
+      body.writeln('await background($helperArgs);');
+    }
     _writeSteps(body, scenario.steps, ctx);
     if (file.teardown.isNotEmpty) {
       // Runs even when a step fails.
       body.writeln('} finally {');
-      body.writeln('await teardown(\$);');
+      body.writeln('await teardown($helperArgs);');
       body.writeln('}');
     }
     body.writeln('});');
@@ -150,18 +180,24 @@ String emitTestFile(
     )
     ..writeln('// ignore_for_file: type=lint')
     ..writeln();
-  final imports = <String, String?>{
-    'package:flutter_test/flutter_test.dart': null,
-    'package:patrol/patrol.dart': null,
-    'package:scenario_patrol/runtime.dart': null,
-    ...ctx.imports,
-  };
-  final packageImports =
-      imports.keys.where((u) => u.startsWith('package:')).toList()..sort();
-  final relativeImports =
-      imports.keys.where((u) => !u.startsWith('package:')).toList()..sort();
-  for (final uri in [...packageImports, ...relativeImports]) {
-    final prefix = imports[uri];
+  final imports =
+      <(String, String?)>{
+          ('package:flutter_test/flutter_test.dart', null),
+          ('package:patrol/patrol.dart', null),
+          ('package:scenario_patrol/runtime.dart', null),
+          ...ctx.imports,
+        }.toList()
+        // package: imports first, then relative ones; by URI, then prefix.
+        ..sort((a, b) {
+          final kind = (a.$1.startsWith('package:') ? 0 : 1).compareTo(
+            b.$1.startsWith('package:') ? 0 : 1,
+          );
+          if (kind != 0) return kind;
+          final uri = a.$1.compareTo(b.$1);
+          if (uri != 0) return uri;
+          return (a.$2 ?? '').compareTo(b.$2 ?? '');
+        });
+  for (final (uri, prefix) in imports) {
     out.writeln(
       "import ${dartString(uri)}${prefix == null ? '' : ' as $prefix'};",
     );

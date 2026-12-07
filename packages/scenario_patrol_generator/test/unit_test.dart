@@ -973,6 +973,320 @@ scenarios:
     });
   });
 
+  group('presets (given, #43)', () {
+    late Directory dir;
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(
+        ['init'],
+        root: dir.path,
+        out: IOSink(_Discard()),
+        err: IOSink(_Discard()),
+      );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    void presets(String body) =>
+        File(
+          p.join(dir.path, 'patrol_test', 'steps', 'presets.dart'),
+        ).writeAsStringSync('''
+import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/runtime.dart';
+
+$body
+''');
+
+    const signedIn = '''
+@ScenarioPreset('signed_in', description: 'Signed in')
+Future<void> signedIn(PresetContext ctx) async {
+  ctx.wrapApp((app) => app);
+}
+''';
+    const seeded = '''
+@ScenarioPreset('seeded')
+Future<void> seeded(PresetContext ctx) async {}
+''';
+
+    GenerationResult run(String yaml, {String? config}) {
+      if (config != null) {
+        File(
+          p.join(dir.path, 'scenario_patrol.yaml'),
+        ).writeAsStringSync(config);
+      }
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync(yaml);
+      return runPipeline(dir.path);
+    }
+
+    List<String> errors(GenerationResult r) => [
+      for (final d in r.diags.all)
+        if (d.severity == Severity.error) d.message,
+    ];
+
+    test('applies the file\'s presets, then the scenario\'s', () {
+      presets('$signedIn\n$seeded');
+      final result = run('''
+feature: Sample
+given: signed_in
+scenarios:
+  - name: one
+    given: [seeded]
+    steps:
+      - launch
+''');
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(
+        code.indexOf('presets.signedIn('),
+        lessThan(code.indexOf('presets.seeded(')),
+      );
+      expect(code, contains('context.expectWrapped();'));
+    });
+
+    test('teardown can launch in a file that uses presets', () {
+      presets(seeded);
+      final result = run('''
+feature: Sample
+teardown:
+  - launch
+scenarios:
+  - name: one
+    given: [seeded]
+    steps:
+      - launch
+''');
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(
+        code,
+        contains(
+          'Future<void> teardown(\n'
+          '      PatrolIntegrationTester \$,\n'
+          '      LaunchContext Function() launchContext,\n',
+        ),
+      );
+      expect(code, contains('await teardown(\$, launchContext);'));
+    });
+
+    test('a scenario without presets launches with a new context', () {
+      presets(seeded);
+      final code = run('''
+feature: Sample
+background:
+  - launch
+scenarios:
+  - name: with
+    given: [seeded]
+    steps:
+      - launch
+  - name: without
+    steps:
+      - launch
+''').tests.values.single;
+      final without = code.substring(code.indexOf("'without'"));
+      expect(
+        without,
+        contains('LaunchContext launchContext() => LaunchContext();'),
+      );
+      expect(without, isNot(contains('presetContext')));
+    });
+
+    test('a preset file can also hold the app widget', () {
+      presets('''
+$seeded
+class App {
+  const App();
+}
+''');
+      final result = run(
+        '''
+feature: Sample
+scenarios:
+  - name: one
+    given: [seeded]
+    steps:
+      - launch
+''',
+        config: '''
+app:
+  launch: widget
+  import: ../steps/presets.dart
+  widget: const App()
+''',
+      );
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      // The same file, once with the preset's prefix, once as configured.
+      expect(code, contains("import '../steps/presets.dart';"));
+      expect(code, contains("import '../steps/presets.dart' as presets;"));
+    });
+
+    test('wrapApp.call and a tear-off count as using it', () {
+      presets('''
+@ScenarioPreset('via_call')
+Future<void> viaCall(PresetContext ctx) async {
+  ctx.wrapApp.call((app) => app);
+}
+
+@ScenarioPreset('via_tear_off')
+Future<void> viaTearOff(PresetContext ctx) async {
+  register(ctx.wrapApp);
+}
+
+@ScenarioPreset('via_cascade')
+Future<void> viaCascade(PresetContext ctx) async {
+  ctx..wrapApp((app) => app);
+}
+''');
+      final result = run(
+        '''
+feature: Sample
+scenarios:
+  - name: one
+    given: [via_call, via_tear_off, via_cascade]
+    steps:
+      - launch
+''',
+        config: '''
+app:
+  launch: main
+  import: package:shop/main.dart
+''',
+      );
+      expect(errors(result), [
+        ja.presetWrapsAppWithMain('via_call'),
+        ja.presetWrapsAppWithMain('via_tear_off'),
+        ja.presetWrapsAppWithMain('via_cascade'),
+      ]);
+    });
+
+    test('wrapApp in a string does not count as a call', () {
+      presets('''
+@ScenarioPreset('quiet')
+Future<void> quiet(PresetContext ctx) async {
+  print('wrapApp is not used');
+  const wrapApp = 'a local of the same name';
+  print(wrapApp);
+}
+''');
+      final result = run(
+        '''
+feature: Sample
+scenarios:
+  - name: one
+    given: [quiet]
+    steps:
+      - launch
+''',
+        config: '''
+app:
+  launch: main
+  import: package:shop/main.dart
+''',
+      );
+      expect(errors(result), isEmpty);
+      // A call made elsewhere is still caught at run time.
+      expect(
+        result.tests.values.single,
+        contains('launchContext().expectWrapped();'),
+      );
+    });
+
+    test('reports an unknown preset with a close name', () {
+      presets(signedIn);
+      final result = run('''
+feature: Sample
+scenarios:
+  - name: one
+    given: [signed_on]
+    steps:
+      - launch
+''');
+      final d = result.diags.all.singleWhere(
+        (d) => d.message == ja.unknownPreset('signed_on'),
+      );
+      expect(d.suggestions, ['signed_in']);
+    });
+
+    test('rejects a value that is not a name or a list', () {
+      presets(signedIn);
+      final result = run('''
+feature: Sample
+scenarios:
+  - name: one
+    given: { signed_in: true }
+    steps:
+      - launch
+''');
+      expect(errors(result), [ja.givenValue]);
+    });
+
+    test('checks the preset function', () {
+      presets('''
+@ScenarioPreset('bad')
+Future<void> bad(PatrolIntegrationTester \$) async {}
+
+@ScenarioPreset('BadName')
+Future<void> badName(PresetContext ctx) async {}
+
+$seeded
+@ScenarioPreset('seeded')
+Future<void> seededAgain(PresetContext ctx) async {}
+''');
+      final messages = errors(
+        run('''
+feature: Sample
+scenarios:
+  - name: one
+    given: [bad]
+    steps:
+      - launch
+'''),
+      );
+      expect(
+        messages,
+        containsAll([
+          ja.presetSignature,
+          ja.presetNameFormat('BadName'),
+          contains('"seeded"'),
+        ]),
+      );
+      // Already reported where it is defined.
+      expect(messages, isNot(contains(ja.unknownPreset('bad'))));
+    });
+
+    test('a preset that wraps the app cannot be used with launch: main', () {
+      presets('$signedIn\n$seeded');
+      const config = '''
+app:
+  launch: main
+  import: package:shop/main.dart
+''';
+      final wraps = run('''
+feature: Sample
+scenarios:
+  - name: one
+    given: [signed_in]
+    steps:
+      - launch
+''', config: config);
+      expect(errors(wraps), [ja.presetWrapsAppWithMain('signed_in')]);
+      final plain = run('''
+feature: Sample
+scenarios:
+  - name: one
+    given: [seeded]
+    steps:
+      - launch
+''', config: config);
+      expect(errors(plain), isEmpty);
+    });
+  });
+
   group('file writes (#13)', () {
     late Directory dir;
     late Directory elsewhere;

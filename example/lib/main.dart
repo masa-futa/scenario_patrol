@@ -25,9 +25,29 @@ class ExampleApp extends StatelessWidget {
     return MaterialApp(
       title: 'Scenario Patrol Example',
       locale: locale,
-      home: const LoginPage(),
+      // A signed-in session (set up by the tests' `signed_in` preset) skips
+      // the login screen.
+      home: Builder(
+        builder: (context) => switch (Session.maybeOf(context)) {
+          final session? => HomePage(email: session.email),
+          null => const LoginPage(),
+        },
+      ),
     );
   }
+}
+
+/// The signed-in user, provided above the app.
+class Session extends InheritedWidget {
+  const Session({super.key, required this.email, required super.child});
+
+  final String email;
+
+  static Session? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Session>();
+
+  @override
+  bool updateShouldNotify(Session oldWidget) => email != oldWidget.email;
 }
 
 class LoginPage extends StatefulWidget {

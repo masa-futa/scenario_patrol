@@ -268,6 +268,7 @@ class SchemaBuilder {
           'description': msg.schemaVars,
         },
         'config': described(config, msg.schemaConfig),
+        'given': described(ref('given'), msg.schemaGiven),
         'background': described(ref('steps'), msg.schemaBackground),
         'teardown': described(ref('steps'), msg.schemaTeardown),
         'scenarios': {
@@ -290,10 +291,12 @@ class SchemaBuilder {
               'type': ['boolean', 'string'],
               'description': msg.schemaSkip,
             },
+            'given': described(ref('given'), msg.schemaGiven),
           },
           'required': const ['name', 'steps'],
           'additionalProperties': false,
         },
+        'given': _given(),
         'steps': {'type': 'array', 'items': ref('step')},
         // A string is a step without a value, anything else a one-key map.
         // if/then/else (not anyOf) keeps editors from reporting a misspelled
@@ -488,6 +491,23 @@ class SchemaBuilder {
           'maxProperties': 1,
           'additionalProperties': false,
         },
+      ],
+    };
+  }
+
+  /// `given:`: a preset name, or a list of them.
+  Json _given() {
+    final presets = dart.presets.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final name = presets.isEmpty
+        ? {'type': 'string'}
+        : {
+            'anyOf': [for (final p in presets) _const(p.name, p.description)],
+          };
+    return {
+      'anyOf': [
+        name,
+        {'type': 'array', 'items': name},
       ],
     };
   }

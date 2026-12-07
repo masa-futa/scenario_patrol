@@ -1,5 +1,6 @@
 feature: "Cart: it's $5 off"
 tags: [cart]
+given: signed_in
 
 config:
   existsTimeout: 3s
@@ -14,6 +15,7 @@ teardown:
 scenarios:
   - name: every Flutter step
     tags: [cart, regression]
+    given: [cart_has_items]
     steps:
       - tap: checkout
       - tap: { target: checkout, settlePolicy: noSettle, visibleTimeout: 500ms }

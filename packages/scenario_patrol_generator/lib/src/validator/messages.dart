@@ -166,6 +166,14 @@ abstract class Messages {
   String get launchMissingHint;
   String launchMultiple(String others);
   String get launchSignature;
+  String presetNameFormat(String name);
+  String duplicatePresetName(String name, String other);
+  String get presetSignature;
+  String unknownPreset(String name);
+  String presetWrapsAppWithMain(String name);
+  String get givenValue;
+  String get schemaGiven;
+  String get stepsPresets;
 
   // Commands
   String noScenarios(String dir);
@@ -560,6 +568,30 @@ class JaMessages implements Messages {
   @override
   String get launchSignature =>
       '起動関数は Future<void> 関数名(PatrolIntegrationTester \$, LaunchContext ctx) の形にしてください。';
+
+  @override
+  String presetNameFormat(String name) =>
+      'プリセット名 "$name" は小文字の snake_case（例: logged_in_user）にしてください。';
+  @override
+  String duplicatePresetName(String name, String other) =>
+      'プリセット名 "$name" は $other でも使われています。';
+  @override
+  String get presetSignature =>
+      'プリセットは Future<void> 関数名(PresetContext ctx) の形にしてください。';
+  @override
+  String unknownPreset(String name) =>
+      'プリセット "$name" がありません。@ScenarioPreset(\'$name\') を付けた関数をエンジニアに作ってもらってください。';
+  @override
+  String presetWrapsAppWithMain(String name) =>
+      'プリセット "$name" は wrapApp でアプリを包みますが、app.launch: main ではアプリを包めません。起動関数（app.launch: function）を使ってください。';
+  @override
+  String get givenValue =>
+      'given にはプリセット名か、その一覧（[logged_in_user, cart_has_items]）を書いてください。';
+  @override
+  String get schemaGiven =>
+      'アプリの起動前に適用するプリセット（エンジニアが Dart で書いたもの）。ファイルの given、シナリオの given の順に適用される';
+  @override
+  String get stepsPresets => 'プリセット（given:）';
 
   @override
   String noScenarios(String dir) => '$dir にシナリオ（.yaml）がありません。';

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
@@ -57,11 +58,54 @@ class LaunchFunction {
   String get location => '$file:$line';
 }
 
+/// A function annotated with `@ScenarioPreset`.
+class PresetFunction {
+  PresetFunction({
+    required this.name,
+    required this.function,
+    required this.file,
+    required this.line,
+    required this.description,
+    required this.wrapsApp,
+  });
+
+  /// The YAML name (snake_case).
+  final String name;
+
+  /// The Dart function name.
+  final String function;
+
+  /// The Dart file, relative to the project root.
+  final String file;
+  final int line;
+  final String? description;
+
+  /// Whether its body calls `wrapApp`, which `app.launch: main` cannot
+  /// apply. Read from the syntax tree, so a call made in another function
+  /// is missed; `LaunchContext.expectWrapped` still catches it at run time.
+  final bool wrapsApp;
+
+  String get location => '$file:$line';
+}
+
 /// What discovery found in the project's Dart files.
 class DartDiscovery {
-  DartDiscovery(this.steps, this.launch, {this.rejectedSteps = const {}});
+  DartDiscovery(
+    this.steps,
+    this.launch, {
+    this.rejectedSteps = const {},
+    this.presets = const {},
+    this.rejectedPresets = const {},
+  });
 
   final Map<String, CustomStep> steps;
+
+  /// `@ScenarioPreset` functions by YAML name.
+  final Map<String, PresetFunction> presets;
+
+  /// Names of `@ScenarioPreset` functions that were found but already
+  /// reported as invalid.
+  final Set<String> rejectedPresets;
 
   /// Names of `@ScenarioStep` functions that were found but already reported
   /// as invalid, so calls to them are not reported again as unknown.
@@ -94,6 +138,8 @@ DartDiscovery discoverDart(
   final steps = <String, CustomStep>{};
   final launches = <LaunchFunction>[];
   final rejectedSteps = <String>{};
+  final presets = <String, PresetFunction>{};
+  final rejectedPresets = <String>{};
   var rejectedLaunch = false;
 
   for (final relative in _dartFiles(config)) {
@@ -113,7 +159,8 @@ DartDiscovery discoverDart(
     // so that `paths.output: .` does not hide the whole project.
     if (content.startsWith(generatedMarker)) continue;
     if (!content.contains('ScenarioStep') &&
-        !content.contains('ScenarioLaunch')) {
+        !content.contains('ScenarioLaunch') &&
+        !content.contains('ScenarioPreset')) {
       continue;
     }
     final file = SourceFile.fromString(content, url: Uri.file(relative));
@@ -165,6 +212,31 @@ DartDiscovery discoverDart(
             continue;
           }
           steps[step.name] = step;
+        } else if (name == 'ScenarioPreset') {
+          final preset = _readPreset(
+            decl,
+            annotation,
+            relative,
+            file,
+            diags,
+            msg,
+          );
+          if (preset == null) {
+            final name = _stringArgument(
+              annotation.arguments?.toSource() ?? '',
+            );
+            if (name != null) rejectedPresets.add(name);
+            continue;
+          }
+          final previous = presets[preset.name];
+          if (previous != null) {
+            diags.error(
+              msg.duplicatePresetName(preset.name, previous.location),
+              span: _span(file, annotation),
+            );
+            continue;
+          }
+          presets[preset.name] = preset;
         } else if (name == 'ScenarioLaunch') {
           final launch = _readLaunch(decl, relative, file, diags, msg);
           if (launch != null) {
@@ -197,7 +269,13 @@ DartDiscovery discoverDart(
       launch = launches.single;
     }
   }
-  return DartDiscovery(steps, launch, rejectedSteps: rejectedSteps);
+  return DartDiscovery(
+    steps,
+    launch,
+    rejectedSteps: rejectedSteps,
+    presets: presets,
+    rejectedPresets: rejectedPresets,
+  );
 }
 
 List<String> _dartFiles(ScenarioPatrolConfig config) {
@@ -366,6 +444,85 @@ CustomStep? _readStep(
     description: description ?? _docComment(decl),
     parameters: parameters,
   );
+}
+
+PresetFunction? _readPreset(
+  FunctionDeclaration decl,
+  Annotation annotation,
+  String relative,
+  SourceFile file,
+  Diagnostics diags,
+  Messages msg,
+) {
+  final args = annotation.arguments?.toSource() ?? '';
+  final name = _stringArgument(args);
+  if (name == null) {
+    diags.error(msg.annotationNeedsName, span: _span(file, annotation));
+    return null;
+  }
+  var ok = true;
+  if (!identifierPattern.hasMatch(name)) {
+    diags.error(msg.presetNameFormat(name), span: _span(file, annotation));
+    ok = false;
+  }
+  // Generated tests live in another library and cannot call private names.
+  if (decl.name.lexeme.startsWith('_')) {
+    diags.error(
+      msg.privateFunction(decl.name.lexeme),
+      span: _nameSpan(file, decl),
+    );
+    ok = false;
+  }
+  final params =
+      decl.functionExpression.parameters?.parameters ??
+      const <FormalParameter>[];
+  final returnType = decl.returnType?.toSource().replaceAll(' ', '');
+  if (returnType != 'Future<void>' ||
+      params.length != 1 ||
+      !params.single.isRequiredPositional ||
+      parameterTypeOf(params.single) != 'PresetContext') {
+    diags.error(msg.presetSignature, span: _nameSpan(file, decl));
+    ok = false;
+  }
+  if (!ok) return null;
+  return PresetFunction(
+    name: name,
+    function: decl.name.lexeme,
+    file: relative,
+    line: file.getLine(decl.name.offset) + 1,
+    description: _stringArgument(args, named: 'description'),
+    wrapsApp: _callsWrapApp(decl.functionExpression.body),
+  );
+}
+
+/// Whether [body] uses `wrapApp` as a member, as `PresetContext.wrapApp` is
+/// used: a call (`ctx.wrapApp(...)`), `ctx.wrapApp.call(...)`, or a
+/// tear-off passed on (`register(ctx.wrapApp)`). A local of the same name,
+/// and text in a string or comment, do not count.
+bool _callsWrapApp(FunctionBody body) {
+  final finder = _WrapAppFinder();
+  body.accept(finder);
+  return finder.found;
+}
+
+class _WrapAppFinder extends RecursiveAstVisitor<void> {
+  var found = false;
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    // Only as a member (`ctx.wrapApp`), not a local of the same name.
+    final parent = node.parent;
+    final member = switch (parent) {
+      // `ctx..wrapApp(...)` has no target of its own: it is a cascade.
+      MethodInvocation(:final methodName, :final target, :final isCascaded) =>
+        methodName == node && (target != null || isCascaded),
+      PrefixedIdentifier(:final identifier) => identifier == node,
+      PropertyAccess(:final propertyName) => propertyName == node,
+      _ => false,
+    };
+    if (node.name == 'wrapApp' && member) found = true;
+    super.visitSimpleIdentifier(node);
+  }
 }
 
 LaunchFunction? _readLaunch(
