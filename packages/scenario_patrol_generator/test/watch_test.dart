@@ -134,6 +134,18 @@ void main() {
     });
   });
 
+  test('--watch prints text only', () async {
+    final err = _Capture();
+    final code = await runCli(
+      ['generate', '--watch', '--format', 'json'],
+      root: dir.path,
+      out: IOSink(_Capture()),
+      err: IOSink(err),
+    );
+    expect(code, 64);
+    expect(err.text, contains('--format json'));
+  });
+
   test('--watch cannot be combined with --check', () async {
     final err = _Capture();
     final code = await runCli(

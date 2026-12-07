@@ -228,13 +228,23 @@ void main() {
     () async {
       final builder = ScenarioPatrolBuilder(root: dir.path);
       final assets = sources();
-      final scenario = file('e2e/scenarios/sample.yaml');
-      // Unreadable for a moment: the pipeline throws.
-      await Process.run('chmod', ['000', scenario.path]);
+      // A folder that cannot be listed for a moment: listing the scenarios
+      // throws, and the pipeline with it.
+      final folder = Directory(p.join(dir.path, 'e2e/scenarios/checkout'));
+      await Process.run('chmod', ['000', folder.path]);
+      addTearDown(() => Process.runSync('chmod', ['755', folder.path]));
+      // root, and some file systems, list it anyway: nothing to test then.
+      try {
+        folder.listSync();
+        markTestSkipped('the folder can still be listed after chmod 000');
+        return;
+      } on FileSystemException {
+        // As intended.
+      }
       final logs = <LogRecord>[];
       await testBuilder(builder, assets, rootPackage: 'shop', onLog: logs.add);
       expect(logs.where((l) => l.level >= Level.SEVERE), isNotEmpty);
-      await Process.run('chmod', ['644', scenario.path]);
+      await Process.run('chmod', ['755', folder.path]);
       await testBuilder(
         builder,
         assets,

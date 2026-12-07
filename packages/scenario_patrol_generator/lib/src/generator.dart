@@ -43,7 +43,8 @@ class GenerationResult {
   /// (with `partial`, errors outside scenario files).
   final String? ids;
 
-  /// Number of scenario files read.
+  /// Number of scenario files read. A file that could not be read is not
+  /// counted (it is an error, so nothing is generated).
   final int files;
 
   final String Function()? _schema;
@@ -171,8 +172,21 @@ GenerationResult runPipeline(
   // the scenarios: a partial result must not be built on them.
   final sharedErrors = diags.hasErrors;
   final files = <ScenarioFile>[];
+  // Files that could be read; one that cannot is reported and not counted.
+  var read = 0;
   for (final path in paths) {
-    final content = File(config.abs(path)).readAsStringSync();
+    final String content;
+    try {
+      content = File(config.abs(path)).readAsStringSync();
+    } on FileSystemException catch (e) {
+      diags.error(
+        msg.scenarioUnreadable(path, e.osError?.message ?? e.message),
+        path: path,
+        hint: msg.unreadableFileHint,
+      );
+      continue;
+    }
+    read++;
     final source = parseYaml(path, content, diags, msg);
     final file = resolver.resolve(source);
     if (file != null) files.add(file);
@@ -193,7 +207,7 @@ GenerationResult runPipeline(
         if (d.severity == Severity.error) d.file,
     };
     if (!partial || sharedErrors || !paths.toSet().containsAll(inError)) {
-      return GenerationResult(config, diags, const {}, null, paths.length);
+      return GenerationResult(config, diags, const {}, null, read);
     }
     return GenerationResult(
       config,
@@ -208,7 +222,7 @@ GenerationResult runPipeline(
             ),
       },
       emitTestIds(catalog),
-      paths.length,
+      read,
     );
   }
   final tests = {
@@ -220,7 +234,7 @@ GenerationResult runPipeline(
     diags,
     tests,
     emitTestIds(catalog),
-    paths.length,
+    read,
     // Built only when `generate` writes it: validate and --check never read
     // the patrol source for it.
     schema: () => encodeSchema(
