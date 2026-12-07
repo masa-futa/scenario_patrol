@@ -2,6 +2,7 @@
 
 - Add `expectEnabled` and `expectDisabled` for the `seeEnabled` / `seeDisabled` steps ([#47](https://github.com/masa-futa/scenario_patrol/issues/47)). They read the state from the semantics tree (the flags screen readers read), and from `CupertinoButton.enabled`, which semantics lacks.
 - Add `@ScenarioPreset` and `PresetContext` for presets (`given:`). `LaunchContext.expectWrapped()`, which generated tests call after the launch function, fails a scenario whose preset registered a wrapper that the launch function did not apply with `ctx.wrap(...)`.
+- `LaunchContext.args` now carries the scenario's launch arguments (`app.args`), and presets can read them as `PresetContext.args` ([#45](https://github.com/masa-futa/scenario_patrol/issues/45)).
 
 ## 0.2.0-dev.6
 
