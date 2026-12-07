@@ -696,6 +696,300 @@ class EnMessages implements Messages {
   @override
   String initVscodeSkipped(String config) =>
       '$config cannot be read, so .vscode/settings.json was not created. Fix the errors above, then run init again.';
+
+  // doctor
+  @override
+  String doctorTitle(String version) => 'scenario_patrol doctor ($version)';
+  @override
+  String get doctorError => 'error';
+  @override
+  String get doctorWarning => 'warning';
+  @override
+  String get doctorInfo => 'info';
+  @override
+  String get doctorFile => 'file';
+  @override
+  String get doctorFix => 'fix';
+  @override
+  String doctorSummary(int errors, int warnings) =>
+      '$errors error(s), $warnings warning(s). With no errors, the project is ready to run tests.';
+  @override
+  String get doctorSectionConfig => 'Configuration';
+  @override
+  String get doctorSectionPackages => 'Packages';
+  @override
+  String get doctorSectionPatrolCli => 'patrol_cli';
+  @override
+  String get doctorSectionPubspec => 'patrol: in pubspec.yaml';
+  @override
+  String get doctorSectionAndroid => 'Android';
+  @override
+  String get doctorSectionIos => 'iOS';
+  @override
+  String get doctorSectionLaunch => 'Launch function and custom steps';
+  @override
+  String get doctorSectionEditor => 'Editor (VS Code)';
+  @override
+  String get doctorSectionGitignore => '.gitignore';
+  @override
+  String doctorConfigOk(String path) => '$path is valid';
+  @override
+  String doctorFileUnreadable(String path, String reason) =>
+      'Could not read $path ($reason).';
+  @override
+  String get doctorPubspecMissing =>
+      'There is no pubspec.yaml. Run doctor in the root of the Flutter project.';
+  @override
+  String get doctorPubspecMissingHint =>
+      'Change to the project root (where pubspec.yaml is) and run it again.';
+  @override
+  String doctorPubspecInvalid(String detail) =>
+      'pubspec.yaml is not valid YAML ($detail).';
+  @override
+  String get doctorPubspecSkipped =>
+      'Not checked, because pubspec.yaml could not be read.';
+  @override
+  String get doctorPackageConfigMissing =>
+      'Dependencies are not resolved (there is no .dart_tool/package_config.json).';
+  @override
+  String get doctorPubGetHint => 'Run flutter pub get.';
+  @override
+  String doctorPackageMissing(String package) =>
+      '$package is not a dependency.';
+  @override
+  String doctorAddPackageHint(String package) =>
+      'Run flutter pub add --dev $package.';
+  @override
+  String doctorVersionsOk(String runtime, String generator) =>
+      'scenario_patrol $runtime / scenario_patrol_generator $generator';
+  @override
+  String doctorVersionsDiffer(String runtime, String generator) =>
+      'scenario_patrol ($runtime) and scenario_patrol_generator ($generator) are different versions. They are made to be used at the same version.';
+  @override
+  String get doctorVersionsDifferHint =>
+      'Remove scenario_patrol_generator from dependency_overrides in pubspec.yaml, if it is there, and run flutter pub get again.';
+  @override
+  String doctorRunningVersionDiffers(String running, String resolved) =>
+      'The running scenario_patrol_generator is $running, but the project resolves $resolved.';
+  @override
+  String get doctorRunningVersionDiffersHint =>
+      'Run it with dart run scenario_patrol, not a globally activated copy.';
+  @override
+  String doctorPatrolOk(String version, String range) =>
+      'patrol $version (supported: $range)';
+  @override
+  String doctorPatrolUnsupported(String version, String range) =>
+      'patrol $version is not supported (supported: $range).';
+  @override
+  String doctorPatrolUnsupportedHint(String range) =>
+      'Set patrol: "$range" under dev_dependencies in pubspec.yaml and run flutter pub get.';
+  @override
+  String get doctorPatrolVersionUnknown => 'Could not read the patrol version.';
+  @override
+  String get doctorPatrolCliMissing =>
+      'The patrol command (patrol_cli) was not found. Tests run with patrol test.';
+  @override
+  String get doctorPatrolCliMissingHint =>
+      'Run flutter pub global activate patrol_cli and add ~/.pub-cache/bin (%LOCALAPPDATA%\\Pub\\Cache\\bin on Windows) to PATH.';
+  @override
+  String doctorPatrolCliFailed(String detail) =>
+      'Could not read the patrol_cli version from patrol --version ($detail).';
+  @override
+  String doctorPatrolCliOk(String version) => 'patrol_cli $version';
+  @override
+  String doctorPatrolCliTooOld(String version, String minimum) =>
+      'patrol_cli $version is too old. $minimum or later is needed (for the test discovery patrol 4.10 and later use).';
+  @override
+  String get doctorPatrolCliUpgradeHint =>
+      'Run flutter pub global activate patrol_cli to update it.';
+  @override
+  String doctorPatrolCliCheckTable(String patrol, String cli) =>
+      'Check that patrol $patrol works with patrol_cli $cli in Patrol\'s compatibility table.';
+  @override
+  String get doctorPatrolSectionMissing =>
+      'pubspec.yaml has no patrol: section. patrol test reads the app name and package names from it.';
+  @override
+  String doctorPatrolSectionHint(
+    String appName,
+    String packageName,
+    String bundleId,
+  ) =>
+      'Add this to pubspec.yaml (https://patrol.leancode.co/documentation):\npatrol:\n  app_name: $appName\n  android:\n    package_name: $packageName\n  ios:\n    bundle_id: $bundleId';
+  @override
+  String get doctorPatrolSectionNotMap =>
+      'Write patrol: in pubspec.yaml as "key: value" pairs.';
+  @override
+  String get doctorAppNameMissing => 'patrol: has no app_name.';
+  @override
+  String get doctorAppNameHint =>
+      'Add app_name: <the app name shown on the home screen> under patrol:. Patrol uses it to find the app in native interactions.';
+  @override
+  String doctorAppNameOk(String name) => 'app_name: $name';
+  @override
+  String get doctorPackageNameMissing =>
+      'patrol: has no android.package_name. Tests cannot run on Android.';
+  @override
+  String doctorPackageNameHint(String applicationId) =>
+      'Add this under patrol::\n  android:\n    package_name: $applicationId';
+  @override
+  String doctorPackageNameDiffers(String pubspec, String gradle) =>
+      'android.package_name ($pubspec) differs from the applicationId in Gradle ($gradle).';
+  @override
+  String get doctorPackageNameDiffersHint =>
+      'Use the ID of the app under test. If a flavor changes the ID, use that flavor\'s value.';
+  @override
+  String doctorPackageNameOk(String name) => 'android.package_name: $name';
+  @override
+  String get doctorBundleIdMissing =>
+      'patrol: has no ios.bundle_id. Tests cannot run on iOS.';
+  @override
+  String doctorBundleIdHint(String bundleId) =>
+      'Add this under patrol::\n  ios:\n    bundle_id: $bundleId';
+  @override
+  String doctorBundleIdDiffers(String pubspec, String found) =>
+      'ios.bundle_id ($pubspec) matches none of the PRODUCT_BUNDLE_IDENTIFIER values in the Xcode project ($found).';
+  @override
+  String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
+  @override
+  String get doctorTestDirInvalid =>
+      'Write test_directory under patrol: as a string.';
+  @override
+  String doctorTestDirOk(String testDir, String output) =>
+      'Generated tests ($output) are inside Patrol\'s test_directory ($testDir)';
+  @override
+  String doctorTestDirMismatch(String testDir, String output) =>
+      'Generated tests ($output) are outside Patrol\'s test_directory ($testDir). patrol test will not find them.';
+  @override
+  String doctorTestDirHint(String dir) =>
+      'Set test_directory: $dir under patrol: in pubspec.yaml, or move paths.output in scenario_patrol.yaml inside test_directory.';
+  @override
+  String doctorPlatformSkipped(String dir) =>
+      'Skipped: there is no $dir/ directory.';
+  @override
+  String get doctorGradleMissing =>
+      'There is no android/app/build.gradle.kts (or build.gradle).';
+  @override
+  String get doctorRunnerOk => 'testInstrumentationRunner is PatrolJUnitRunner';
+  @override
+  String get doctorRunnerMissing =>
+      'testInstrumentationRunner is not set. Tests cannot run on Android.';
+  @override
+  String doctorRunnerWrong(String runner) =>
+      'testInstrumentationRunner is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
+  @override
+  String get doctorRunnerHint =>
+      'Add this to defaultConfig in android/app/build.gradle.kts (https://patrol.leancode.co/documentation):\ntestInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"';
+  @override
+  String get doctorClearPackageDataOk =>
+      'clearPackageData clears app data between tests';
+  @override
+  String get doctorClearPackageDataMissing =>
+      'clearPackageData is not set. Data from the previous test (such as a signed-in user) stays, which breaks what presets (given) expect.';
+  @override
+  String get doctorClearPackageDataHint =>
+      'Add this to defaultConfig in android/app/build.gradle.kts:\ntestInstrumentationRunnerArguments["clearPackageData"] = "true"';
+  @override
+  String get doctorOrchestratorOk => 'Android Test Orchestrator is used';
+  @override
+  String get doctorOrchestratorMissing =>
+      'Android Test Orchestrator is not set up. clearPackageData has no effect without it.';
+  @override
+  String get doctorOrchestratorDependencyMissing =>
+      'testOptions execution is ANDROIDX_TEST_ORCHESTRATOR, but androidx.test:orchestrator is not a dependency.';
+  @override
+  String get doctorOrchestratorHint =>
+      'Add this to android/app/build.gradle.kts:\nandroid { testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil("androidx.test:orchestrator:1.5.1") }';
+  @override
+  String doctorMainActivityTestOk(String path) => path;
+  @override
+  String get doctorMainActivityTestMissing =>
+      'There is no MainActivityTest.java. It is the entry point that runs the Dart tests on Android.';
+  @override
+  String doctorMainActivityTestNotPatrol(String path) =>
+      '$path does not use PatrolJUnitRunner.';
+  @override
+  String get doctorMainActivityTestHint =>
+      'Copy MainActivityTest.java from Patrol\'s setup guide into android/app/src/androidTest/java/<package path>/: https://patrol.leancode.co/documentation';
+  @override
+  String get doctorXcodeProjectMissing =>
+      'There is no ios/Runner.xcodeproj/project.pbxproj.';
+  @override
+  String get doctorUiTestTargetOk =>
+      'The Xcode project has a RunnerUITests target';
+  @override
+  String get doctorUiTestTargetMissing =>
+      'The Xcode project has no RunnerUITests target. Tests cannot run on iOS.';
+  @override
+  String get doctorUiTestTargetHint =>
+      'Open ios/Runner.xcworkspace in Xcode and add File > New > Target > UI Testing Bundle named RunnerUITests (Objective-C, target to be tested: Runner): https://patrol.leancode.co/documentation';
+  @override
+  String doctorUiTestRunnerOk(String path) =>
+      '$path uses Patrol\'s test runner';
+  @override
+  String doctorUiTestRunnerMissing(String path) =>
+      '$path does not use PATROL_INTEGRATION_TEST_IOS_RUNNER (or does not exist).';
+  @override
+  String get doctorUiTestRunnerHint =>
+      'Make RunnerUITests.m contain:\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER(RunnerUITests)';
+  @override
+  String get doctorPodfileOk => 'The Podfile has a RunnerUITests target';
+  @override
+  String get doctorPodfileMissing =>
+      'The Podfile has no RunnerUITests target. With CocoaPods, RunnerUITests cannot load patrol.';
+  @override
+  String get doctorPodfileHint =>
+      'Add this inside target \'Runner\' do in ios/Podfile, then run pod install:\n  target \'RunnerUITests\' do\n    inherit! :complete\n  end';
+  @override
+  String doctorLaunchOk(String function, String location) =>
+      'Launch function $function ($location)';
+  @override
+  String doctorLaunchNotUsed(String mode) =>
+      'app.launch is $mode, so no launch function is used.';
+  @override
+  String doctorLaunchNoWrap(String function, String presets) =>
+      'There are presets ($presets), but the launch function $function does not call ctx.wrap(...). What presets register never reaches the app.';
+  @override
+  String get doctorLaunchNoWrapHint =>
+      'Wrap the app widget with ctx.wrap, for example: await \$.pumpWidgetAndSettle(ctx.wrap(const MyApp()));\nIf it is called in another function, this warning can be ignored (it is checked at run time).';
+  @override
+  String doctorVscodeOk(String path) =>
+      '$path maps scenarios to the JSON Schema';
+  @override
+  String get doctorVscodeMissing =>
+      'There are no VS Code settings (.vscode/settings.json). Completion will not work while writing scenarios in VS Code.';
+  @override
+  String get doctorVscodeNoSchema =>
+      '.vscode/settings.json does not map scenarios to the JSON Schema. Completion will not work.';
+  @override
+  String doctorVscodeHint(String snippet) =>
+      'Add this to .vscode/settings.json and install the YAML extension (redhat.vscode-yaml):\n$snippet';
+  @override
+  String doctorSchemaMissing(String path) => '$path has not been written yet.';
+  @override
+  String get doctorSchemaMissingHint =>
+      'Run dart run scenario_patrol generate (or schema).';
+  @override
+  String doctorIgnoredOk(String path) => '$path is ignored by .gitignore';
+  @override
+  String doctorNotIgnoredOk(String path) => '$path is committed';
+  @override
+  String doctorNotIgnored(String path) =>
+      '$path is not in .gitignore, so generated files get committed.';
+  @override
+  String doctorNotIgnoredHint(String entry) =>
+      'Add $entry to .gitignore (or, to commit them, set it to true under commit: in scenario_patrol.yaml).';
+  @override
+  String doctorIgnoredButCommitted(String path) =>
+      'commit: in scenario_patrol.yaml says to commit $path, but .gitignore ignores it. generate --check fails in CI.';
+  @override
+  String get doctorIgnoredButCommittedHint =>
+      'Remove it from .gitignore, or set the value under commit: to false.';
+  @override
+  String doctorSchemaNotIgnored(String path) =>
+      '$path is not in .gitignore. The JSON Schema is built from the local patrol version and custom steps, so it is usually not committed.';
+  @override
+  String doctorSchemaNotIgnoredHint(String entry) =>
+      'Add $entry to .gitignore.';
   @override
   String deviceSettingNotRestored(String method, String setting) =>
       '$method changes the device, and the change stays for later tests on it, even after a failure. Call enable$setting or disable$setting in teardown to set it back to the state other tests expect.';

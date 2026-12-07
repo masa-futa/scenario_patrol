@@ -11,6 +11,7 @@ import '../validator/diagnostic.dart';
 import '../version.dart';
 import '../resolver/patrol_api.dart';
 import '../validator/messages.dart';
+import 'doctor.dart';
 import 'init.dart';
 import 'output.dart';
 
@@ -45,7 +46,14 @@ Future<int> runCli(
     ..addCommand(_ValidateCommand(context))
     ..addCommand(_SchemaCommand(context))
     ..addCommand(_StepsCommand(context))
-    ..addCommand(InitCommand(context.root, context.out, context.err));
+    ..addCommand(InitCommand(context.root, context.out, context.err))
+    ..addCommand(
+      DoctorCommand(
+        context.root,
+        context.out,
+        messagesLocale: context.messagesLocale,
+      ),
+    );
   try {
     return await runner.run(args) ?? 0;
   } on UsageException catch (e) {

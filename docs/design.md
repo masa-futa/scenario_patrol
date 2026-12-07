@@ -683,13 +683,31 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 | `steps` | List available steps (built-in and custom) with descriptions |
 | `ids` | List the identifier catalog (`--check` warns about unused identifiers) |
 | `schema` | Write the JSON Schema for editor completion to `.scenario_patrol/schema.json`, without reading scenarios |
-| `doctor` | Check that patrol and patrol_cli are within the supported range (patrol >=4.10.0 <6.0.0, patrol_cli >=4.8.0) and compatible with each other |
+| `doctor` | Check the project setup before tests run: package versions, patrol_cli, `patrol:` in pubspec.yaml, Android and iOS configuration, the launch function, VS Code settings and `.gitignore` (see "Checking the setup (doctor)"; exits 1 on errors) |
 | `test` | Run `generate`, then `patrol test` (remaining arguments go to `patrol test`) |
 
 ```bash
 dart run scenario_patrol generate
 dart run scenario_patrol test --tags smoke --dart-define=EMAIL=test@example.com
 ```
+
+### Checking the setup (doctor)
+
+`doctor` ([#50](https://github.com/masa-futa/scenario_patrol/issues/50)) checks what `validate` does not: whether the project can run the generated tests at all. Each check prints ✓ or a finding with a level, the file and a fix. Only errors make it exit 1, so it fits CI before `patrol test`. Missing folders, a project without `android/` or `ios/`, and files that cannot be read are reported, never a crash. Messages follow `messages.locale`.
+
+| Area | Checks | Level when wrong |
+| --- | --- | --- |
+| Configuration | `scenario_patrol.yaml` loads (the same problems `validate` reports for it) | error |
+| Packages | `pub get` has run; `scenario_patrol` and `scenario_patrol_generator` resolve to the same version (and the running generator is that one); patrol is within the supported range | error (running generator: warning) |
+| patrol_cli | `patrol --version` runs and is 4.8.0 or later; with patrol 5.x, a pointer to Patrol's compatibility table | error (version unreadable: warning) |
+| `patrol:` in pubspec.yaml | The section exists; `android.package_name` and `ios.bundle_id` for the platforms the project has; `app_name`; `paths.output` is inside `test_directory` (default `patrol_test`), where `patrol test` looks for tests | error (`app_name`, ids that differ from `applicationId` / `PRODUCT_BUNDLE_IDENTIFIER`: warning) |
+| Android | `testInstrumentationRunner` is `pl.leancode.patrol.PatrolJUnitRunner`; `MainActivityTest` under `android/app/src/androidTest` uses `PatrolJUnitRunner`; `clearPackageData`, `ANDROIDX_TEST_ORCHESTRATOR` and the `androidx.test:orchestrator` dependency | error (isolation settings: warning) |
+| iOS | The Xcode project has a `RunnerUITests` target, `RunnerUITests.m` uses `PATROL_INTEGRATION_TEST_IOS_RUNNER`, and a Podfile (if any) has the `RunnerUITests` target | error (Podfile: warning) |
+| Launch function | Discovery as in `validate` (none, more than one, wrong signature); with presets, the launch function calls `ctx.wrap(...)` | error (`ctx.wrap`: warning, since a call in another function is not seen) |
+| Editor | `.vscode/settings.json` maps scenarios and flows to `.scenario_patrol/schema.json`; the schema has been written | warning (missing settings or schema: info) |
+| `.gitignore` | Generated tests and `ids_dart` are ignored or not as `commit` says; `.scenario_patrol/` is ignored. Uses `git check-ignore`, or reads the root `.gitignore` without git | warning (schema: info) |
+
+The Android and iOS settings are the ones in [Patrol's setup guide](https://patrol.leancode.co/documentation) (source: [index.mdx](https://github.com/leancodepl/patrol/blob/master/docs/documentation/index.mdx)); the patrol_cli floor comes from the opt-in features in its [compatibility table](https://github.com/leancodepl/patrol/blob/master/docs/documentation/compatibility-table.mdx), where build-time test discovery needs patrol 4.10.0 and patrol_cli 4.8.0 (checked 2026-12-07). Gradle and Xcode files are read as text, both the Kotlin and the Groovy Gradle syntax, with comments ignored; flavors that change the application ID are reported as warnings, not errors.
 
 ### build_runner integration (v0.4)
 

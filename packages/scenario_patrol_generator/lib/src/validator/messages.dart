@@ -258,6 +258,118 @@ abstract class Messages {
   String initGitignore(String entry);
   String get initNext;
   String initVscodeExists(String path, String snippet);
+
+  // doctor
+  String doctorTitle(String version);
+  String get doctorError;
+  String get doctorWarning;
+  String get doctorInfo;
+  String get doctorFile;
+  String get doctorFix;
+  String doctorSummary(int errors, int warnings);
+  String get doctorSectionConfig;
+  String get doctorSectionPackages;
+  String get doctorSectionPatrolCli;
+  String get doctorSectionPubspec;
+  String get doctorSectionAndroid;
+  String get doctorSectionIos;
+  String get doctorSectionLaunch;
+  String get doctorSectionEditor;
+  String get doctorSectionGitignore;
+  String doctorConfigOk(String path);
+  String doctorFileUnreadable(String path, String reason);
+  String get doctorPubspecMissing;
+  String get doctorPubspecMissingHint;
+  String doctorPubspecInvalid(String detail);
+  String get doctorPubspecSkipped;
+  String get doctorPackageConfigMissing;
+  String get doctorPubGetHint;
+  String doctorPackageMissing(String package);
+  String doctorAddPackageHint(String package);
+  String doctorVersionsOk(String runtime, String generator);
+  String doctorVersionsDiffer(String runtime, String generator);
+  String get doctorVersionsDifferHint;
+  String doctorRunningVersionDiffers(String running, String resolved);
+  String get doctorRunningVersionDiffersHint;
+  String doctorPatrolOk(String version, String range);
+  String doctorPatrolUnsupported(String version, String range);
+  String doctorPatrolUnsupportedHint(String range);
+  String get doctorPatrolVersionUnknown;
+  String get doctorPatrolCliMissing;
+  String get doctorPatrolCliMissingHint;
+  String doctorPatrolCliFailed(String detail);
+  String doctorPatrolCliOk(String version);
+  String doctorPatrolCliTooOld(String version, String minimum);
+  String get doctorPatrolCliUpgradeHint;
+  String doctorPatrolCliCheckTable(String patrol, String cli);
+  String get doctorPatrolSectionMissing;
+  String doctorPatrolSectionHint(
+    String appName,
+    String packageName,
+    String bundleId,
+  );
+  String get doctorPatrolSectionNotMap;
+  String get doctorAppNameMissing;
+  String get doctorAppNameHint;
+  String doctorAppNameOk(String name);
+  String get doctorPackageNameMissing;
+  String doctorPackageNameHint(String applicationId);
+  String doctorPackageNameDiffers(String pubspec, String gradle);
+  String get doctorPackageNameDiffersHint;
+  String doctorPackageNameOk(String name);
+  String get doctorBundleIdMissing;
+  String doctorBundleIdHint(String bundleId);
+  String doctorBundleIdDiffers(String pubspec, String found);
+  String doctorBundleIdOk(String id);
+  String get doctorTestDirInvalid;
+  String doctorTestDirOk(String testDir, String output);
+  String doctorTestDirMismatch(String testDir, String output);
+  String doctorTestDirHint(String dir);
+  String doctorPlatformSkipped(String dir);
+  String get doctorGradleMissing;
+  String get doctorRunnerOk;
+  String get doctorRunnerMissing;
+  String doctorRunnerWrong(String runner);
+  String get doctorRunnerHint;
+  String get doctorClearPackageDataOk;
+  String get doctorClearPackageDataMissing;
+  String get doctorClearPackageDataHint;
+  String get doctorOrchestratorOk;
+  String get doctorOrchestratorMissing;
+  String get doctorOrchestratorDependencyMissing;
+  String get doctorOrchestratorHint;
+  String doctorMainActivityTestOk(String path);
+  String get doctorMainActivityTestMissing;
+  String doctorMainActivityTestNotPatrol(String path);
+  String get doctorMainActivityTestHint;
+  String get doctorXcodeProjectMissing;
+  String get doctorUiTestTargetOk;
+  String get doctorUiTestTargetMissing;
+  String get doctorUiTestTargetHint;
+  String doctorUiTestRunnerOk(String path);
+  String doctorUiTestRunnerMissing(String path);
+  String get doctorUiTestRunnerHint;
+  String get doctorPodfileOk;
+  String get doctorPodfileMissing;
+  String get doctorPodfileHint;
+  String doctorLaunchOk(String function, String location);
+  String doctorLaunchNotUsed(String mode);
+  String doctorLaunchNoWrap(String function, String presets);
+  String get doctorLaunchNoWrapHint;
+  String doctorVscodeOk(String path);
+  String get doctorVscodeMissing;
+  String get doctorVscodeNoSchema;
+  String doctorVscodeHint(String snippet);
+  String doctorSchemaMissing(String path);
+  String get doctorSchemaMissingHint;
+  String doctorIgnoredOk(String path);
+  String doctorNotIgnoredOk(String path);
+  String doctorNotIgnored(String path);
+  String doctorNotIgnoredHint(String entry);
+  String doctorIgnoredButCommitted(String path);
+  String get doctorIgnoredButCommittedHint;
+  String doctorSchemaNotIgnored(String path);
+  String doctorSchemaNotIgnoredHint(String entry);
 }
 
 class JaMessages implements Messages {
@@ -905,6 +1017,292 @@ class JaMessages implements Messages {
   @override
   String initVscodeSkipped(String config) =>
       '$config を読めないため、.vscode/settings.json は作りませんでした。上のエラーを直してから、もう一度 init を実行してください。';
+
+  // doctor
+  @override
+  String doctorTitle(String version) => 'scenario_patrol doctor（$version）';
+  @override
+  String get doctorError => 'エラー';
+  @override
+  String get doctorWarning => '警告';
+  @override
+  String get doctorInfo => '情報';
+  @override
+  String get doctorFile => 'ファイル';
+  @override
+  String get doctorFix => '直し方';
+  @override
+  String doctorSummary(int errors, int warnings) =>
+      'エラー $errors 件、警告 $warnings 件。エラーがなければテストを動かす準備はできています。';
+  @override
+  String get doctorSectionConfig => '設定ファイル';
+  @override
+  String get doctorSectionPackages => 'パッケージ';
+  @override
+  String get doctorSectionPatrolCli => 'patrol_cli';
+  @override
+  String get doctorSectionPubspec => 'pubspec.yaml の patrol:';
+  @override
+  String get doctorSectionAndroid => 'Android';
+  @override
+  String get doctorSectionIos => 'iOS';
+  @override
+  String get doctorSectionLaunch => '起動関数とカスタムステップ';
+  @override
+  String get doctorSectionEditor => 'エディタ（VS Code）';
+  @override
+  String get doctorSectionGitignore => '.gitignore';
+  @override
+  String doctorConfigOk(String path) => '$path を読めました';
+  @override
+  String doctorFileUnreadable(String path, String reason) =>
+      '$path を読めませんでした（$reason）。';
+  @override
+  String get doctorPubspecMissing =>
+      'pubspec.yaml がありません。Flutter プロジェクトのルートで実行してください。';
+  @override
+  String get doctorPubspecMissingHint =>
+      'プロジェクトのルート（pubspec.yaml がある場所）に移動してから実行してください。';
+  @override
+  String doctorPubspecInvalid(String detail) =>
+      'pubspec.yaml を YAML として読めません（$detail）。';
+  @override
+  String get doctorPubspecSkipped => 'pubspec.yaml を読めないため、確かめませんでした。';
+  @override
+  String get doctorPackageConfigMissing =>
+      '依存パッケージが解決されていません（.dart_tool/package_config.json がありません）。';
+  @override
+  String get doctorPubGetHint => 'flutter pub get を実行してください。';
+  @override
+  String doctorPackageMissing(String package) => '$package が依存に入っていません。';
+  @override
+  String doctorAddPackageHint(String package) =>
+      'flutter pub add --dev $package を実行してください。';
+  @override
+  String doctorVersionsOk(String runtime, String generator) =>
+      'scenario_patrol $runtime / scenario_patrol_generator $generator';
+  @override
+  String doctorVersionsDiffer(String runtime, String generator) =>
+      'scenario_patrol（$runtime）と scenario_patrol_generator（$generator）の版が違います。2 つは同じ版で使う前提で作られています。';
+  @override
+  String get doctorVersionsDifferHint =>
+      'pubspec.yaml の dependency_overrides で scenario_patrol_generator を指定していれば外し、flutter pub get をやり直してください。';
+  @override
+  String doctorRunningVersionDiffers(String running, String resolved) =>
+      '動いている scenario_patrol_generator は $running ですが、プロジェクトで解決されているのは $resolved です。';
+  @override
+  String get doctorRunningVersionDiffersHint =>
+      'グローバルに入れたものではなく、dart run scenario_patrol で実行してください。';
+  @override
+  String doctorPatrolOk(String version, String range) =>
+      'patrol $version（対応: $range）';
+  @override
+  String doctorPatrolUnsupported(String version, String range) =>
+      'patrol $version には対応していません（対応: $range）。';
+  @override
+  String doctorPatrolUnsupportedHint(String range) =>
+      'pubspec.yaml の dev_dependencies で patrol: "$range" として、flutter pub get を実行してください。';
+  @override
+  String get doctorPatrolVersionUnknown => 'patrol の版を読めませんでした。';
+  @override
+  String get doctorPatrolCliMissing =>
+      'patrol コマンド（patrol_cli）が見つかりません。テストは patrol test で動かします。';
+  @override
+  String get doctorPatrolCliMissingHint =>
+      'flutter pub global activate patrol_cli を実行し、~/.pub-cache/bin（Windows では %LOCALAPPDATA%\\Pub\\Cache\\bin）を PATH に入れてください。';
+  @override
+  String doctorPatrolCliFailed(String detail) =>
+      'patrol --version で patrol_cli の版を読めませんでした（$detail）。';
+  @override
+  String doctorPatrolCliOk(String version) => 'patrol_cli $version';
+  @override
+  String doctorPatrolCliTooOld(String version, String minimum) =>
+      'patrol_cli $version は古すぎます。$minimum 以上が必要です（patrol 4.10 以降のテストの見つけ方に必要）。';
+  @override
+  String get doctorPatrolCliUpgradeHint =>
+      'flutter pub global activate patrol_cli を実行して更新してください。';
+  @override
+  String doctorPatrolCliCheckTable(String patrol, String cli) =>
+      'patrol $patrol と patrol_cli $cli の組み合わせは、Patrol の互換表で確かめてください。';
+  @override
+  String get doctorPatrolSectionMissing =>
+      'pubspec.yaml に patrol: がありません。patrol test はここからアプリ名とパッケージ名を読みます。';
+  @override
+  String doctorPatrolSectionHint(
+    String appName,
+    String packageName,
+    String bundleId,
+  ) =>
+      'pubspec.yaml に次を追加してください（https://patrol.leancode.co/documentation）:\npatrol:\n  app_name: $appName\n  android:\n    package_name: $packageName\n  ios:\n    bundle_id: $bundleId';
+  @override
+  String get doctorPatrolSectionNotMap =>
+      'pubspec.yaml の patrol: は「キー: 値」の形で書いてください。';
+  @override
+  String get doctorAppNameMissing => 'patrol: に app_name がありません。';
+  @override
+  String get doctorAppNameHint =>
+      'patrol: の下に app_name: <ホーム画面に出るアプリ名> を書いてください。Patrol はネイティブの操作でアプリを見つけるのに使います。';
+  @override
+  String doctorAppNameOk(String name) => 'app_name: $name';
+  @override
+  String get doctorPackageNameMissing =>
+      'patrol: に android.package_name がありません。Android でテストを動かせません。';
+  @override
+  String doctorPackageNameHint(String applicationId) =>
+      'patrol: の下に次を書いてください:\n  android:\n    package_name: $applicationId';
+  @override
+  String doctorPackageNameDiffers(String pubspec, String gradle) =>
+      'android.package_name（$pubspec）が Gradle の applicationId（$gradle）と違います。';
+  @override
+  String get doctorPackageNameDiffersHint =>
+      'テストするアプリの ID に合わせてください。flavor で ID が変わるなら、その flavor の値にします。';
+  @override
+  String doctorPackageNameOk(String name) => 'android.package_name: $name';
+  @override
+  String get doctorBundleIdMissing =>
+      'patrol: に ios.bundle_id がありません。iOS でテストを動かせません。';
+  @override
+  String doctorBundleIdHint(String bundleId) =>
+      'patrol: の下に次を書いてください:\n  ios:\n    bundle_id: $bundleId';
+  @override
+  String doctorBundleIdDiffers(String pubspec, String found) =>
+      'ios.bundle_id（$pubspec）が Xcode プロジェクトの PRODUCT_BUNDLE_IDENTIFIER（$found）のどれとも違います。';
+  @override
+  String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
+  @override
+  String get doctorTestDirInvalid => 'patrol: の test_directory は文字列で書いてください。';
+  @override
+  String doctorTestDirOk(String testDir, String output) =>
+      '生成されたテスト（$output）は Patrol の test_directory（$testDir）の中にあります';
+  @override
+  String doctorTestDirMismatch(String testDir, String output) =>
+      '生成されたテスト（$output）が Patrol の test_directory（$testDir）の外にあります。patrol test はこれらのテストを見つけません。';
+  @override
+  String doctorTestDirHint(String dir) =>
+      'pubspec.yaml の patrol: に test_directory: $dir と書くか、scenario_patrol.yaml の paths.output を test_directory の中にしてください。';
+  @override
+  String doctorPlatformSkipped(String dir) => '$dir/ がないため、確かめませんでした。';
+  @override
+  String get doctorGradleMissing =>
+      'android/app/build.gradle.kts（または build.gradle）がありません。';
+  @override
+  String get doctorRunnerOk => 'testInstrumentationRunner は PatrolJUnitRunner';
+  @override
+  String get doctorRunnerMissing =>
+      'testInstrumentationRunner が設定されていません。Android でテストを動かせません。';
+  @override
+  String doctorRunnerWrong(String runner) =>
+      'testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
+  @override
+  String get doctorRunnerHint =>
+      'android/app/build.gradle.kts の defaultConfig に次を書いてください（https://patrol.leancode.co/documentation）:\ntestInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"';
+  @override
+  String get doctorClearPackageDataOk => 'clearPackageData でテストごとにアプリのデータを消す';
+  @override
+  String get doctorClearPackageDataMissing =>
+      'clearPackageData が設定されていません。前のテストのデータ（ログイン状態など）が残り、プリセット（given）の前提が崩れます。';
+  @override
+  String get doctorClearPackageDataHint =>
+      'android/app/build.gradle.kts の defaultConfig に次を書いてください:\ntestInstrumentationRunnerArguments["clearPackageData"] = "true"';
+  @override
+  String get doctorOrchestratorOk => 'Android Test Orchestrator を使う';
+  @override
+  String get doctorOrchestratorMissing =>
+      'Android Test Orchestrator が設定されていません。clearPackageData は Orchestrator がないと効きません。';
+  @override
+  String get doctorOrchestratorDependencyMissing =>
+      'testOptions の execution は ANDROIDX_TEST_ORCHESTRATOR ですが、依存に androidx.test:orchestrator がありません。';
+  @override
+  String get doctorOrchestratorHint =>
+      'android/app/build.gradle.kts に次を書いてください:\nandroid { testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil("androidx.test:orchestrator:1.5.1") }';
+  @override
+  String doctorMainActivityTestOk(String path) => path;
+  @override
+  String get doctorMainActivityTestMissing =>
+      'MainActivityTest.java がありません。Android で Dart のテストを動かす入口です。';
+  @override
+  String doctorMainActivityTestNotPatrol(String path) =>
+      '$path は PatrolJUnitRunner を使っていません。';
+  @override
+  String get doctorMainActivityTestHint =>
+      'Patrol のセットアップ手順の MainActivityTest.java を、android/app/src/androidTest/java/<パッケージのパス>/ に置いてください: https://patrol.leancode.co/documentation';
+  @override
+  String get doctorXcodeProjectMissing =>
+      'ios/Runner.xcodeproj/project.pbxproj がありません。';
+  @override
+  String get doctorUiTestTargetOk => 'Xcode に RunnerUITests ターゲットがある';
+  @override
+  String get doctorUiTestTargetMissing =>
+      'Xcode プロジェクトに RunnerUITests ターゲットがありません。iOS でテストを動かせません。';
+  @override
+  String get doctorUiTestTargetHint =>
+      'Xcode で ios/Runner.xcworkspace を開き、File > New > Target > UI Testing Bundle で RunnerUITests（Objective-C、テスト対象は Runner）を作ってください: https://patrol.leancode.co/documentation';
+  @override
+  String doctorUiTestRunnerOk(String path) => '$path で Patrol のテストランナーを使う';
+  @override
+  String doctorUiTestRunnerMissing(String path) =>
+      '$path が PATROL_INTEGRATION_TEST_IOS_RUNNER を使っていません（またはファイルがありません）。';
+  @override
+  String get doctorUiTestRunnerHint =>
+      'RunnerUITests.m の中身を次にしてください:\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER(RunnerUITests)';
+  @override
+  String get doctorPodfileOk => 'Podfile に RunnerUITests ターゲットがある';
+  @override
+  String get doctorPodfileMissing =>
+      'Podfile に RunnerUITests ターゲットがありません。CocoaPods を使うなら、RunnerUITests から patrol を読み込めません。';
+  @override
+  String get doctorPodfileHint =>
+      'ios/Podfile の target \'Runner\' do の中に次を書き、pod install を実行してください:\n  target \'RunnerUITests\' do\n    inherit! :complete\n  end';
+  @override
+  String doctorLaunchOk(String function, String location) =>
+      '起動関数 $function（$location）';
+  @override
+  String doctorLaunchNotUsed(String mode) =>
+      'app.launch が $mode なので、起動関数は使いません。';
+  @override
+  String doctorLaunchNoWrap(String function, String presets) =>
+      'プリセット（$presets）がありますが、起動関数 $function が ctx.wrap(...) を呼んでいません。プリセットが登録した差し替えがアプリに届きません。';
+  @override
+  String get doctorLaunchNoWrapHint =>
+      'アプリのウィジェットを ctx.wrap で包んでください。例: await \$.pumpWidgetAndSettle(ctx.wrap(const MyApp()));\n別の関数の中で呼んでいるなら、この警告は気にしなくてかまいません（実行時に確かめます）。';
+  @override
+  String doctorVscodeOk(String path) => '$path に JSON Schema の設定がある';
+  @override
+  String get doctorVscodeMissing =>
+      'VS Code の設定（.vscode/settings.json）がありません。VS Code でシナリオを書くときの入力補完が効きません。';
+  @override
+  String get doctorVscodeNoSchema =>
+      '.vscode/settings.json にシナリオ用の JSON Schema の設定がありません。入力補完が効きません。';
+  @override
+  String doctorVscodeHint(String snippet) =>
+      '.vscode/settings.json に次を追加し、拡張機能 YAML（redhat.vscode-yaml）を入れてください:\n$snippet';
+  @override
+  String doctorSchemaMissing(String path) => '$path がまだありません。';
+  @override
+  String get doctorSchemaMissingHint =>
+      'dart run scenario_patrol generate（または schema）を実行してください。';
+  @override
+  String doctorIgnoredOk(String path) => '$path は .gitignore で無視される';
+  @override
+  String doctorNotIgnoredOk(String path) => '$path はコミットされる';
+  @override
+  String doctorNotIgnored(String path) =>
+      '$path が .gitignore に入っていません。生成されたファイルがコミットされます。';
+  @override
+  String doctorNotIgnoredHint(String entry) =>
+      '.gitignore に $entry を追加してください（コミットするなら scenario_patrol.yaml の commit: を true にします）。';
+  @override
+  String doctorIgnoredButCommitted(String path) =>
+      'scenario_patrol.yaml の commit: ではコミットする設定ですが、$path は .gitignore で無視されています。generate --check が CI で失敗します。';
+  @override
+  String get doctorIgnoredButCommittedHint =>
+      '.gitignore から外すか、commit: の値を false にしてください。';
+  @override
+  String doctorSchemaNotIgnored(String path) =>
+      '$path が .gitignore に入っていません。JSON Schema は手元の patrol の版やカスタムステップから作られるので、ふつうはコミットしません。';
+  @override
+  String doctorSchemaNotIgnoredHint(String entry) =>
+      '.gitignore に $entry を追加してください。';
   @override
   String deviceSettingNotRestored(String method, String setting) =>
       '$method は端末の設定を変え、その変更は同じ端末で後に動くテストにも残ります（失敗したときも）。teardown で enable$setting か disable$setting を呼び、ほかのテストが前提にする状態に戻してください。';

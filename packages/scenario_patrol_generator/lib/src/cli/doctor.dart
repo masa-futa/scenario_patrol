@@ -1,0 +1,1101 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:args/command_runner.dart';
+import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:yaml/yaml.dart';
+
+import '../config/config.dart';
+import '../resolver/dart_discovery.dart';
+import '../schema/schema.dart';
+import '../steps/registry.dart';
+import '../validator/diagnostic.dart';
+import '../validator/messages.dart';
+import '../version.dart';
+
+/// The patrol versions scenario_patrol supports (docs/design.md, "Supported
+/// Patrol versions").
+final supportedPatrol = VersionConstraint.parse('>=4.10.0 <6.0.0');
+
+/// The oldest patrol_cli that works with [supportedPatrol]: build-time test
+/// discovery, which patrol 4.10.0 uses, needs patrol_cli 4.8.0.
+final minimumPatrolCli = Version(4, 8, 0);
+
+/// Patrol's setup guide, which the hints point to.
+const patrolSetupUrl = 'https://patrol.leancode.co/documentation';
+
+/// Patrol's compatibility table of patrol and patrol_cli versions.
+const patrolCompatibilityUrl =
+    'https://github.com/leancodepl/patrol/blob/master/docs/documentation/compatibility-table.mdx';
+
+/// How serious a [DoctorFinding] is. Only [error] makes `doctor` exit 1.
+enum DoctorLevel { ok, info, warning, error }
+
+/// One result of a check: what was found, in which file, and how to fix it.
+class DoctorFinding {
+  DoctorFinding(this.level, this.message, {this.path, this.hint});
+  final DoctorLevel level;
+  final String message;
+
+  /// The file the finding is about, relative to the project root.
+  final String? path;
+  final String? hint;
+}
+
+/// A group of findings shown under one title.
+class DoctorSection {
+  DoctorSection(this.title);
+  final String title;
+  final findings = <DoctorFinding>[];
+
+  void ok(String message, {String? path}) =>
+      findings.add(DoctorFinding(DoctorLevel.ok, message, path: path));
+  void info(String message, {String? path, String? hint}) => findings.add(
+    DoctorFinding(DoctorLevel.info, message, path: path, hint: hint),
+  );
+  void warning(String message, {String? path, String? hint}) => findings.add(
+    DoctorFinding(DoctorLevel.warning, message, path: path, hint: hint),
+  );
+  void error(String message, {String? path, String? hint}) => findings.add(
+    DoctorFinding(DoctorLevel.error, message, path: path, hint: hint),
+  );
+}
+
+/// What running `patrol --version` gave.
+class PatrolCliInfo {
+  const PatrolCliInfo.found(String this.version)
+    : notFound = false,
+      failure = null;
+  const PatrolCliInfo.notFound()
+    : notFound = true,
+      version = null,
+      failure = null;
+  const PatrolCliInfo.failed(String this.failure)
+    : notFound = false,
+      version = null;
+
+  /// The version printed, such as `4.10.0`.
+  final String? version;
+  final bool notFound;
+
+  /// Why the version could not be read.
+  final String? failure;
+}
+
+/// Reads the installed patrol_cli version. Replaced in tests.
+typedef PatrolCliProbe = Future<PatrolCliInfo> Function();
+
+/// Runs `patrol --version`, which prints a line like `patrol_cli v4.10.0`.
+Future<PatrolCliInfo> probePatrolCli() async {
+  try {
+    final result = await Process.run('patrol', [
+      '--version',
+    ], runInShell: Platform.isWindows).timeout(const Duration(seconds: 60));
+    final output = '${result.stdout}\n${result.stderr}';
+    final version = parsePatrolCliVersion(output);
+    if (version != null) return PatrolCliInfo.found(version);
+    // Windows reports a missing command through the shell.
+    if (Platform.isWindows && result.exitCode == 1 && output.trim().isEmpty) {
+      return const PatrolCliInfo.notFound();
+    }
+    final text = output.trim();
+    return PatrolCliInfo.failed(
+      text.isEmpty
+          ? 'exit code ${result.exitCode}'
+          : text.split('\n').take(3).join(' / '),
+    );
+  } on ProcessException {
+    return const PatrolCliInfo.notFound();
+  } on TimeoutException {
+    return const PatrolCliInfo.failed('timed out after 60 seconds');
+  }
+}
+
+/// The version in `patrol --version` output, or null.
+String? parsePatrolCliVersion(String output) => RegExp(
+  r'patrol_cli\s+v?(\d+\.\d+\.\d+[^\s]*)',
+).firstMatch(output)?.group(1);
+
+/// `doctor`: checks the project setup and reports what is missing or wrong
+/// before tests run.
+class DoctorCommand extends Command<int> {
+  DoctorCommand(
+    this.root,
+    this.out, {
+    this.messagesLocale,
+    PatrolCliProbe? patrolCli,
+  }) : patrolCli = patrolCli ?? probePatrolCli;
+
+  final String root;
+  final IOSink out;
+  final String? messagesLocale;
+  final PatrolCliProbe patrolCli;
+
+  @override
+  String get name => 'doctor';
+  @override
+  String get description =>
+      'Check the project setup (packages, patrol_cli, Android and iOS, '
+      'launch function, editor) and report what is missing (exits 1 on '
+      'errors).';
+
+  @override
+  Future<int> run() async {
+    final sections = await runDoctor(
+      root,
+      messagesLocale: messagesLocale,
+      patrolCli: patrolCli,
+    );
+    final msg = sections.messages;
+    writeDoctorReport(out, sections.sections, msg);
+    return sections.sections.any(
+          (s) => s.findings.any((f) => f.level == DoctorLevel.error),
+        )
+        ? 1
+        : 0;
+  }
+}
+
+/// Prints [sections] with a summary line.
+void writeDoctorReport(IOSink out, List<DoctorSection> sections, Messages msg) {
+  out.writeln(msg.doctorTitle(generatorVersion));
+  var errors = 0;
+  var warnings = 0;
+  for (final section in sections) {
+    if (section.findings.isEmpty) continue;
+    out.writeln();
+    out.writeln(section.title);
+    for (final f in section.findings) {
+      final (mark, label) = switch (f.level) {
+        DoctorLevel.ok => ('✓', null),
+        DoctorLevel.info => ('i', msg.doctorInfo),
+        DoctorLevel.warning => ('!', msg.doctorWarning),
+        DoctorLevel.error => ('✗', msg.doctorError),
+      };
+      if (f.level == DoctorLevel.error) errors++;
+      if (f.level == DoctorLevel.warning) warnings++;
+      final lines = f.message.split('\n');
+      out.writeln('  $mark ${label == null ? '' : '$label: '}${lines.first}');
+      for (final line in lines.skip(1)) {
+        out.writeln('      $line');
+      }
+      if (f.path != null && f.level != DoctorLevel.ok) {
+        out.writeln('      ${msg.doctorFile}: ${f.path}');
+      }
+      if (f.hint != null) {
+        final hint = f.hint!.split('\n');
+        out.writeln('      ${msg.doctorFix}: ${hint.first}');
+        for (final line in hint.skip(1)) {
+          out.writeln('        $line');
+        }
+      }
+    }
+  }
+  out.writeln();
+  out.writeln(msg.doctorSummary(errors, warnings));
+}
+
+/// The result of [runDoctor].
+class DoctorReport {
+  DoctorReport(this.sections, this.messages);
+  final List<DoctorSection> sections;
+  final Messages messages;
+
+  Iterable<DoctorFinding> get findings => sections.expand((s) => s.findings);
+  bool get hasErrors => findings.any((f) => f.level == DoctorLevel.error);
+}
+
+/// Runs every check on the project at [root]. Never throws for a missing or
+/// unreadable file: it becomes a finding.
+Future<DoctorReport> runDoctor(
+  String root, {
+  String? messagesLocale,
+  PatrolCliProbe patrolCli = probePatrolCli,
+}) async {
+  final diags = Diagnostics();
+  final config = ScenarioPatrolConfig.load(
+    root,
+    diags,
+    messagesLocale: messagesLocale,
+  );
+  final msg = config.messages;
+  final d = _Doctor(root, config, msg);
+
+  final configSection = DoctorSection(msg.doctorSectionConfig);
+  for (final diag in diags.sorted) {
+    final where = diag.span == null
+        ? diag.path
+        : '${diag.span!.sourceUrl?.toFilePath() ?? configFileName}:'
+              '${diag.span!.start.line + 1}';
+    if (diag.severity == Severity.error) {
+      configSection.error(diag.message, path: where, hint: diag.hint);
+    } else {
+      configSection.warning(diag.message, path: where, hint: diag.hint);
+    }
+  }
+  if (!diags.hasErrors) configSection.ok(msg.doctorConfigOk(configFileName));
+
+  final packages = d.packages();
+  final cli = await d.patrolCli(patrolCli, packages.patrolVersion);
+  return DoctorReport([
+    configSection,
+    packages.section,
+    cli,
+    d.pubspec(),
+    d.android(),
+    d.ios(),
+    if (config.usable) d.launch(),
+    if (config.usable) d.editor(),
+    if (config.usable) await d.gitignore(),
+  ], msg);
+}
+
+class _Packages {
+  _Packages(this.section, this.patrolVersion);
+  final DoctorSection section;
+  final Version? patrolVersion;
+}
+
+class _Doctor {
+  _Doctor(this.root, this.config, this.msg);
+  final String root;
+  final ScenarioPatrolConfig config;
+  final Messages msg;
+
+  String _abs(String relative) => p.join(root, p.joinAll(relative.split('/')));
+
+  /// The text of [relative], or null after adding why it could not be read
+  /// to [section]. A missing file is null without a finding.
+  String? _read(String relative, DoctorSection section) {
+    final file = File(_abs(relative));
+    try {
+      if (!file.existsSync()) return null;
+      return file.readAsStringSync();
+    } on FileSystemException catch (e) {
+      section.error(
+        msg.doctorFileUnreadable(relative, e.osError?.message ?? e.message),
+        path: relative,
+      );
+      return null;
+    }
+  }
+
+  bool _isDir(String relative) {
+    try {
+      return Directory(_abs(relative)).existsSync();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  // pubspec.yaml, read once.
+  YamlMap? _pubspecCache;
+  var _pubspecRead = false;
+
+  YamlMap? _pubspec(DoctorSection section) {
+    if (_pubspecRead) return _pubspecCache;
+    _pubspecRead = true;
+    const path = 'pubspec.yaml';
+    final file = File(_abs(path));
+    if (!file.existsSync()) {
+      section.error(
+        msg.doctorPubspecMissing,
+        path: path,
+        hint: msg.doctorPubspecMissingHint,
+      );
+      return null;
+    }
+    final text = _read(path, section);
+    if (text == null) return null;
+    try {
+      final yaml = loadYaml(text);
+      if (yaml is YamlMap) return _pubspecCache = yaml;
+      section.error(msg.doctorPubspecInvalid('—'), path: path);
+    } on YamlException catch (e) {
+      section.error(msg.doctorPubspecInvalid(e.message), path: path);
+    }
+    return null;
+  }
+
+  _Packages packages() {
+    final section = DoctorSection(msg.doctorSectionPackages);
+    _pubspec(section);
+    final resolved = _resolvedPackages(section);
+    if (resolved == null) return _Packages(section, null);
+
+    final runtime = resolved['scenario_patrol'];
+    final generator = resolved['scenario_patrol_generator'];
+    if (runtime == null) {
+      section.error(
+        msg.doctorPackageMissing('scenario_patrol'),
+        path: 'pubspec.yaml',
+        hint: msg.doctorAddPackageHint('scenario_patrol'),
+      );
+    } else {
+      final runtimeVersion = _packageVersion(runtime);
+      final generatorVersionResolved = generator == null
+          ? null
+          : _packageVersion(generator);
+      if (runtimeVersion != null &&
+          generatorVersionResolved != null &&
+          runtimeVersion != generatorVersionResolved) {
+        section.error(
+          msg.doctorVersionsDiffer(runtimeVersion, generatorVersionResolved),
+          path: 'pubspec.yaml',
+          hint: msg.doctorVersionsDifferHint,
+        );
+      } else {
+        section.ok(
+          msg.doctorVersionsOk(
+            runtimeVersion ?? '?',
+            generatorVersionResolved ?? '?',
+          ),
+        );
+      }
+      // `dart run scenario_patrol` runs the resolved generator, but a
+      // globally activated one may be another version.
+      if (generatorVersionResolved != null &&
+          generatorVersionResolved != generatorVersion) {
+        section.warning(
+          msg.doctorRunningVersionDiffers(
+            generatorVersion,
+            generatorVersionResolved,
+          ),
+          hint: msg.doctorRunningVersionDiffersHint,
+        );
+      }
+    }
+
+    Version? patrolVersion;
+    final patrol = resolved['patrol'];
+    if (patrol == null) {
+      section.error(
+        msg.doctorPackageMissing('patrol'),
+        path: 'pubspec.yaml',
+        hint: msg.doctorAddPackageHint('patrol'),
+      );
+    } else {
+      final text = _packageVersion(patrol);
+      try {
+        patrolVersion = text == null ? null : Version.parse(text);
+      } on FormatException {
+        patrolVersion = null;
+      }
+      if (patrolVersion == null) {
+        section.warning(msg.doctorPatrolVersionUnknown);
+      } else if (supportedPatrol.allows(patrolVersion)) {
+        section.ok(msg.doctorPatrolOk('$patrolVersion', '$supportedPatrol'));
+      } else {
+        section.error(
+          msg.doctorPatrolUnsupported('$patrolVersion', '$supportedPatrol'),
+          path: 'pubspec.yaml',
+          hint: msg.doctorPatrolUnsupportedHint('$supportedPatrol'),
+        );
+      }
+    }
+    return _Packages(section, patrolVersion);
+  }
+
+  /// Package roots by name, from `.dart_tool/package_config.json` in [root]
+  /// or the nearest directory above it (a pub workspace keeps it at the
+  /// workspace root). Null after adding a finding when it is missing.
+  Map<String, String>? _resolvedPackages(DoctorSection section) {
+    var dir = p.absolute(root);
+    File? config;
+    while (true) {
+      final candidate = File(p.join(dir, '.dart_tool', 'package_config.json'));
+      if (candidate.existsSync()) {
+        config = candidate;
+        break;
+      }
+      final parent = p.dirname(dir);
+      if (parent == dir) break;
+      dir = parent;
+    }
+    if (config == null) {
+      section.error(msg.doctorPackageConfigMissing, hint: msg.doctorPubGetHint);
+      return null;
+    }
+    final shown = p.relative(config.path, from: root).replaceAll(r'\', '/');
+    try {
+      final json = jsonDecode(config.readAsStringSync());
+      final packages = (json as Map<String, dynamic>)['packages'] as List;
+      final base = Uri.directory(p.dirname(config.path));
+      return {
+        for (final entry in packages.cast<Map<String, dynamic>>())
+          entry['name'] as String: p.normalize(
+            base.resolve(entry['rootUri'] as String).toFilePath(),
+          ),
+      };
+    } on FileSystemException catch (e) {
+      section.error(
+        msg.doctorFileUnreadable(shown, e.osError?.message ?? e.message),
+        path: shown,
+        hint: msg.doctorPubGetHint,
+      );
+    } on FormatException catch (e) {
+      section.error(
+        msg.doctorFileUnreadable(shown, e.message),
+        path: shown,
+        hint: msg.doctorPubGetHint,
+      );
+    } on TypeError {
+      section.error(
+        msg.doctorFileUnreadable(shown, 'unexpected format'),
+        path: shown,
+        hint: msg.doctorPubGetHint,
+      );
+    }
+    return null;
+  }
+
+  String? _packageVersion(String packageRoot) {
+    try {
+      final pubspec = File(p.join(packageRoot, 'pubspec.yaml'));
+      if (!pubspec.existsSync()) return null;
+      return RegExp(
+        r'^version:\s*["'
+        "'"
+        r']?([^\s"'
+        "'"
+        r']+)',
+        multiLine: true,
+      ).firstMatch(pubspec.readAsStringSync())?.group(1);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  Future<DoctorSection> patrolCli(
+    PatrolCliProbe probe,
+    Version? patrolVersion,
+  ) async {
+    final section = DoctorSection(msg.doctorSectionPatrolCli);
+    final PatrolCliInfo info;
+    try {
+      info = await probe();
+    } on Object catch (e) {
+      section.warning(msg.doctorPatrolCliFailed('$e'));
+      return section;
+    }
+    if (info.notFound) {
+      section.error(
+        msg.doctorPatrolCliMissing,
+        hint: msg.doctorPatrolCliMissingHint,
+      );
+      return section;
+    }
+    if (info.failure != null) {
+      section.warning(
+        msg.doctorPatrolCliFailed(info.failure!),
+        hint: msg.doctorPatrolCliMissingHint,
+      );
+      return section;
+    }
+    Version version;
+    try {
+      version = Version.parse(info.version!);
+    } on FormatException {
+      section.warning(msg.doctorPatrolCliFailed(info.version!));
+      return section;
+    }
+    if (version < minimumPatrolCli) {
+      section.error(
+        msg.doctorPatrolCliTooOld('$version', '$minimumPatrolCli'),
+        hint: msg.doctorPatrolCliUpgradeHint,
+      );
+      return section;
+    }
+    section.ok(msg.doctorPatrolCliOk('$version'));
+    // Patrol's compatibility table lists 4.x only; for 5.x it is up to
+    // the reader to check.
+    if (patrolVersion != null && patrolVersion >= Version(5, 0, 0)) {
+      section.info(
+        msg.doctorPatrolCliCheckTable('$patrolVersion', '$version'),
+        hint: patrolCompatibilityUrl,
+      );
+    }
+    return section;
+  }
+
+  /// The `patrol:` section of pubspec.yaml.
+  DoctorSection pubspec() {
+    final section = DoctorSection(msg.doctorSectionPubspec);
+    const path = 'pubspec.yaml';
+    final pubspec = _pubspec(DoctorSection(''));
+    if (pubspec == null) {
+      // Already reported under the packages.
+      section.info(msg.doctorPubspecSkipped);
+      return section;
+    }
+    final patrol = pubspec['patrol'];
+    final hasAndroid = _isDir('android');
+    final hasIos = _isDir('ios');
+    if (patrol == null) {
+      section.error(
+        msg.doctorPatrolSectionMissing,
+        path: path,
+        hint: msg.doctorPatrolSectionHint(
+          '${pubspec['name'] ?? 'my_app'}',
+          _androidApplicationId() ?? 'com.example.my_app',
+          _iosBundleIds().firstOrNull ?? 'com.example.myApp',
+        ),
+      );
+      return section;
+    }
+    if (patrol is! YamlMap) {
+      section.error(msg.doctorPatrolSectionNotMap, path: path);
+      return section;
+    }
+
+    final appName = patrol['app_name'];
+    if (appName is! String || appName.isEmpty) {
+      section.warning(
+        msg.doctorAppNameMissing,
+        path: path,
+        hint: msg.doctorAppNameHint,
+      );
+    } else {
+      section.ok(msg.doctorAppNameOk(appName));
+    }
+
+    String? nested(String platform, String key) {
+      final map = patrol[platform];
+      if (map is! YamlMap) return null;
+      final value = map[key];
+      return value is String && value.isNotEmpty ? value : null;
+    }
+
+    if (hasAndroid) {
+      final packageName = nested('android', 'package_name');
+      final applicationId = _androidApplicationId();
+      if (packageName == null) {
+        section.error(
+          msg.doctorPackageNameMissing,
+          path: path,
+          hint: msg.doctorPackageNameHint(applicationId ?? 'com.example.app'),
+        );
+      } else if (applicationId != null && applicationId != packageName) {
+        section.warning(
+          msg.doctorPackageNameDiffers(packageName, applicationId),
+          path: path,
+          hint: msg.doctorPackageNameDiffersHint,
+        );
+      } else {
+        section.ok(msg.doctorPackageNameOk(packageName));
+      }
+    }
+    if (hasIos) {
+      final bundleId = nested('ios', 'bundle_id');
+      final found = _iosBundleIds();
+      if (bundleId == null) {
+        section.error(
+          msg.doctorBundleIdMissing,
+          path: path,
+          hint: msg.doctorBundleIdHint(found.firstOrNull ?? 'com.example.app'),
+        );
+      } else if (found.isNotEmpty && !found.contains(bundleId)) {
+        section.warning(
+          msg.doctorBundleIdDiffers(bundleId, found.join(', ')),
+          path: path,
+          hint: msg.doctorPackageNameDiffersHint,
+        );
+      } else {
+        section.ok(msg.doctorBundleIdOk(bundleId));
+      }
+    }
+
+    // Patrol looks for tests in test_directory (default patrol_test), so the
+    // generated tests must be under it.
+    final rawDir = patrol['test_directory'];
+    if (rawDir != null && rawDir is! String) {
+      section.error(msg.doctorTestDirInvalid, path: path);
+    } else if (config.usable) {
+      final testDir = p.posix.normalize(
+        ((rawDir as String?) ?? 'patrol_test').replaceAll(r'\', '/'),
+      );
+      final output = p.posix.normalize(config.output);
+      if (testDir == output || p.posix.isWithin(testDir, output)) {
+        section.ok(msg.doctorTestDirOk(testDir, output));
+      } else {
+        section.error(
+          msg.doctorTestDirMismatch(testDir, output),
+          path: path,
+          hint: msg.doctorTestDirHint(p.posix.dirname(output)),
+        );
+      }
+    }
+    return section;
+  }
+
+  /// The app's Gradle file, relative to the root, if there is one.
+  String? _gradleFile() {
+    for (final name in [
+      'android/app/build.gradle.kts',
+      'android/app/build.gradle',
+    ]) {
+      try {
+        if (File(_abs(name)).existsSync()) return name;
+      } on FileSystemException {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  String? _gradleText() {
+    final file = _gradleFile();
+    if (file == null) return null;
+    try {
+      return _withoutComments(File(_abs(file)).readAsStringSync());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  String? _androidApplicationId() {
+    final text = _gradleText();
+    if (text == null) return null;
+    final m = RegExp(
+      r'''\bapplicationId\s*=?\s*["']([^"']+)["']''',
+    ).firstMatch(text);
+    return m?.group(1);
+  }
+
+  /// The `PRODUCT_BUNDLE_IDENTIFIER` values in the Xcode project.
+  List<String> _iosBundleIds() {
+    try {
+      final file = File(_abs('ios/Runner.xcodeproj/project.pbxproj'));
+      if (!file.existsSync()) return const [];
+      final ids = <String>{};
+      for (final m in RegExp(
+        r'PRODUCT_BUNDLE_IDENTIFIER = "?([^";]+)"?;',
+      ).allMatches(file.readAsStringSync())) {
+        final id = m.group(1)!;
+        // Test targets append their own suffix.
+        if (id.endsWith('Tests')) continue;
+        ids.add(id);
+      }
+      return ids.toList();
+    } on FileSystemException {
+      return const [];
+    }
+  }
+
+  DoctorSection android() {
+    final section = DoctorSection(msg.doctorSectionAndroid);
+    if (!_isDir('android')) {
+      section.info(msg.doctorPlatformSkipped('android'));
+      return section;
+    }
+    final gradle = _gradleFile();
+    if (gradle == null) {
+      section.error(
+        msg.doctorGradleMissing,
+        path: 'android/app/build.gradle.kts',
+        hint: msg.doctorRunnerHint,
+      );
+    } else {
+      final raw = _read(gradle, section);
+      if (raw != null) _checkGradle(section, gradle, _withoutComments(raw));
+    }
+    _checkMainActivityTest(section);
+    return section;
+  }
+
+  void _checkGradle(DoctorSection section, String gradle, String text) {
+    final runner = RegExp(
+      r'''\btestInstrumentationRunner\s*=?\s*["']([^"']*)["']''',
+    ).firstMatch(text)?.group(1);
+    if (runner == 'pl.leancode.patrol.PatrolJUnitRunner') {
+      section.ok(msg.doctorRunnerOk);
+    } else {
+      section.error(
+        runner == null
+            ? msg.doctorRunnerMissing
+            : msg.doctorRunnerWrong(runner),
+        path: gradle,
+        hint: msg.doctorRunnerHint,
+      );
+    }
+
+    // Kotlin: testInstrumentationRunnerArguments["clearPackageData"] = "true"
+    // Groovy: testInstrumentationRunnerArguments clearPackageData: "true"
+    final clear = RegExp(
+      r'''clearPackageData["']?\s*(?:\]\s*=|:|,)\s*["']true["']''',
+    ).hasMatch(text);
+    if (clear) {
+      section.ok(msg.doctorClearPackageDataOk);
+    } else {
+      section.warning(
+        msg.doctorClearPackageDataMissing,
+        path: gradle,
+        hint: msg.doctorClearPackageDataHint,
+      );
+    }
+
+    final orchestrator = RegExp(
+      r'''\bexecution\s*=?\s*["']ANDROIDX_TEST_ORCHESTRATOR["']''',
+    ).hasMatch(text);
+    final orchestratorDependency = RegExp(
+      r'''androidTestUtil\s*\(?\s*["']androidx\.test:orchestrator:''',
+    ).hasMatch(text);
+    if (orchestrator && orchestratorDependency) {
+      section.ok(msg.doctorOrchestratorOk);
+    } else {
+      section.warning(
+        orchestrator
+            ? msg.doctorOrchestratorDependencyMissing
+            : msg.doctorOrchestratorMissing,
+        path: gradle,
+        hint: msg.doctorOrchestratorHint,
+      );
+    }
+  }
+
+  void _checkMainActivityTest(DoctorSection section) {
+    const testRoot = 'android/app/src/androidTest';
+    final package = _androidApplicationId() ?? 'com.example.app';
+    final expected =
+        '$testRoot/java/${package.replaceAll('.', '/')}/MainActivityTest.java';
+    final found = <String>[];
+    try {
+      final dir = Directory(_abs(testRoot));
+      if (dir.existsSync()) {
+        for (final entity in dir.listSync(
+          recursive: true,
+          followLinks: false,
+        )) {
+          final name = p.basename(entity.path);
+          if (entity is File &&
+              (name == 'MainActivityTest.java' ||
+                  name == 'MainActivityTest.kt')) {
+            found.add(
+              p.relative(entity.path, from: root).replaceAll(r'\', '/'),
+            );
+          }
+        }
+      }
+    } on FileSystemException catch (e) {
+      section.error(
+        msg.doctorFileUnreadable(testRoot, e.osError?.message ?? e.message),
+        path: testRoot,
+      );
+      return;
+    }
+    if (found.isEmpty) {
+      section.error(
+        msg.doctorMainActivityTestMissing,
+        path: expected,
+        hint: msg.doctorMainActivityTestHint,
+      );
+      return;
+    }
+    found.sort();
+    for (final path in found) {
+      final text = _read(path, section);
+      if (text == null) continue;
+      if (text.contains('PatrolJUnitRunner')) {
+        section.ok(msg.doctorMainActivityTestOk(path));
+        return;
+      }
+    }
+    section.error(
+      msg.doctorMainActivityTestNotPatrol(found.first),
+      path: found.first,
+      hint: msg.doctorMainActivityTestHint,
+    );
+  }
+
+  DoctorSection ios() {
+    final section = DoctorSection(msg.doctorSectionIos);
+    if (!_isDir('ios')) {
+      section.info(msg.doctorPlatformSkipped('ios'));
+      return section;
+    }
+    const project = 'ios/Runner.xcodeproj/project.pbxproj';
+    final pbxproj = _read(project, section);
+    if (pbxproj == null) {
+      if (!File(_abs(project)).existsSync()) {
+        section.error(
+          msg.doctorXcodeProjectMissing,
+          path: project,
+          hint: msg.doctorUiTestTargetHint,
+        );
+      }
+    } else if (RegExp(
+      r'/\* RunnerUITests \*/ = \{\s*isa = PBXNativeTarget;',
+    ).hasMatch(pbxproj)) {
+      section.ok(msg.doctorUiTestTargetOk);
+    } else {
+      section.error(
+        msg.doctorUiTestTargetMissing,
+        path: project,
+        hint: msg.doctorUiTestTargetHint,
+      );
+    }
+
+    const runner = 'ios/RunnerUITests/RunnerUITests.m';
+    final runnerText = _read(runner, section);
+    if (runnerText != null &&
+        runnerText.contains('PATROL_INTEGRATION_TEST_IOS_RUNNER')) {
+      section.ok(msg.doctorUiTestRunnerOk(runner));
+    } else if (runnerText != null || !File(_abs(runner)).existsSync()) {
+      section.error(
+        msg.doctorUiTestRunnerMissing(runner),
+        path: runner,
+        hint: msg.doctorUiTestRunnerHint,
+      );
+    }
+
+    // Only for CocoaPods projects; Swift Package Manager ones have no
+    // Podfile.
+    const podfile = 'ios/Podfile';
+    final pods = _read(podfile, section);
+    if (pods != null) {
+      final uncommented = pods
+          .split('\n')
+          .where((l) => !l.trimLeft().startsWith('#'))
+          .join('\n');
+      if (RegExp(r'''target\s+['"]RunnerUITests['"]''').hasMatch(uncommented)) {
+        section.ok(msg.doctorPodfileOk);
+      } else {
+        section.warning(
+          msg.doctorPodfileMissing,
+          path: podfile,
+          hint: msg.doctorPodfileHint,
+        );
+      }
+    }
+    return section;
+  }
+
+  DoctorSection launch() {
+    final section = DoctorSection(msg.doctorSectionLaunch);
+    final diags = Diagnostics();
+    final DartDiscovery dart;
+    try {
+      dart = discoverDart(
+        config,
+        diags,
+        msg,
+        builtInSteps: reservedStepNames,
+        needLaunch: config.launch == LaunchMode.function,
+      );
+    } on FileSystemException catch (e) {
+      section.error(
+        msg.doctorFileUnreadable(
+          e.path ?? config.dartSearchDirs.join(', '),
+          e.osError?.message ?? e.message,
+        ),
+      );
+      return section;
+    }
+    for (final diag in diags.sorted) {
+      final where = diag.span == null
+          ? diag.path
+          : '${diag.span!.sourceUrl?.toFilePath() ?? ''}:'
+                '${diag.span!.start.line + 1}';
+      if (diag.severity == Severity.error) {
+        section.error(diag.message, path: where, hint: diag.hint);
+      } else {
+        section.warning(diag.message, path: where, hint: diag.hint);
+      }
+    }
+    if (config.launch != LaunchMode.function) {
+      section.info(msg.doctorLaunchNotUsed(config.launch.name));
+      return section;
+    }
+    final launch = dart.launch;
+    if (launch == null) return section;
+    section.ok(msg.doctorLaunchOk(launch.function, launch.location));
+    if (dart.presets.isNotEmpty && !launch.callsWrap) {
+      final names = dart.presets.keys.toList()..sort();
+      section.warning(
+        msg.doctorLaunchNoWrap(launch.function, names.join(', ')),
+        path: launch.location,
+        hint: msg.doctorLaunchNoWrapHint,
+      );
+    }
+    return section;
+  }
+
+  DoctorSection editor() {
+    final section = DoctorSection(msg.doctorSectionEditor);
+    const settings = '.vscode/settings.json';
+    final snippet = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(vscodeSettings(config));
+    final text = _read(settings, section);
+    if (text == null) {
+      if (!File(_abs(settings)).existsSync()) {
+        section.info(
+          msg.doctorVscodeMissing,
+          path: settings,
+          hint: msg.doctorVscodeHint(snippet),
+        );
+      }
+    } else if (text.contains('yaml.schemas') && text.contains(schemaPath)) {
+      section.ok(msg.doctorVscodeOk(settings));
+    } else {
+      section.warning(
+        msg.doctorVscodeNoSchema,
+        path: settings,
+        hint: msg.doctorVscodeHint(snippet),
+      );
+    }
+    if (!File(_abs(schemaPath)).existsSync()) {
+      section.info(
+        msg.doctorSchemaMissing(schemaPath),
+        path: schemaPath,
+        hint: msg.doctorSchemaMissingHint,
+      );
+    }
+    return section;
+  }
+
+  /// Whether git ignores [path] (`git check-ignore`, which reads every
+  /// .gitignore and the global excludes). Null when git is not installed
+  /// or the project is not in a repository.
+  Future<bool?> _gitIgnored(String path, {required bool isDir}) async {
+    try {
+      final result = await Process.run('git', [
+        '-C',
+        root,
+        'check-ignore',
+        '-q',
+        // Also for files git already tracks: a pattern that matches them
+        // still keeps new ones out of commits.
+        '--no-index',
+        '--',
+        isDir ? '$path/' : path,
+      ]).timeout(const Duration(seconds: 20));
+      return switch (result.exitCode) {
+        0 => true,
+        1 => false,
+        _ => null,
+      };
+    } on ProcessException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  Future<DoctorSection> gitignore() async {
+    final section = DoctorSection(msg.doctorSectionGitignore);
+    const path = '.gitignore';
+    List<String>? patterns;
+    // Without git, only the project's own .gitignore is read.
+    Future<bool> ignored(String target, {required bool isDir}) async {
+      final byGit = await _gitIgnored(target, isDir: isDir);
+      if (byGit != null) return byGit;
+      patterns ??= [
+        for (final line in (_read(path, section) ?? '').split('\n'))
+          if (line.trim().isNotEmpty &&
+              !line.trim().startsWith('#') &&
+              !line.trim().startsWith('!'))
+            line.trim(),
+      ];
+      return _ignored(patterns!, target, isDir: isDir);
+    }
+
+    Future<void> expectIgnored(
+      String target,
+      bool shouldIgnore,
+      String entry, {
+      required bool isDir,
+    }) async {
+      final isIgnored = await ignored(target, isDir: isDir);
+      if (isIgnored == shouldIgnore) {
+        section.ok(
+          shouldIgnore
+              ? msg.doctorIgnoredOk(target)
+              : msg.doctorNotIgnoredOk(target),
+        );
+      } else if (shouldIgnore) {
+        section.warning(
+          msg.doctorNotIgnored(target),
+          path: path,
+          hint: msg.doctorNotIgnoredHint(entry),
+        );
+      } else {
+        section.warning(
+          msg.doctorIgnoredButCommitted(target),
+          path: path,
+          hint: msg.doctorIgnoredButCommittedHint,
+        );
+      }
+    }
+
+    final output = p.posix.normalize(config.output);
+    await expectIgnored(output, !config.commitTests, '/$output/', isDir: true);
+    await expectIgnored(
+      config.idsDart,
+      !config.commitIds,
+      '/${config.idsDart}',
+      isDir: false,
+    );
+    final schemaDir = p.posix.dirname(schemaPath);
+    if (await ignored(schemaDir, isDir: true)) {
+      section.ok(msg.doctorIgnoredOk(schemaDir));
+    } else {
+      section.info(
+        msg.doctorSchemaNotIgnored(schemaDir),
+        path: path,
+        hint: msg.doctorSchemaNotIgnoredHint('/$schemaDir/'),
+      );
+    }
+    return section;
+  }
+}
+
+/// Whether one of [patterns] (lines of the root .gitignore) ignores
+/// [target] or a directory that holds it. Only literal paths are
+/// understood (`dir`, `/dir`, `dir/`, `/dir/`, `dir/**`, `**/dir`); patterns
+/// with other wildcards are not matched.
+bool _ignored(List<String> patterns, String target, {required bool isDir}) {
+  final parts = target.split('/');
+  for (var raw in patterns) {
+    var pattern = raw;
+    if (pattern.endsWith('/**')) {
+      pattern = pattern.substring(0, pattern.length - 3);
+    }
+    final dirOnly = pattern.endsWith('/');
+    if (dirOnly) pattern = pattern.substring(0, pattern.length - 1);
+    var anyDepth = false;
+    if (pattern.startsWith('**/')) {
+      pattern = pattern.substring(3);
+      anyDepth = true;
+    }
+    // A pattern with a slash (other than at the end) is relative to the
+    // root; one without matches at any depth.
+    final anchored = pattern.startsWith('/') || pattern.contains('/');
+    if (pattern.startsWith('/')) pattern = pattern.substring(1);
+    if (pattern.isEmpty || pattern.contains('*')) continue;
+    for (var i = 1; i <= parts.length; i++) {
+      // A directory-only pattern cannot match the file itself.
+      if (dirOnly && i == parts.length && !isDir) continue;
+      if (anchored && !anyDepth) {
+        if (parts.take(i).join('/') == pattern) return true;
+      } else {
+        final segments = pattern.split('/');
+        if (i >= segments.length &&
+            parts.sublist(i - segments.length, i).join('/') == pattern) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/// [text] without `/* */` comments and lines that are `//` comments, so
+/// that a commented-out setting does not count.
+String _withoutComments(String text) => text
+    .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    .join('\n');
