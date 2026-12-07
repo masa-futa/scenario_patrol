@@ -153,6 +153,33 @@ String formatDiagnostic(Diagnostic d, {required String didYouMean}) {
   return out.toString();
 }
 
+/// The file a diagnostic is about, relative to the project root with `/`
+/// separators, or null if it has none.
+String? diagnosticFile(Diagnostic d) {
+  final url = d.span?.sourceUrl;
+  if (url == null) return d.path;
+  return Uri.decodeComponent(url.path);
+}
+
+/// A diagnostic as it appears in `--format json` (see docs/design.md, "JSON
+/// output"). Every key is always present; lines and columns count from 1,
+/// and the end is the position just after the last character.
+Map<String, Object?> diagnosticToJson(Diagnostic d) {
+  final span = d.span;
+  return {
+    'severity': d.severity.name,
+    'message': d.message,
+    'hint': d.hint,
+    'suggestions': d.suggestions,
+    'file': diagnosticFile(d),
+    'line': span == null ? null : span.start.line + 1,
+    'column': span == null ? null : span.start.column + 1,
+    'endLine': span == null ? null : span.end.line + 1,
+    'endColumn': span == null ? null : span.end.column + 1,
+    'source': span == null ? null : _lineText(span.file, span.start.line),
+  };
+}
+
 String _codeFrame(FileSpan span) {
   final file = span.file;
   final line = span.start.line;

@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "command": "validate",
+  "ok": false,
+  "summary": {
+    "errors": 4,
+    "warnings": 1,
+    "files": 3
+  },
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "message": "permission は android / ios でだけ動きます。platforms にある web では何もしません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/login.yaml",
+      "line": 6,
+      "column": 5,
+      "endLine": 8,
+      "endColumn": 1,
+      "source": "  - permission: allow"
+    },
+    {
+      "severity": "error",
+      "message": "このファイルと e2e/scenarios/login.yaml は、どちらも patrol_test/generated/login_test.dart に出力されます。どちらかのファイル名を変えてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/login.yml",
+      "line": null,
+      "column": null,
+      "endLine": null,
+      "endColumn": null,
+      "source": null
+    },
+    {
+      "severity": "error",
+      "message": "識別子 \"switch_id\" と \"switch\"（e2e/test_ids.yaml:2）は、どちらも定数 TestIds.switchId になります。どちらかの名前を変えてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/test_ids.yaml",
+      "line": 3,
+      "column": 3,
+      "endLine": 3,
+      "endColumn": 12,
+      "source": "  switch_id: Another switch, which also becomes TestIds.switchId"
+    },
+    {
+      "severity": "error",
+      "message": "関数 _launchApp は _ で始まる非公開の関数なので、生成されたテストから呼べません。_ を外した名前にしてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "patrol_test/launch.dart",
+      "line": 6,
+      "column": 14,
+      "endLine": 6,
+      "endColumn": 24,
+      "source": "Future<void> _launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {}"
+    },
+    {
+      "severity": "error",
+      "message": "関数 _privateStep は _ で始まる非公開の関数なので、生成されたテストから呼べません。_ を外した名前にしてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "patrol_test/steps/private_steps.dart",
+      "line": 5,
+      "column": 14,
+      "endLine": 5,
+      "endColumn": 26,
+      "source": "Future<void> _privateStep(PatrolIntegrationTester $) async {}"
+    }
+  ],
+  "result": null
+}

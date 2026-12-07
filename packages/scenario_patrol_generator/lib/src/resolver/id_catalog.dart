@@ -45,7 +45,17 @@ class IdCatalog {
       diags.error(msg.catalogMissing(config.ids), path: config.ids);
       return IdCatalog(config.ids, const []);
     }
-    final content = file.readAsStringSync();
+    final String content;
+    try {
+      content = file.readAsStringSync();
+    } on FileSystemException catch (e) {
+      diags.error(
+        msg.catalogUnreadable(config.ids, e.osError?.message ?? e.message),
+        path: config.ids,
+        hint: msg.unreadableFileHint,
+      );
+      return IdCatalog(config.ids, const []);
+    }
     if (content.trim().isEmpty) return IdCatalog(config.ids, const []);
     final source = parseYaml(config.ids, content, diags, msg, allowEmpty: true);
     final root = source.root;

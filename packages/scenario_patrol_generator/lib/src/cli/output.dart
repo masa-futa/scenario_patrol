@@ -64,6 +64,8 @@ class OutputPlan {
   void apply() {
     _failedRestore = null;
     leftAside.clear();
+    written.clear();
+    deleted.clear();
     final done = <_Change>[];
     void attempt(String path, _Change? Function() action) {
       try {
@@ -94,6 +96,7 @@ class OutputPlan {
     }
     // Every change is made: the files moved aside are no longer needed.
     for (final change in done) {
+      (change.aside == null ? written : deleted).add(change.path);
       if (change.aside case final aside?) {
         try {
           File(aside).deleteSync();
@@ -108,6 +111,13 @@ class OutputPlan {
   /// Files moved aside by the last [apply] that could not be deleted
   /// afterwards (#29).
   final List<String> leftAside = [];
+
+  /// Paths the last successful [apply] wrote: new files and files whose
+  /// content changed. A write whose content was already there is not one.
+  final List<String> written = [];
+
+  /// Paths the last successful [apply] deleted.
+  final List<String> deleted = [];
 
   _Change? _write(String path, String content) {
     final file = File(abs(path));
