@@ -50,7 +50,7 @@ Generated tests come out the same for the same YAML, can be regenerated in CI, a
 
 ### The scenario_patrol skill
 
-The skill ships inside the `scenario_patrol` package (from the first release after 0.2.0-dev.6; until then, copy it from the `main` branch on GitHub as described below) at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. The skill describes the scenario_patrol version it ships with. The copy on `main` targets the next release after 0.2.0-dev.6 and uses features that 0.2.0-dev.6 does not have: presets (`given`), `app.args`, `examples`, `seeEnabled` / `seeDisabled`, the `type` selector and the control-flow steps (`repeat`, `ifVisible`, `onPlatform`, `optional`). If your project uses 0.2.0-dev.6, upgrade scenario_patrol before using the skill from `main`, or tell the agent not to use these features; 0.2.0-dev.6's `validate` reports each of them as an error.
+The skill ships inside the `scenario_patrol` package from 0.3.0-dev.1 at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. The skill describes the scenario_patrol version it ships with, and uses features that 0.2.x does not have: presets (`given`), `app.args`, `examples`, `seeEnabled` / `seeDisabled`, the `type` selector, the control-flow steps (`repeat`, `ifVisible`, `onPlatform`, `optional`) and `include`. If your project uses 0.2.x, upgrade scenario_patrol before using the skill; 0.2.x's `validate` reports each of these as an error.
 
 Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
 
@@ -60,7 +60,7 @@ dart run skills@ get scenario_patrol --agent claude
 
 `--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README. Without it, the agent is detected from the project, except GitHub Copilot, which is never detected (its `.github/` folder is used for other things): pass `--agent copilot` for it. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later. On Dart 3.10 and 3.11, run `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol --agent claude`. The `skills` command does not support older SDKs.
 
-If you cannot use the `skills` command, copy the `skills/scenario-patrol-write-scenarios` folder into your agent's skills folder (for Claude Code, `.claude/skills/`): from the package, whose location is the `rootUri` of `scenario_patrol` in `.dart_tool/package_config.json`, or from [GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills): from the tag of the version you use once a release ships the skill, and from `main` before that.
+If you cannot use the `skills` command, copy the `skills/scenario-patrol-write-scenarios` folder into your agent's skills folder (for Claude Code, `.claude/skills/`): from the package, whose location is the `rootUri` of `scenario_patrol` in `.dart_tool/package_config.json`, or from [GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills), choosing the tag of the version you use (`v0.3.0-dev.1` or later).
 
 ### Patrol's skills
 

@@ -21,7 +21,7 @@ scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.2.0-dev.6
+  scenario_patrol: ^0.3.0-dev.1
 ```
 
 It brings in the matching `scenario_patrol_generator`. Then:
@@ -48,6 +48,6 @@ Future<void> addToCart(
 }
 ```
 
-For AI coding agents, this package ships a skill for writing scenarios (`skills/scenario-patrol-write-scenarios/SKILL.md`); install it with `dart run skills@ get scenario_patrol` (from the first release after 0.2.0-dev.6; with an earlier version, copy the folder from the [`main` branch on GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills)). See [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md).
+For AI coding agents, this package ships a skill for writing scenarios (`skills/scenario-patrol-write-scenarios/SKILL.md`); install it with `dart run skills@ get scenario_patrol` (from 0.3.0-dev.1). See [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md).
 
 [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) is a guide to writing scenario files, and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md) has the full YAML format.
