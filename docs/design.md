@@ -587,7 +587,7 @@ Splitting extensions into custom steps (per project) and plugins (across project
 
 ## CLI, configuration and build_runner
 
-Generation is driven by a CLI (`dart run scenario_patrol <command>`); build_runner integration comes later. A CLI is easier to debug and makes it easier to format error messages well.
+Generation is driven by a CLI (`dart run scenario_patrol <command>`), and a build_runner Builder can produce the same files (see "build_runner integration (v0.4)"). A CLI is easier to debug and makes it easier to format error messages well, so the CLI stays the main way and the generator does not need build_runner.
 
 ### Configuration file
 
@@ -671,7 +671,7 @@ dart run scenario_patrol generate --check        # detect a stale test_ids.g.dar
 dart run scenario_patrol test --tags smoke       # generate, then patrol test
 ```
 
-With build_runner, run `dart run build_runner build` before `patrol test`; configuration is read the same way.
+With build_runner, run `dart run build_runner build` before `patrol test`; configuration is read the same way. `generate --check` still checks what build_runner wrote, as the output is the same.
 
 ### Commands
 
@@ -691,11 +691,31 @@ dart run scenario_patrol generate
 dart run scenario_patrol test --tags smoke --dart-define=EMAIL=test@example.com
 ```
 
+### Watching (`generate --watch`, v0.4)
+
+`generate --watch` runs `generate`, then runs it again after changes, until Ctrl+C (or SIGTERM). Each run takes the same path as `generate`: every output is built before the first write, and a failed write is undone (`OutputPlan`), so a run never leaves a half-written output. A run with errors prints them as `generate` does, says the previous files were kept, and watching goes on; the exit code is 0 when it is stopped.
+
+- **What is watched**: the scenario and flow directories (`.yaml` / `.yml`), the directories searched for custom steps, presets and the launch function (`.dart`, see `dartSearchDirs`), the identifier catalog, `scenario_patrol.yaml` and `pubspec.lock` (which decides the patrol version and so the available steps). What `generate` writes (the output directory, `ids_dart`, the schema) and hidden files (editor swap files, copies a run moved aside) are ignored, so a run never starts another. The watched set is worked out again after each run, as `scenario_patrol.yaml` may have moved the paths; a directory that does not exist yet is seen from its parent.
+- **Debounce**: a run starts 300 ms after the last change, so a burst of saves (an editor writing several files, a `git checkout`) gives one run. A change during a run gives one more run after it. Ctrl+C is handled by the command, and a run is synchronous, so a stop never interrupts a write.
+- **How**: directories are watched recursively with `package:watcher` (`Directory.watch` cannot watch recursively on Linux); files outside them, like `scenario_patrol.yaml` at the root, with a non-recursive `Directory.watch` of their directory, which also sees editors that save by writing a new file and renaming it.
+
 ### build_runner integration (v0.4)
 
-- Provide a Builder from `.yaml` to `_test.dart`, so `dart run build_runner watch` handles it with other code generation
-- `e2e/` is outside build_runner's default sources; document adding it to `sources` in `build.yaml`
-- The CLI and the Builder share one core (parse, validate, emit) so their output is identical
+The Builder lives in `scenario_patrol_generator` (`package:scenario_patrol_generator/builder.dart`, builder `scenario_patrol_generator:scenario_patrol`), with `build` as a dependency over a wide range (`>=2.4.2 <6.0.0`) so that projects on older build_runner versions still resolve. A separate package was not worth it: `build` is small, and apps already get the generator through `scenario_patrol`. It is not applied automatically (`auto_apply: none`): a project enables it in `build.yaml`, which it has to edit anyway to add the sources, and projects that already use build_runner for something else see no change. build_runner reads builder definitions from every package in the graph, so enabling it works although apps depend on the generator only through `scenario_patrol`.
+
+build_runner wants each output known from one input before the build. One scenario gives one test, which fits; the identifier constants and the schema come from the whole project, which does not. What the Builder declares:
+
+| Input | Output | Notes |
+| --- | --- | --- |
+| `^<scenarios>/{{}}.yaml` and `.yml` | `<output>/{{}}_test.dart` | One step per scenario file |
+| `$package$` (the package as a whole) | `ids_dart` | Also reports problems that belong to no scenario, so they are printed once |
+| — | `.scenario_patrol/schema.json` | Not built: it is for editors; `generate` or `schema` writes it |
+
+- **Same output as the CLI**: every step runs the same pipeline (`runPipeline`) on the project's files, so the files are byte for byte what `generate` writes. The pipeline reads the project through `dart:io` like the CLI (custom steps through `package:analyzer`, patrol's API from the pub cache), not through build_runner's asset reader, so the Builder is not hermetic.
+- **Rebuilding**: a test depends on the whole project (the catalog, flows, custom steps, and the other scenarios, whose errors stop the run), so each step also reads, through build_runner, every file the pipeline reads that is in the target's `sources`. build_runner then runs the steps again when one of them changes. A file outside `sources` is still read, but a change to it does not start a build, so the README lists the folders to add. The pipeline runs once per set of contents (keyed by the digests of those files) and its result is shared by the steps.
+- **Paths**: build_runner fixes the outputs when it starts, so the Builder reads `scenario_patrol.yaml` then; `build_runner watch` needs a restart after the paths change (the build.yaml in the generator declares the default paths for build_runner's planning).
+- **Errors**: build_runner deletes an output a step did not write this time. Losing every test (and `lib/test_ids.g.dart`, which the app needs) to one typo would be worse than with the CLI, so the Builder asks the pipeline for a partial result (`runPipeline(partial: true)`): when every error is in scenario files, the scenarios without errors and the identifier constants are still written, and only the scenarios with errors lose their test. Errors anywhere else (the configuration, the catalog, flows, custom steps) can affect every file, so they still give no output. Each error is logged as severe by the step of the file it is in, which fails the build; the CLI keeps its all-or-nothing rule.
+- **Stale tests and hand-written files**: build_runner deletes the outputs of a deleted scenario itself, and refuses to replace a file it did not write unless run with `--delete-conflicting-outputs`, so the CLI's own safeguards are not needed there.
 
 ## Usability for non-engineers
 
@@ -887,7 +907,7 @@ The runtime part (depends on Flutter and Patrol) and the generator (pure Dart) a
 | Package | Contents | Main dependencies | Added to |
 | --- | --- | --- | --- |
 | `scenario_patrol` | `@ScenarioStep` / `@ScenarioPreset` / `@ScenarioLaunch` annotations, `LaunchContext`, runtime helpers, and the `scenario_patrol` executable that forwards to the generator | `patrol`, `flutter_test`, `scenario_patrol_generator` | `dev_dependencies` |
-| `scenario_patrol_generator` | Parsing, validation, code generation, JSON Schema, CLI, Builder | `yaml`, `analyzer`, `dart_style`, `args`, `build` | Pulled in by `scenario_patrol` |
+| `scenario_patrol_generator` | Parsing, validation, code generation, JSON Schema, CLI, Builder | `yaml`, `analyzer`, `dart_style`, `args`, `build`, `watcher` | Pulled in by `scenario_patrol` |
 
 ### Repository layout
 
@@ -902,7 +922,7 @@ scenario_patrol/                       # a Dart pub workspace
 │       ├── test/fixtures/             # snapshot projects: YAML and the expected Dart side by side
 │       ├── test/errors/               # projects with mistakes and their expected error output
 │       └── lib/src/
-│           ├── cli/                   # commands (init, generate, validate)
+│           ├── cli/                   # commands (init, generate and --watch, validate)
 │           ├── generator.dart         # the pipeline: parse, resolve, validate, emit
 │           ├── config/                # config file loading
 │           ├── parser/                # YAML → syntax tree with source spans
@@ -912,7 +932,7 @@ scenario_patrol/                       # a Dart pub workspace
 │           ├── steps/                 # code output per built-in step (one file each)
 │           ├── emitter/               # assembling and formatting Dart files
 │           ├── schema/                # JSON Schema output
-│           └── builder.dart           # for build_runner
+│           └── builder/               # the build_runner Builder (lib/builder.dart exports it)
 ├── example/                           # sample app and YAML scenarios
 └── docs/                              # design docs and ADRs
 ```

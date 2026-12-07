@@ -1,0 +1,139 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:build_test/build_test.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
+import 'package:scenario_patrol_generator/builder.dart';
+import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late Directory dir;
+  final discard = IOSink(_Discard());
+  File file(String path) => File(p.join(dir.path, path));
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('scenario_patrol_builder_');
+    File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+    await runCli(
+      ['init', '--locale', 'en'],
+      root: dir.path,
+      out: discard,
+      err: discard,
+    );
+    file('e2e/scenarios/checkout/pay.yaml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        'feature: Pay\nscenarios:\n'
+        '  - name: pays\n    steps:\n      - launch\n      - tap: Pay\n',
+      );
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  /// The project's files as build_runner sources, except what
+  /// [include] leaves out.
+  Map<String, Object> sources({bool Function(String path)? include}) => {
+    for (final entity in dir.listSync(recursive: true))
+      if (entity is File)
+        if (p.relative(entity.path, from: dir.path).replaceAll(r'\', '/')
+            case final path when include == null || include(path))
+          'shop|$path': entity.readAsStringSync(),
+  };
+
+  Future<List<LogRecord>> build(
+    Map<String, Object> sourceAssets, {
+    Map<String, Object>? outputs,
+  }) async {
+    final logs = <LogRecord>[];
+    await testBuilder(
+      ScenarioPatrolBuilder(root: dir.path),
+      sourceAssets,
+      rootPackage: 'shop',
+      outputs: outputs,
+      onLog: logs.add,
+    );
+    return logs;
+  }
+
+  test('declares its outputs from scenario_patrol.yaml', () {
+    file('scenario_patrol.yaml').writeAsStringSync(
+      'paths:\n  scenarios: qa\n  output: integration/gen\n'
+      '  ids_dart: lib/src/ids.g.dart\n',
+    );
+    expect(ScenarioPatrolBuilder(root: dir.path).buildExtensions, {
+      '^qa/{{}}.yaml': ['integration/gen/{{}}_test.dart'],
+      '^qa/{{}}.yml': ['integration/gen/{{}}_test.dart'],
+      r'$package$': ['lib/src/ids.g.dart'],
+    });
+  });
+
+  test('writes the same files as generate', () async {
+    final assets = sources();
+    expect(
+      await runCli(['generate'], root: dir.path, out: discard, err: discard),
+      0,
+    );
+    String generated(String path) => file(path).readAsStringSync();
+    final logs = await build(
+      assets,
+      outputs: {
+        'shop|patrol_test/generated/sample_test.dart': generated(
+          'patrol_test/generated/sample_test.dart',
+        ),
+        'shop|patrol_test/generated/checkout/pay_test.dart': generated(
+          'patrol_test/generated/checkout/pay_test.dart',
+        ),
+        'shop|lib/test_ids.g.dart': generated('lib/test_ids.g.dart'),
+      },
+    );
+    expect(logs.where((l) => l.level >= Level.SEVERE), isEmpty);
+  });
+
+  test('a scenario with errors loses only its own test', () async {
+    file('e2e/scenarios/checkout/pay.yaml').writeAsStringSync(
+      'feature: Pay\nscenarios:\n'
+      '  - name: pays\n    steps:\n      - launch\n      - tapp: Pay\n',
+    );
+    final logs = await build(
+      sources(),
+      outputs: {
+        'shop|patrol_test/generated/sample_test.dart': isNotEmpty,
+        'shop|lib/test_ids.g.dart': isNotEmpty,
+      },
+    );
+    final severe = logs.where((l) => l.level >= Level.SEVERE).toList();
+    expect(severe, hasLength(1));
+    expect(
+      severe.single.message,
+      contains('e2e/scenarios/checkout/pay.yaml:6:9'),
+    );
+    expect(severe.single.message, contains('tapp'));
+  });
+
+  test('errors outside scenarios give no output', () async {
+    file('e2e/test_ids.yaml').writeAsStringSync('auth: [not, a, map]\n');
+    final logs = await build(sources(), outputs: {});
+    final severe = logs.where((l) => l.level >= Level.SEVERE).toList();
+    expect(severe, isNotEmpty);
+    expect(severe.first.message, contains('e2e/test_ids.yaml'));
+  });
+
+  test('says so when no scenario is in the sources', () async {
+    final logs = await build(
+      sources(include: (path) => !path.startsWith('e2e/scenarios/')),
+      outputs: {'shop|lib/test_ids.g.dart': isNotEmpty},
+    );
+    expect(
+      logs.map((l) => l.message),
+      contains(contains("are not in build_runner's sources")),
+    );
+  });
+}
+
+class _Discard implements StreamConsumer<List<int>> {
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => stream.drain();
+  @override
+  Future<void> close() async {}
+}

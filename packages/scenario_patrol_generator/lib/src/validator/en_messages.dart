@@ -648,6 +648,22 @@ class EnMessages implements Messages {
   String generated(int tests, String idsPath) =>
       'Generated $tests test ${tests == 1 ? 'file' : 'files'} and $idsPath.';
   @override
+  String get watchStarted => 'Watching for changes (Ctrl+C to stop).';
+  @override
+  String watchChanged(List<String> paths) =>
+      'Changed: ${_changedList(paths)}. Generating again.';
+  @override
+  String get watchKept =>
+      'There are errors, so the files generated last time were kept. Fix them and save to generate again.';
+  @override
+  String get watchStopped => 'Stopped watching.';
+  @override
+  String builderNoScenarioSources(String dir) =>
+      'No test was generated: the scenarios in $dir are not in build_runner\'s sources.';
+  @override
+  String get builderNoScenarioSourcesHint =>
+      'Add the scenarios, flows, identifier catalog, scenario_patrol.yaml and custom step paths to targets.\$default.sources in build.yaml (see "build_runner" in the README).';
+  @override
   String validated(int files, {int warnings = 0}) => warnings == 0
       ? 'No problems in $files scenario ${files == 1 ? 'file' : 'files'}.'
       : 'No errors in $files scenario ${files == 1 ? 'file' : 'files'} ($warnings ${warnings == 1 ? 'warning' : 'warnings'}).';
@@ -703,3 +719,8 @@ class EnMessages implements Messages {
   String dartFileUnreadable(String path, String reason) =>
       'Could not read $path ($reason). Custom steps and launch functions in it are not available.';
 }
+
+/// The changed files `generate --watch` names: the first three.
+String _changedList(List<String> paths) => paths.length <= 3
+    ? paths.join(', ')
+    : '${paths.take(3).join(', ')} and ${paths.length - 3} more';

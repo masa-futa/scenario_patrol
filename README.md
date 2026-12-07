@@ -48,6 +48,7 @@ dev_dependencies:
 dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
 dart run scenario_patrol validate   # check the YAML (for PR CI)
 dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart, lib/test_ids.g.dart and the JSON Schema
+dart run scenario_patrol generate --watch   # generate again on every save (Ctrl+C to stop)
 dart run scenario_patrol steps      # list the steps a scenario can use
 patrol test
 ```
@@ -57,6 +58,41 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 
 AI coding agents can write and fix scenarios too: install the [skill](packages/scenario_patrol/skills/scenario-patrol-write-scenarios/SKILL.md) that ships with the package with `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios` (from 0.3.0-dev.1). [Using scenario_patrol with AI agents and patrol_mcp](docs/patrol-mcp.md) explains how to set it up and how an agent runs and debugs the generated tests through Patrol's MCP server.
+
+### Generating on save, or with build_runner
+
+`dart run scenario_patrol generate --watch` generates once, then again whenever a scenario, a flow, the identifier catalog, a custom step, preset or launch function, or `scenario_patrol.yaml` changes. Saves that come together (an editor writing several files, a `git checkout`) give one run. A run with errors prints them and leaves the files generated last time as they were; stop it with Ctrl+C.
+
+If the project already uses [build_runner](https://pub.dev/packages/build_runner), it can generate the tests and `lib/test_ids.g.dart` with the rest of its code generation instead. Add `build_runner` to `dev_dependencies`, then enable the builder and add the folders it reads to the sources in `build.yaml` (they are outside build_runner's default sources):
+
+```yaml
+# build.yaml
+targets:
+  $default:
+    sources:
+      - $package$
+      - lib/**
+      - test/**                # keep the folders your other builders need
+      - e2e/**                 # scenarios, flows, identifier catalog
+      - patrol_test/**         # custom steps, presets, launch function
+      - scenario_patrol.yaml
+      - pubspec.*
+    builders:
+      scenario_patrol_generator:scenario_patrol:
+        enabled: true
+```
+
+```bash
+dart run build_runner build   # or: dart run build_runner watch
+patrol test
+```
+
+The output is the same as `generate`'s. Some differences:
+
+- The paths in `scenario_patrol.yaml` are read when build_runner starts: restart `build_runner watch` after changing them.
+- A scenario with errors fails the build and loses its generated test until it is fixed; the other scenarios' tests are kept. Errors elsewhere (the configuration, the catalog, flows, custom steps) give no output.
+- The JSON Schema for editor completion is not written: run `dart run scenario_patrol schema` for it.
+- If `generate` wrote the files before, the first build may ask to replace them: run `dart run build_runner build --delete-conflicting-outputs`.
 
 ## Steps
 

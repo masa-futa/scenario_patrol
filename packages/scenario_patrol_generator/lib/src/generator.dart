@@ -36,10 +36,11 @@ class GenerationResult {
   final Diagnostics diags;
 
   /// Generated test files: path relative to the root → content. Empty when
-  /// there were errors.
+  /// there were errors, except with `runPipeline(partial: true)`.
   final Map<String, String> tests;
 
-  /// Content of `lib/test_ids.g.dart`, or null when there were errors.
+  /// Content of `lib/test_ids.g.dart`, or null when there were errors
+  /// (with `partial`, errors outside scenario files).
   final String? ids;
 
   /// Number of scenario files read.
@@ -63,7 +64,20 @@ class GenerationResult {
 /// If any error is found, nothing is emitted and every error is reported.
 ///
 /// [messagesLocale] overrides `messages.locale` (for tests).
-GenerationResult runPipeline(String root, {String? messagesLocale}) {
+///
+/// With [partial], errors that are all in scenario files still give the
+/// tests of the scenario files without errors, and the identifier
+/// constants; the result is not [GenerationResult.ok] all the same. The
+/// build_runner Builder uses it: a step that writes nothing makes
+/// build_runner delete the output it wrote before, and keeping the rest of
+/// the project's outputs is better than losing them to one typo. Errors
+/// anywhere else (the configuration, the catalog, flows, custom steps)
+/// still give nothing, as they can affect every file.
+GenerationResult runPipeline(
+  String root, {
+  String? messagesLocale,
+  bool partial = false,
+}) {
   final diags = Diagnostics();
   final config = ScenarioPatrolConfig.load(
     root,
@@ -119,7 +133,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
       hint: msg.leftoverCopyHint(_originalOf(copy)),
     );
   }
-  final paths = _scenarioFiles(config);
+  final paths = scenarioFiles(config);
   if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
     // Kept on purpose (see staleTests), but say so: `generate --check` would
@@ -170,7 +184,28 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   }
 
   if (diags.hasErrors) {
-    return GenerationResult(config, diags, const {}, null, paths.length);
+    final inError = {
+      for (final d in diags.all)
+        if (d.severity == Severity.error) d.span?.sourceUrl?.path ?? d.path,
+    };
+    if (!partial || !paths.toSet().containsAll(inError)) {
+      return GenerationResult(config, diags, const {}, null, paths.length);
+    }
+    return GenerationResult(
+      config,
+      diags,
+      {
+        for (final file in files)
+          if (!inError.contains(file.path))
+            testPathFor(config, file.path): emitTestFile(
+              file,
+              config,
+              dart.launch,
+            ),
+      },
+      emitTestIds(catalog),
+      paths.length,
+    );
   }
   final tests = {
     for (final file in files)
@@ -284,7 +319,7 @@ FlowLibrary _loadFlows(
 /// when `paths.flows` is inside it. (When `paths.scenarios` is inside
 /// `paths.flows` instead, the flows leave the scenarios out; see
 /// flowFiles.)
-List<String> _scenarioFiles(ScenarioPatrolConfig config) {
+List<String> scenarioFiles(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.scenarios));
   if (!dir.existsSync()) return const [];
   final flows = p.posix.isWithin(config.scenarios, config.flows)

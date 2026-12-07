@@ -27,6 +27,8 @@ This guide is for the people who write scenarios: what goes in a scenario file, 
    patrol test
    ```
 
+   While you edit, `dart run scenario_patrol generate --watch` in a terminal generates again every time you save, and prints any mistakes; the tests from the last good save stay until you fix them. Stop it with Ctrl+C.
+
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), the editor suggests steps, identifiers and custom steps as you type, and underlines mistakes. Each suggestion shows a short description. `dart run scenario_patrol steps` prints the same list in the terminal.
 
 If you work with an AI coding agent, install the skill that ships with scenario_patrol so the agent follows this guide too, and connect Patrol's MCP server so it can run the tests and look at the screen: see [Using scenario_patrol with AI agents and patrol_mcp](patrol-mcp.md).

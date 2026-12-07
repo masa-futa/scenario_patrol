@@ -13,16 +13,19 @@ import '../resolver/patrol_api.dart';
 import '../validator/messages.dart';
 import 'init.dart';
 import 'output.dart';
+import 'watch.dart';
 
 /// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage.
 ///
-/// [messagesLocale] overrides `messages.locale` (for tests).
+/// [messagesLocale] overrides `messages.locale`, and [watch] how
+/// `generate --watch` stops (for tests).
 Future<int> runCli(
   List<String> args, {
   String? root,
   IOSink? out,
   IOSink? err,
   String? messagesLocale,
+  WatchOptions watch = const WatchOptions(),
 }) async {
   // `scenario_patrol steps | head` closes the pipe before the output ends.
   // Writing on then fails with "Broken pipe", which would end the command
@@ -39,6 +42,7 @@ Future<int> runCli(
     out: out ?? stdout,
     err: err ?? stderr,
     messagesLocale: messagesLocale,
+    watch: watch,
   );
   runner
     ..addCommand(_GenerateCommand(context))
@@ -60,8 +64,10 @@ class _CliContext {
     required this.out,
     required this.err,
     this.messagesLocale,
+    this.watch = const WatchOptions(),
   });
   final String root;
+  final WatchOptions watch;
   final String? messagesLocale;
   final IOSink out;
   final IOSink err;
@@ -132,6 +138,14 @@ class _GenerateCommand extends Command<int> {
           'Write nothing; exit 1 if committed generated files differ from '
           'what the YAML would generate.',
     );
+    argParser.addFlag(
+      'watch',
+      negatable: false,
+      help:
+          'Keep running and generate again whenever a scenario, flow, the '
+          'identifier catalog, a custom step or scenario_patrol.yaml '
+          'changes. Stop with Ctrl+C.',
+    );
   }
 
   final _CliContext context;
@@ -144,12 +158,29 @@ class _GenerateCommand extends Command<int> {
 
   @override
   Future<int> run() async {
+    final check = argResults!.flag('check');
+    if (argResults!.flag('watch')) {
+      if (check) usageException('--watch and --check cannot be used together.');
+      return GenerateWatcher(
+        root: context.root,
+        out: context.out,
+        options: context.watch,
+        generate: () {
+          final result = runPipeline(
+            context.root,
+            messagesLocale: context.messagesLocale,
+          );
+          final ok = context.report(result) && _write(result) == 0;
+          return WatchRun(ok: ok, config: result.config);
+        },
+      ).run();
+    }
     final result = runPipeline(
       context.root,
       messagesLocale: context.messagesLocale,
     );
     if (!context.report(result)) return 1;
-    return argResults!.flag('check') ? _check(result) : _write(result);
+    return check ? _check(result) : _write(result);
   }
 
   int _write(GenerationResult result) {
