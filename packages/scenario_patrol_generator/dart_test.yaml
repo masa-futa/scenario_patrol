@@ -4,3 +4,4 @@ paths:
   - test/unit_test.dart
   - test/patrol_api_test.dart
   - test/schema_test.dart
+  - test/type_selector_test.dart
