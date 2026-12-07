@@ -21,10 +21,10 @@ This skill describes the scenario_patrol version it ships with: 0.3.0-dev.1. Fea
 ```bash
 dart run scenario_patrol validate   # every mistake with file:line:column and a fix; exit 1 on errors
 dart run scenario_patrol generate   # validate, then write the tests, test_ids.g.dart and the JSON Schema
-patrol test --target <paths.output>/<path>_test.dart   # run one generated file on a device
+dart run scenario_patrol test <paths.scenarios>/<path>.yaml   # validate, generate, then patrol test on that file's test
 ```
 
-A scenario file's test is at the same relative path under `paths.output` (default `patrol_test/generated`) as the YAML under `paths.scenarios`, with `_test.dart` in place of `.yaml`: `e2e/scenarios/cart/checkout.yaml` becomes `patrol_test/generated/cart/checkout_test.dart` with the defaults.
+A scenario file's test is at the same relative path under `paths.output` (default `patrol_test/generated`) as the YAML under `paths.scenarios`, with `_test.dart` in place of `.yaml`: `e2e/scenarios/cart/checkout.yaml` becomes `patrol_test/generated/cart/checkout_test.dart` with the defaults. `test` takes scenario files or folders first; the arguments after them go to `patrol test` unchanged (`--dart-define`, `--tags`, `-d <device>`).
 
 - Run `validate` after every edit. Fix every error; errors stop generation. Read every warning and decide: fix it, or keep the scenario as it is when the warning describes something intended (for example a step that does nothing on one of the scenario's platforms), and say so. Do not work around a message: it names the fix.
 - If generated files are committed (`commit.tests: true`), run `generate` and commit them with the YAML; `generate --check` in CI fails otherwise.

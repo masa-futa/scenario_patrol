@@ -1,0 +1,3 @@
+patrol_test/generated/checkout,guest_test.dart error
+  patrol_test/generated/checkout,guest_test.dart はパスにカンマ（,）が入っているため、patrol test に渡せません（patrol はカンマで区切って読みます）。シナリオファイルかフォルダーの名前からカンマを除いてください。
+

@@ -1,0 +1,3 @@
+patrol_test/generated/checkout,guest_test.dart error
+  patrol_test/generated/checkout,guest_test.dart cannot be passed to patrol test because its path has a comma (patrol splits targets at commas). Remove the comma from the name of the scenario file or folder.
+

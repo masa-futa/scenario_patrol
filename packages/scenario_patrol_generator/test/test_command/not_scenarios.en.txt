@@ -1,0 +1,12 @@
+docs/other.yaml error
+  docs/other.yaml is outside the scenario folder (e2e/scenarios). Give a scenario file or folder in e2e/scenarios.
+
+e2e/scenarios/empty error
+  There is no scenario file in e2e/scenarios/empty.
+
+e2e/scenarios/nope.yaml error
+  e2e/scenarios/nope.yaml was not found. Give the path of a scenario file or folder, relative to the current folder.
+
+e2e/scenarios/notes.txt error
+  e2e/scenarios/notes.txt is not a scenario file. Give a scenario file (.yaml) or folder. Arguments for patrol test go from the first one that starts with -, or after --.
+

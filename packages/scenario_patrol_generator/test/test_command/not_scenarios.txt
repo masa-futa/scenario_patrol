@@ -1,0 +1,12 @@
+docs/other.yaml error
+  docs/other.yaml はシナリオのフォルダー（e2e/scenarios）の外にあります。e2e/scenarios の中のシナリオファイルかフォルダーを指定してください。
+
+e2e/scenarios/empty error
+  e2e/scenarios/empty の中にシナリオファイルがありません。
+
+e2e/scenarios/nope.yaml error
+  e2e/scenarios/nope.yaml が見つかりません。シナリオファイルかフォルダーのパスを、今いるフォルダーからの相対パスで書いてください。
+
+e2e/scenarios/notes.txt error
+  e2e/scenarios/notes.txt はシナリオファイルではありません。シナリオファイル（.yaml）かフォルダーを指定してください。patrol test に渡す引数は、- で始まる引数から後ろか、-- の後ろに書いてください。
+
