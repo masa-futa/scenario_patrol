@@ -49,7 +49,10 @@ String emitTestFile(
   final flows = {for (final f in file.flows) f.name: f};
   final env = <String>{
     ..._envOf([...file.background, ...file.teardown], flows),
-    for (final s in file.scenarios) ..._envOf(s.steps, flows),
+    for (final s in file.scenarios) ...[
+      ..._envOf(s.steps, flows),
+      ...s.argsEnv,
+    ],
   }.toList()..sort();
   for (final name in env) {
     body.writeln(
@@ -69,18 +72,22 @@ String emitTestFile(
     body.writeln();
   }
 
-  // In a file that uses presets, every test gets a `launchContext()`
-  // function that `launch` calls for its LaunchContext. A scenario with
-  // presets returns the one its presets registered wrappers on, so they
-  // reach the app; a scenario without returns a new one each time, as
-  // `launch` does in other files. Files without presets are unchanged.
-  final usesPresets = file.scenarios.any((s) => s.presets.isNotEmpty);
+  // In a file that uses presets or launch arguments (`app.args`), every
+  // test gets a `launchContext()` function that `launch` calls for its
+  // LaunchContext, so that `background` and `teardown` launch with the
+  // test's own. A scenario with presets returns the one its presets
+  // registered wrappers on, so they reach the app; a scenario without
+  // returns a new one (with its arguments) each time, as `launch` does in
+  // other files. Files without either are unchanged.
+  final usesContext = file.scenarios.any(
+    (s) => s.presets.isNotEmpty || s.args.isNotEmpty,
+  );
   const contextFn = 'launchContext';
-  if (usesPresets) ctx.launchContextVar = contextFn;
-  final helperParams = usesPresets
+  if (usesContext) ctx.launchContextVar = contextFn;
+  final helperParams = usesContext
       ? 'PatrolIntegrationTester \$, LaunchContext Function() $contextFn'
       : 'PatrolIntegrationTester \$';
-  final helperArgs = usesPresets ? '\$, $contextFn' : '\$';
+  final helperArgs = usesContext ? '\$, $contextFn' : '\$';
 
   // Flows are top-level functions, so that one can call another whatever
   // their order.
@@ -147,11 +154,14 @@ String emitTestFile(
       body.writeln('// skip: ${_line(scenario.skipReason!)}');
     }
     body.writeln('patrolTest(${args.join(', ')}, (\$) async {');
-    final scenarioEnv = _envOf([
-      ...file.background,
-      ...scenario.steps,
-      ...file.teardown,
-    ], flows).toList()..sort();
+    final scenarioEnv = <String>{
+      ..._envOf([
+        ...file.background,
+        ...scenario.steps,
+        ...file.teardown,
+      ], flows),
+      ...scenario.argsEnv,
+    }.toList()..sort();
     if (scenarioEnv.isNotEmpty) {
       final entries = scenarioEnv
           .map((n) => '${dartString(n)}: ${envConstName(n)}')
@@ -160,10 +170,14 @@ String emitTestFile(
     }
     if (scenario.presets.isNotEmpty) {
       body
-        ..writeln('final presetContext = ${ctx.newLaunchContext()};')
+        ..writeln(
+          'final presetContext = ${ctx.newLaunchContext(scenario.args)};',
+        )
         ..writeln('LaunchContext $contextFn() => presetContext;');
-    } else if (usesPresets) {
-      body.writeln('LaunchContext $contextFn() => ${ctx.newLaunchContext()};');
+    } else if (usesContext) {
+      body.writeln(
+        'LaunchContext $contextFn() => ${ctx.newLaunchContext(scenario.args)};',
+      );
     }
     if (file.teardown.isNotEmpty) body.writeln('try {');
     for (final preset in scenario.presets) {

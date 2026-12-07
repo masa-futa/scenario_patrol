@@ -27,6 +27,7 @@ void main() {
   final roots = [
     for (final name in [
       'all_steps',
+      'app_args',
       'flows',
       'login',
       'launch_main',
@@ -112,6 +113,19 @@ scenarios:
         expect(errorsOf(schema, scenario(value)), isNotEmpty);
       });
     }
+
+    test('app keys other than args, and args that are not values', () {
+      String app(String value) =>
+          'feature: F\napp: $value\nscenarios:\n  - name: s\n    steps: [launch]\n';
+      expect(
+        errorsOf(schema, app('{ args: { flavor: dev, n: 1, on: true } }')),
+        isEmpty,
+      );
+      expect(errorsOf(schema, app('{ launch: main }')), isNotEmpty);
+      expect(errorsOf(schema, app('{ args: { list: [1] } }')), isNotEmpty);
+      expect(errorsOf(schema, app('{ args: { none: null } }')), isNotEmpty);
+      expect(errorsOf(schema, app('{ args: { "": true } }')), isNotEmpty);
+    });
 
     test('unknown top-level and scenario keys', () {
       expect(errorsOf(schema, 'feature: F\nscenario: []\n'), isNotEmpty);

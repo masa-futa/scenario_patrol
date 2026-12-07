@@ -430,6 +430,24 @@ class EnMessages implements Messages {
       'Presets that an engineer wrote in Dart, applied before the app is launched: the file\'s given first, then the scenario\'s';
   @override
   String get stepsPresets => 'Presets (given:)';
+  @override
+  String appProjectKey(String key) =>
+      'app.$key applies to the whole project; set it under app in scenario_patrol.yaml. To start the app differently in one scenario, pass values to the launch function with app.args.';
+  @override
+  String get appArgName =>
+      'Write each name in app.args as text (for example flavor).';
+  @override
+  String appArgValue(String name) =>
+      'Write app.args.$name as text, a number or true / false.';
+  @override
+  String appArgsNeedFunction(String mode) =>
+      'app.args are values for the launch function, but app.launch: $mode calls none. Set app.launch: function in scenario_patrol.yaml.';
+  @override
+  String get schemaApp =>
+      'Changes how the app starts, for this file or scenario only';
+  @override
+  String get schemaAppArgs =>
+      r"Values passed to the launch function as LaunchContext.args (text, numbers or true / false; ${env.NAME} works too). A scenario's values win over the file's";
 
   @override
   String get flowWhere => 'The top of the flow file';

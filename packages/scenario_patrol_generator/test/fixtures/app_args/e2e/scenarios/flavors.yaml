@@ -1,0 +1,27 @@
+feature: Flavors
+vars:
+  backend: staging
+
+app:
+  args:
+    flavor: "${backend}"
+    retries: 3
+
+background:
+  - launch
+
+scenarios:
+  - name: uses the file's arguments
+    steps:
+      - see: Welcome
+
+  - name: overrides one argument and adds others
+    app:
+      args:
+        retries: 0
+        timeout_seconds: 1.5
+        offline: true
+        version: "2"
+        token: "Bearer ${env.API_TOKEN}"
+    steps:
+      - see: Offline

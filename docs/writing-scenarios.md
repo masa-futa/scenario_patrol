@@ -78,6 +78,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `tags` | | Labels such as `[smoke]`. Run only some tests with `patrol test --tags smoke` |
 | `vars` | | Names for values you use several times in the file (see [Variables](#variables)) |
 | `config` | | Waiting times for this file, such as `visibleTimeout: 20s` (see [Waiting](#waiting)) |
+| `app` | | Values passed to the launch function for every scenario in the file (see [Start the app differently](#start-the-app-differently)) |
 
 ### Scenario keys
 
@@ -89,6 +90,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `tags` | | Added to the file's `tags` |
 | `skip` | | `true`, or the reason as text (`skip: waiting for the new login screen`). The scenario is not run |
 | `given` | | Presets for this scenario, applied after the file's |
+| `app` | | Values passed to the launch function for this scenario; they replace the file's values of the same name |
 
 ### Start from a prepared state
 
@@ -109,6 +111,33 @@ scenarios:
 ```
 
 Presets run before anything else in the scenario: the file's `given`, then the scenario's, then `background` and the steps. The editor and `dart run scenario_patrol steps` list the presets of your project with what each one does. Ask an engineer when you need one that is not there.
+
+### Start the app differently
+
+`launch` starts the app the same way in every scenario. When one scenario needs it started differently, such as against another backend, with a feature switched on, or without network, an engineer can make the launch function (`patrol_test/launch.dart`) read values that the scenario passes with `app.args`:
+
+```yaml
+feature: Checkout
+app:
+  args: { flavor: staging }   # every scenario in this file
+
+background:
+  - launch
+
+scenarios:
+  - name: pays with a saved card
+    steps:
+      - tap: checkout
+
+  - name: shows an error when offline
+    app:
+      args: { offline: true } # this one also starts offline
+    steps:
+      - tap: checkout
+      - see: You are offline
+```
+
+A scenario's values are added to the file's, and replace the file's values of the same name. Values can be text, numbers or `true` / `false`, and can use variables and `${env.NAME}`. Which names mean something is up to the launch function: ask an engineer which ones your project reads. How the app is launched (`app.launch`) and its language (`app.locale`) are set for the whole project in `scenario_patrol.yaml` and cannot be changed in a scenario file.
 
 ## Pointing at an element
 
@@ -410,7 +439,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 | Something the steps cannot do, or a sequence that is long or slow through the screens (adding test data) | A custom step, called with `step`. Steps you can write yourself and repeat in many scenarios can go in a [flow](#reuse-steps-from-another-file) instead |
 | A scenario that needs a particular starting state, such as a signed-in user or data already in the app | A preset, named with `given` |
 | A secret value in a scenario | An `${env...}` name, and the value passed in CI |
-| A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`) |
+| A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`). For one scenario only, a value it reads from `app.args` |
 
 ## Not available yet
 
@@ -419,6 +448,5 @@ These appear in [the design document](design.md) but are not in this version. Va
 | Planned | What it will do |
 | --- | --- |
 | `examples` | Run one scenario with several sets of values |
-| `app` | Change how the app starts for one scenario |
 | `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |
 | `type` in the detailed form | Find an element by its kind of widget |

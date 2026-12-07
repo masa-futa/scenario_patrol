@@ -1,3 +1,67 @@
+e2e/scenarios/app.yaml:3:3 error
+  app.locale applies to the whole project; set it under app in scenario_patrol.yaml. To start the app differently in one scenario, pass values to the launch function with app.args.
+
+  2 | app:
+  3 |   locale: en
+    |   ^^^^^^
+
+e2e/scenarios/app.yaml:10:7 error
+  app has no key named "arg".
+  Did you mean: args
+
+   9 |     app:
+  10 |       arg: { flavor: dev }
+     |       ^^^
+
+e2e/scenarios/app.yaml:12:18 error
+  Write app.args.retries as text, a number or true / false.
+
+  11 |       args:
+  12 |         retries: [1, 2]
+     |                  ^^^^^^
+
+e2e/scenarios/app.yaml:13:16 error
+  Write app.args.offline as text, a number or true / false.
+
+  12 |         retries: [1, 2]
+  13 |         offline:
+     |                ^
+
+e2e/scenarios/app.yaml:14:16 error
+  Write app.args.limit as a finite number; .inf and .nan cannot be used.
+
+  13 |         offline:
+  14 |         limit: .inf
+     |                ^^^^
+
+e2e/scenarios/app.yaml:15:9 error
+  Write each name in app.args as text (for example flavor).
+
+  14 |         limit: .inf
+  15 |         true: yes
+     |         ^^^^
+
+e2e/scenarios/app.yaml:16:20 error
+  The variable "greting" is not defined. Add it to vars, or check its name.
+
+  15 |         true: yes
+  16 |         greeting: "${greting}"
+     |                    ^^^^^^^^^^
+
+e2e/scenarios/app.yaml:22:7 error
+  app.launch applies to the whole project; set it under app in scenario_patrol.yaml. To start the app differently in one scenario, pass values to the launch function with app.args.
+
+  21 |     app:
+  22 |       launch: main
+     |       ^^^^^^
+
+e2e/scenarios/app.yaml:23:13 error
+  Write app.args as "key: value" pairs.
+
+  22 |       launch: main
+  23 |       args: staging
+     |             ^^^^^^^
+
 e2e/scenarios/gestures.yaml:7:16 error
   Write "swipe" as "key: value" pairs.
   Example: swipe: { target: photo_carousel, direction: left }
@@ -392,4 +456,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-49 errors, 5 warnings
+58 errors, 5 warnings
