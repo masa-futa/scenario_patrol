@@ -4,6 +4,7 @@ import '../emitter/emit_context.dart';
 import '../model/model.dart';
 import '../model/selector.dart';
 import '../model/values.dart';
+import '../resolver/values.dart';
 import 'step_definition.dart';
 
 /// `see: T`: waits until the element is visible, then asserts that it is.
@@ -18,6 +19,16 @@ class SeeDefinition extends StepDefinition {
 
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
+    // A writer may guess that the state is an option of `see`.
+    if (value case final YamlMap map) {
+      for (final key in map.nodes.keys) {
+        final name = (key as YamlNode).value;
+        if (name == 'enabled' || name == 'disabled') {
+          ctx.diags.error(ctx.msg.seeEnabledOption('$name'), span: spanOf(key));
+          return null;
+        }
+      }
+    }
     final target = ctx.target(value!, name, params: const ['timeout']);
     if (target == null) return null;
     final args = ctx.patrolParams(target.$2);
