@@ -1414,6 +1414,27 @@ scenarios:
         );
         expect(errors(result), [ja.appArgsNeedFunction(mode)]);
       });
+
+      test('values are still checked with app.launch: $mode', () {
+        final result = run(
+          '''
+feature: Sample
+app:
+  args: { retries: [1], token: }
+scenarios:
+  - name: one
+    steps:
+      - launch
+''',
+          config:
+              'app:\n  launch: $mode\n  import: package:shop/main.dart\n$extra',
+        );
+        expect(errors(result), [
+          ja.appArgsNeedFunction(mode),
+          ja.appArgValue('retries'),
+          ja.appArgValue('token'),
+        ]);
+      });
     }
   });
 

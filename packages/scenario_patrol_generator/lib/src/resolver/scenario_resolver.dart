@@ -401,7 +401,7 @@ class ScenarioResolver {
     final argsNode = map.nodes['args'];
     if (argsNode == null) return ok ? const {} : null;
     // `widget` and `main` call no launch function, so nothing would read
-    // the arguments.
+    // the arguments. The values are still checked, to report every mistake.
     if (config.launch != LaunchMode.function) {
       final keyNode =
           map.nodes.keys.firstWhere((k) => (k as YamlNode).value == 'args')
@@ -410,7 +410,7 @@ class ScenarioResolver {
         msg.appArgsNeedFunction(config.launch.name),
         span: spanOf(keyNode),
       );
-      return null;
+      ok = false;
     }
     final argsMap = read.map(argsNode, 'app.args');
     if (argsMap == null) return null;

@@ -119,6 +119,7 @@ scenarios:
       expect(errorsOf(schema, app('{ launch: main }')), isNotEmpty);
       expect(errorsOf(schema, app('{ args: { list: [1] } }')), isNotEmpty);
       expect(errorsOf(schema, app('{ args: { none: null } }')), isNotEmpty);
+      expect(errorsOf(schema, app('{ args: { "": true } }')), isNotEmpty);
     });
 
     test('unknown top-level and scenario keys', () {

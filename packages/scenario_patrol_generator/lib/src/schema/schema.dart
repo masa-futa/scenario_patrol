@@ -304,6 +304,7 @@ class SchemaBuilder {
           'properties': {
             'args': {
               'type': 'object',
+              'propertyNames': {'minLength': 1},
               'additionalProperties': {
                 'type': ['string', 'number', 'boolean'],
               },
