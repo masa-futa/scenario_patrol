@@ -174,6 +174,8 @@ class SchemaBuilder {
     ),
     'pullToRefresh' || 'notSee' => ref('target'),
     'see' ||
+    'seeEnabled' ||
+    'seeDisabled' ||
     'waitUntilVisible' ||
     'waitUntilExists' ||
     'waitGone' => targetWith(patrolParams(const ['timeout'])),

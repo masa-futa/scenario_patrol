@@ -21,6 +21,7 @@ import 'screenshot.dart';
 import 'scroll_to.dart';
 import 'see.dart';
 import 'see_count.dart';
+import 'see_enabled.dart';
 import 'see_text.dart';
 import 'step_definition.dart';
 import 'swipe.dart';
@@ -45,6 +46,8 @@ final Map<String, StepDefinition> builtInSteps = {
     NotSeeDefinition(),
     SeeCountDefinition(),
     SeeTextDefinition(),
+    SeeEnabledDefinition(enabled: true),
+    SeeEnabledDefinition(enabled: false),
     WaitUntilVisibleDefinition(),
     WaitUntilExistsDefinition(),
     WaitGoneDefinition(),

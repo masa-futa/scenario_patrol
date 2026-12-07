@@ -68,6 +68,7 @@ abstract class Messages {
   String platformOnlyStep(String step, String platform);
   String fieldByText(String step);
   String get fieldByTextHint;
+  String seeEnabledOption(String key);
   String pressBackUseGoBack();
   String platformMethodPerPlatform(String name);
 
@@ -368,6 +369,9 @@ class JaMessages implements Messages {
   String get fieldByTextHint =>
       'テキスト欄に識別子を付けて（e2e/test_ids.yaml とアプリの Key）、target に書いてください。';
   @override
+  String seeEnabledOption(String key) =>
+      '"see" には "$key" を書けません。押せる状態かどうかは、seeEnabled（押せる）か seeDisabled（押せない・グレーアウト）で確かめてください。例: seeDisabled: reset_button';
+  @override
   String platformOnlyStep(String step, String platform) =>
       '"$step" は $platform でだけ使えます。シナリオ（またはファイル）の platforms を [$platform] にしてください。';
   @override
@@ -388,6 +392,8 @@ class JaMessages implements Messages {
     'notSee': '要素がないことを確かめる（待たない）',
     'seeCount': '要素がちょうど count 個あることを確かめる（待たない）',
     'seeText': '要素に表示されている文字が text と一致することを確かめる',
+    'seeEnabled': 'ボタンや入力欄が押せる・使える状態であることを確かめる（その状態になるまで待つ）',
+    'seeDisabled': 'ボタンや入力欄が押せない（グレーアウトした）状態であることを確かめる（その状態になるまで待つ）',
     'waitUntilVisible': '要素が表示されるまで待つ（エンジニア向け。ふだんは see を使う）',
     'waitUntilExists': '要素が画面外も含めて存在するまで待つ（エンジニア向け）',
     'waitGone': '要素が消えるまで待つ（読み込み中の表示など）',

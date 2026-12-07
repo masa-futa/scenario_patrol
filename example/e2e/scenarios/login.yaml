@@ -37,6 +37,7 @@ scenarios:
 
   - name: メールアドレスが空だとエラーになる
     steps:
+      - seeEnabled: login_submit
       - tap: login_submit
       - see: { textContains: email }
 
