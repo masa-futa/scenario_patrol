@@ -320,6 +320,70 @@ steps:
       );
     });
 
+    test('shows why patrol could not be started', () async {
+      startError = const ProcessException(
+        'patrol',
+        ['test'],
+        'Permission denied',
+        13,
+      );
+      expect(await run([], locale: 'en'), 1);
+      expect(
+        err.text,
+        contains(
+          const EnMessages().testPatrolNotStarted(
+            'patrol',
+            'Permission denied',
+          ),
+        ),
+      );
+      expect(err.text, isNot(contains('not found')));
+    });
+
+    test('hides the values of --dart-define in the log', () async {
+      expect(
+        await run([
+          'e2e/scenarios/login.yaml',
+          '--dart-define=PASSWORD=secret',
+          '--dart-define',
+          'TOKEN=abc=def',
+          '--flavor',
+          'dev',
+        ]),
+        0,
+      );
+      expect(
+        out.text,
+        contains(
+          'patrol test --target patrol_test/generated/login_test.dart '
+          '--dart-define=PASSWORD=*** --dart-define TOKEN=*** --flavor dev',
+        ),
+      );
+      expect(out.text, isNot(contains('secret')));
+      expect(out.text, isNot(contains('abc')));
+      // patrol still gets the values.
+      expect(calls.single.$2, contains('--dart-define=PASSWORD=secret'));
+      expect(calls.single.$2, contains('TOKEN=abc=def'));
+    });
+
+    test('a test path with a comma is an error before writing', () async {
+      scenario('e2e/scenarios/checkout,guest.yaml');
+      expect(await run([], locale: 'en'), 1);
+      expect(calls, isEmpty);
+      expect(
+        err.text,
+        contains(
+          const EnMessages().testTargetComma(
+            'patrol_test/generated/checkout,guest_test.dart',
+          ),
+        ),
+      );
+      expect(
+        file('patrol_test/generated/login_test.dart').existsSync(),
+        isFalse,
+      );
+    });
+
     test('--help prints the usage without running anything', () async {
       expect(await run(['--help']), 0);
       expect(calls, isEmpty);

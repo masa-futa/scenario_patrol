@@ -49,6 +49,25 @@ Future<int> runInheritingStdio(
   return code;
 }
 
+/// [arguments] as shown in the log: the values of `--dart-define`, which
+/// often carry secrets, are replaced with `***` (the names stay).
+List<String> redactDartDefines(List<String> arguments) {
+  String redact(String define) {
+    final i = define.indexOf('=');
+    return i < 0 ? define : '${define.substring(0, i)}=***';
+  }
+
+  return [
+    for (var i = 0; i < arguments.length; i++)
+      if (arguments[i].startsWith('--dart-define='))
+        '--dart-define=${redact(arguments[i].substring('--dart-define='.length))}'
+      else if (i > 0 && arguments[i - 1] == '--dart-define')
+        redact(arguments[i])
+      else
+        arguments[i],
+  ];
+}
+
 /// The arguments of `test`: scenario files and folders, then what goes to
 /// `patrol test`.
 class TestArguments {
@@ -157,6 +176,16 @@ class TestCommand extends Command<int> {
       err.writeln(msg.testNothingToRun(result.config.scenarios));
       return 1;
     }
+    // patrol splits a --target value at commas, so such a test cannot be
+    // named: say so before anything is written.
+    final commas = Diagnostics();
+    for (final target in targets.where((t) => t.contains(','))) {
+      commas.error(msg.testTargetComma(target), path: target);
+    }
+    for (final d in commas.sorted) {
+      err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
+    }
+    if (commas.hasErrors) return 1;
 
     final code = write(result);
     if (code != 0) return code;
@@ -166,7 +195,11 @@ class TestCommand extends Command<int> {
       for (final target in targets) ...['--target', target],
       ...args.forwarded,
     ];
-    out.writeln(msg.testRunning([patrolExecutable, ...arguments].join(' ')));
+    out.writeln(
+      msg.testRunning(
+        [patrolExecutable, ...redactDartDefines(arguments)].join(' '),
+      ),
+    );
     await out.flush();
     try {
       return await runProcess(
@@ -174,8 +207,15 @@ class TestCommand extends Command<int> {
         arguments,
         workingDirectory: result.config.root,
       );
-    } on ProcessException {
-      err.writeln(msg.testPatrolNotFound(patrolExecutable));
+    } on ProcessException catch (e) {
+      // ENOENT (2) on macOS, Linux and Windows; 9009 from cmd.exe (see
+      // runInheritingStdio). Anything else, such as a patrol that may not
+      // be executed, is shown as it is.
+      err.writeln(
+        e.errorCode == 2 || e.errorCode == 9009
+            ? msg.testPatrolNotFound(patrolExecutable)
+            : msg.testPatrolNotStarted(patrolExecutable, e.message),
+      );
       return 1;
     }
   }

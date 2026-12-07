@@ -661,6 +661,13 @@ class EnMessages implements Messages {
       "add pub's executables directory (~/.pub-cache/bin on macOS and Linux) to PATH, and run again. "
       'Setup: https://patrol.leancode.co/documentation';
   @override
+  String testPatrolNotStarted(String executable, String reason) =>
+      'The $executable command could not be started: $reason';
+  @override
+  String testTargetComma(String test) =>
+      '$test cannot be passed to patrol test because its path has a comma (patrol splits targets at commas). '
+      'Remove the comma from the name of the scenario file or folder.';
+  @override
   String testNothingToRun(String dir) =>
       'There are no scenarios to run. Add a scenario file (.yaml) to $dir.';
   @override

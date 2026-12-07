@@ -255,6 +255,8 @@ abstract class Messages {
   String get checkPassed;
   String testRunning(String command);
   String testPatrolNotFound(String executable);
+  String testPatrolNotStarted(String executable, String reason);
+  String testTargetComma(String test);
   String testNothingToRun(String dir);
   String testPathNotFound(String path);
   String testNotInScenarios(String path, String dir);
@@ -876,6 +878,13 @@ class JaMessages implements Messages {
       '$executable コマンドが見つかりません。patrol_cli を入れて（dart pub global activate patrol_cli）、'
       'pub のコマンドの置き場（macOS・Linux では ~/.pub-cache/bin）を PATH に加えてから、もう一度実行してください。'
       '手順: https://patrol.leancode.co/documentation';
+  @override
+  String testPatrolNotStarted(String executable, String reason) =>
+      '$executable コマンドを起動できませんでした: $reason';
+  @override
+  String testTargetComma(String test) =>
+      '$test はパスにカンマ（,）が入っているため、patrol test に渡せません（patrol はカンマで区切って読みます）。'
+      'シナリオファイルかフォルダーの名前からカンマを除いてください。';
   @override
   String testNothingToRun(String dir) =>
       '実行するシナリオがありません。$dir にシナリオファイル（.yaml）を置いてください。';
