@@ -13,12 +13,15 @@ import '../resolver/patrol_api.dart';
 import '../validator/messages.dart';
 import 'init.dart';
 import 'output.dart';
+import 'test_command.dart';
 import 'watch.dart';
 
-/// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage.
+/// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage;
+/// `test` ends with the exit code of `patrol test` once it runs.
 ///
-/// [messagesLocale] overrides `messages.locale`, and [watch] how
-/// `generate --watch` stops (for tests).
+/// [messagesLocale] overrides `messages.locale`, [runProcess] starts
+/// `patrol test`, and [watch] says how `generate --watch` stops (for
+/// tests).
 Future<int> runCli(
   List<String> args, {
   String? root,
@@ -26,6 +29,7 @@ Future<int> runCli(
   IOSink? err,
   String? messagesLocale,
   WatchOptions watch = const WatchOptions(),
+  ProcessRunner runProcess = runInheritingStdio,
 }) async {
   // `scenario_patrol steps | head` closes the pipe before the output ends.
   // Writing on then fails with "Broken pipe", which would end the command
@@ -49,6 +53,18 @@ Future<int> runCli(
     ..addCommand(_ValidateCommand(context))
     ..addCommand(_SchemaCommand(context))
     ..addCommand(_StepsCommand(context))
+    ..addCommand(
+      TestCommand(
+        root: context.root,
+        out: context.out,
+        err: context.err,
+        messagesLocale: context.messagesLocale,
+        report: context.report,
+        // Generates as `generate` does.
+        write: _GenerateCommand(context)._write,
+        runProcess: runProcess,
+      ),
+    )
     ..addCommand(InitCommand(context.root, context.out, context.err));
   try {
     return await runner.run(args) ?? 0;

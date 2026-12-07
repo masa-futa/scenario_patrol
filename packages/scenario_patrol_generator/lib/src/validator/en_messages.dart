@@ -675,6 +675,36 @@ class EnMessages implements Messages {
   @override
   String get checkPassed => 'Generated files match the YAML.';
   @override
+  String testRunning(String command) => 'Running: $command';
+  @override
+  String testPatrolNotFound(String executable) =>
+      'The $executable command was not found. Install patrol_cli (dart pub global activate patrol_cli), '
+      "add pub's executables directory (~/.pub-cache/bin on macOS and Linux) to PATH, and run again. "
+      'Setup: https://patrol.leancode.co/documentation';
+  @override
+  String testPatrolNotStarted(String executable, String reason) =>
+      'The $executable command could not be started: $reason';
+  @override
+  String testTargetComma(String test) =>
+      '$test cannot be passed to patrol test because its path has a comma (patrol splits targets at commas). '
+      'Remove the comma from the name of the scenario file or folder.';
+  @override
+  String testNothingToRun(String dir) =>
+      'There are no scenarios to run. Add a scenario file (.yaml) to $dir.';
+  @override
+  String testPathNotFound(String path) =>
+      '$path was not found. Give the path of a scenario file or folder, relative to the current folder.';
+  @override
+  String testNotInScenarios(String path, String dir) =>
+      '$path is outside the scenario folder ($dir). Give a scenario file or folder in $dir.';
+  @override
+  String testNotScenario(String path) =>
+      '$path is not a scenario file. Give a scenario file (.yaml) or folder. '
+      'Arguments for patrol test go from the first one that starts with -, or after --.';
+  @override
+  String testNoScenariosIn(String path) =>
+      'There is no scenario file in $path.';
+  @override
   String initCreated(String path) => 'Created: $path';
   @override
   String initSkipped(String path) => 'Skipped (already exists): $path';

@@ -684,12 +684,15 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 | `ids` | List the identifier catalog (`--check` warns about unused identifiers) |
 | `schema` | Write the JSON Schema for editor completion to `.scenario_patrol/schema.json`, without reading scenarios |
 | `doctor` | Check that patrol and patrol_cli are within the supported range (patrol >=4.10.0 <6.0.0, patrol_cli >=4.8.0) and compatible with each other |
-| `test` | Run `generate`, then `patrol test` (remaining arguments go to `patrol test`) |
+| `test` | Run `generate`, then `patrol test` on the generated tests (of the scenario files or folders given first; remaining arguments go to `patrol test` unchanged) |
 
 ```bash
 dart run scenario_patrol generate
 dart run scenario_patrol test --tags smoke --dart-define=EMAIL=test@example.com
+dart run scenario_patrol test e2e/scenarios/login.yaml e2e/scenarios/cart -- --flavor dev
 ```
+
+`test` ([#51](https://github.com/masa-futa/scenario_patrol/issues/51)) validates and generates like `generate`, and stops with the diagnostics if there is an error. Arguments before the first one that starts with `-` (or before `--`, which is dropped) are scenario files or folders, relative to the current directory; everything from there goes to `patrol test` unchanged (`--flavor`, `--dart-define`, `--tags`, `--device`, ...). Each scenario file is passed as `--target` with its generated test, found with the same mapping that writes it: the path under `paths.scenarios`, under `paths.output`, with `_test.dart` for `.yaml` / `.yml` (`e2e/scenarios/cart/add.yaml` → `patrol_test/generated/cart/add_test.dart`). A folder stands for every scenario under it. A path that does not exist, is outside `paths.scenarios`, is not a scenario (a flow file, say) or is a folder without scenarios is a usage error (exit 64), reported before anything is written. With no paths, every generated test is passed, so hand-written tests next to them do not run, unless the arguments for patrol already contain `--target` / `-t`, which then decide alone. A test whose path has a comma is an error before anything is written (exit 1), since patrol splits `--target` values at commas. Before running, the command prints the `patrol test` command line with the values of `--dart-define` replaced by `***`, since they often carry secrets; patrol gets them unchanged. patrol's output is passed through and its exit code is the command's. If `patrol` is not found (patrol_cli not installed, or not on `PATH`), the command says how to install it and exits 1; it does not install anything. Any other failure to start it is shown with its reason, also with exit 1. Scenarios are named by path only, not by scenario name, which is not unique across files.
 
 ### Watching (`generate --watch`, v0.4)
 
