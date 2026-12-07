@@ -7,7 +7,7 @@ description: Write, fix and review scenario_patrol YAML scenarios (Patrol E2E te
 
 scenario_patrol turns YAML scenarios into Patrol tests. People who are not engineers write the YAML; engineers provide identifiers, custom steps, presets and the launch function. Your job here is the YAML. Generated Dart under the output directory (`patrol_test/generated/` by default) is never edited by hand: change the YAML and generate again.
 
-This skill describes scenario_patrol 0.2. If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
+This skill describes the scenario_patrol version it ships with. If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
 
 ## Before you write
 
@@ -40,6 +40,8 @@ vars:                             # optional: ${product} below
   product: Limited set
 config:                           # optional: waiting times for this file
   visibleTimeout: 20s
+app:                              # optional: values for the launch function
+  args: { flavor: staging }
 background:                       # optional: steps before every scenario
   - launch
 teardown:                         # optional: steps after every scenario, also on failure
@@ -51,11 +53,14 @@ scenarios:                        # required
     tags: [cart]                  # added to the file's tags
     platforms: [android]          # replaces the file's platforms
     skip: waiting for the new cart screen   # or true
+    app:
+      args: { offline: true }     # added to the file's app.args
     steps:                        # required
       - see: "${product}"
 ```
 
 - Every scenario must run `launch` once (usually in `background`) and must work on its own: never rely on another scenario's state. Use a preset for a starting state.
+- `app.args` passes values to the launch function, for example to start against another backend; a scenario's values replace the file's values of the same name. Which names mean something depends on the project's launch function (`patrol_test/launch.dart`): read it, and use only names it reads. `app.launch` and `app.locale` belong in `scenario_patrol.yaml`, not in scenario files.
 - Keep `feature` + `name` short: on Android the full test name becomes a file name of at most 255 bytes (Japanese is 3 bytes per character). Validation warns.
 
 ## Selectors
@@ -113,7 +118,7 @@ Stop and ask (or say clearly what is needed) when the scenario needs:
 | Something no step can do, or a long sequence repeated in many files | A custom step (`step:`) |
 | A starting state (signed in, data in the app) | A preset (`given:`) |
 | A secret value | An `${env...}` name and the value in CI |
-| A different app start (flavor, backend) | A change to the launch function (`patrol_test/launch.dart`) |
+| A different app start (flavor, backend) | A change to the launch function (`patrol_test/launch.dart`); for some scenarios only, a value it reads from `app.args` |
 
 Use identifiers from the catalog freely. Use only the custom steps and presets that `steps` lists, and do not create new identifiers, custom steps or presets on your own. Do not add a `Key` or edit `test_ids.yaml` unless you were asked to change the app too. If you do add an identifier, add it to both the catalog and the widget, and run `generate` so `test_ids.g.dart` is updated.
 
@@ -129,7 +134,7 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 
 ## Not available in this version
 
-`include`, `examples`, `repeat`, `ifVisible`, `onPlatform`, `optional`, a per-scenario `app` and `type` in the detailed selector form are planned but not in 0.2, and validation reports them. There is no step yet to check that an element is enabled or disabled. Write the steps out, or ask an engineer for a custom step.
+`include`, `examples`, `repeat`, `ifVisible`, `onPlatform`, `optional` and `type` in the detailed selector form are planned but not in this version, and validation reports them. There is no step yet to check that an element is enabled or disabled. Write the steps out, or ask an engineer for a custom step.
 
 ## Running and debugging on a device
 
