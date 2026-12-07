@@ -102,10 +102,14 @@ class StepCall {
     required this.step,
     required this.env,
     this.span,
-  });
+    String? location,
+  }) : location = location ?? 'line $line';
 
   /// 1-based line in the YAML file.
   final int line;
+
+  /// `file.yaml:12`: where the step is, for messages at run time.
+  final String location;
 
   /// The step's YAML on one line, for the comment above the generated code.
   final String source;

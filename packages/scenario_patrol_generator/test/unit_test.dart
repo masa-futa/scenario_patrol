@@ -1165,19 +1165,52 @@ scenarios:
       );
     });
 
-    test('optional logs a failure and goes on', () {
+    test('optional logs which nested step failed and goes on', () {
       final dart = code('''
       - optional:
           - tap: Close
+          - repeat: { times: 2, steps: [tap: Next] }
       - see: Home
 ''');
       expect(
         dart,
         contains(
-          "      await runOptional(\$.log, 'sample.yaml:6', () async {\n"
+          "      await runOptional(\$.log, 'sample.yaml:6', (optionalAt) async {\n"
           '        // sample.yaml:7  tap: Close\n'
+          "        optionalAt('sample.yaml:7');\n"
           "        await \$(shownText('Close')).tap();\n"
-          '      });\n',
+          '        // sample.yaml:8  repeat: { times: 2, steps: [{ tap: Next }] }\n'
+          "        optionalAt('sample.yaml:8');\n"
+          '        for (var repeatIndex = 0; repeatIndex < 2; repeatIndex++) {\n'
+          '          // sample.yaml:8  tap: Next\n'
+          "          optionalAt('sample.yaml:8');\n"
+          "          await \$(shownText('Next')).tap();\n"
+          '        }\n'
+          '      });\n'
+          '      // sample.yaml:9  see: Home\n'
+          "      await expectVisible(\$(shownText('Home')));\n",
+        ),
+      );
+    });
+
+    test('a nested optional marks its own steps', () {
+      final dart = code('''
+      - optional:
+          - optional:
+              - tap: Close
+          - tap: Next
+''');
+      expect(
+        dart,
+        contains(
+          "        optionalAt('sample.yaml:7');\n"
+          "        await runOptional(\$.log, 'sample.yaml:7', (optionalAt) async {\n"
+          '          // sample.yaml:8  tap: Close\n'
+          "          optionalAt('sample.yaml:8');\n"
+          "          await \$(shownText('Close')).tap();\n"
+          '        });\n'
+          '        // sample.yaml:9  tap: Next\n'
+          "        optionalAt('sample.yaml:9');\n",
         ),
       );
     });

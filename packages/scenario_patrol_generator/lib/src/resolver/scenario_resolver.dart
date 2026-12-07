@@ -669,11 +669,12 @@ class ScenarioResolver {
     }
     final step = definition.resolve(value, node, ctx);
     if (step == null) return null;
+    final location =
+        '${p.posix.basename(source.path)}:${node.span.start.line + 1}';
     return StepCall(
       line: node.span.start.line + 1,
-      source:
-          '${p.posix.basename(source.path)}:${node.span.start.line + 1}'
-          '  ${_oneLine(node)}',
+      location: location,
+      source: '$location  ${_oneLine(node)}',
       step: step,
       env: step.env,
       span: spanOf(node),

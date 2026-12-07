@@ -15,23 +15,28 @@ Future<void> expectVisible(PatrolFinder finder, {Duration? timeout}) async {
   expect(finder.visible, isTrue);
 }
 
-/// Runs [steps] and, if they fail, writes a line naming [where] and the
-/// error to [log] instead of failing the scenario. The steps after the one
-/// that failed are not run.
+/// Runs [steps] and, if one of them fails, writes a line to [log] instead
+/// of failing the scenario. The steps after the one that failed are not
+/// run.
 ///
-/// Generated for the `optional` step, with `$.log` as [log] and the step's
-/// `file.yaml:line` as [where]. A nested step that uses a `--dart-define`
-/// value where its failure could print it runs through [hideSecrets], so
-/// the error written here does not show the value.
+/// Generated for the `optional` step, with `$.log` as [log] and the
+/// step's `file.yaml:line` as [where]. Each nested step calls the function
+/// [steps] receives with its own `file.yaml:line` before it runs, so the
+/// line names the step that failed as well as the error. A nested step that
+/// uses a `--dart-define` value where its failure could print it runs
+/// through [hideSecrets], so the error written here does not show the
+/// value.
 Future<void> runOptional(
   void Function(String message) log,
   String where,
-  Future<void> Function() steps,
+  Future<void> Function(void Function(String step) at) steps,
 ) async {
+  String? current;
   try {
-    await steps();
+    await steps((step) => current = step);
   } catch (error) {
-    log('optional steps at $where failed, continuing: $error');
+    final step = current == null ? '' : ' (the step at $current)';
+    log('optional steps at $where failed$step, continuing: $error');
   }
 }
 

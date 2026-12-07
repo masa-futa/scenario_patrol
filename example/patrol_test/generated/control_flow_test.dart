@@ -29,13 +29,15 @@ void main() {
       requireEnv({'EMAIL': _env_EMAIL, 'PASSWORD': _env_PASSWORD});
       await background($);
       // control_flow.yaml:11  optional: [{ see: { target: Welcome banner, timeout: 1s } }, { log: not reached }]
-      await runOptional($.log, 'control_flow.yaml:11', () async {
+      await runOptional($.log, 'control_flow.yaml:11', (optionalAt) async {
         // control_flow.yaml:12  see: { target: Welcome banner, timeout: 1s }
+        optionalAt('control_flow.yaml:12');
         await expectVisible(
           $(shownText('Welcome banner')),
           timeout: Duration(seconds: 1),
         );
         // control_flow.yaml:13  log: not reached
+        optionalAt('control_flow.yaml:13');
         $.log('not reached');
       });
       // control_flow.yaml:15  ifVisible: { target: home_greeting, then: [{ notSee: login_submit }], else: [{ see: login_submit }] }

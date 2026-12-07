@@ -43,9 +43,21 @@ class OptionalStep extends ResolvedStep {
 
   // A nested step whose failure could print a --dart-define value runs
   // through hideSecrets, so the error the log line quotes does not show it.
+  // Each nested step, at any depth, first passes its location to
+  // `optionalAt`, so the log line names the step that failed. A nested
+  // `optional` gets its own `optionalAt`, which shadows this one.
   @override
-  String emit(EmitContext ctx) =>
-      'await runOptional(\$.log, ${dartString(where)}, () async {\n'
-      '${emitStepCalls(steps, ctx)}'
-      '});';
+  String emit(EmitContext ctx) {
+    const marker = 'optionalAt';
+    final outer = ctx.optionalMarker;
+    ctx.optionalMarker = marker;
+    try {
+      return 'await runOptional(\$.log, ${dartString(where)}, '
+          '($marker) async {\n'
+          '${emitStepCalls(steps, ctx)}'
+          '});';
+    } finally {
+      ctx.optionalMarker = outer;
+    }
+  }
 }

@@ -355,7 +355,7 @@ These steps hold other steps. The steps inside are written and checked like any 
 | `repeat` | Run the steps under `steps` a number of times (`times`, 1 or more) | see below |
 | `ifVisible` | Run the steps under `then` if an element is visible **now**, else the steps under `else` (optional). It does not wait: an element still loading counts as not visible, so wait for the screen first (`see`, `waitGone`) | see below |
 | `onPlatform` | Run different steps on each platform: `android`, `ios`, `web`, `macos`. On a platform without a key it does nothing | see below |
-| `optional` | Run steps that are allowed to fail, such as closing a banner that only sometimes appears. If one fails, the rest of them are skipped, a line saying so goes to the test log, and the scenario goes on | see below |
+| `optional` | Run steps that are allowed to fail, such as closing a banner that only sometimes appears. If one fails, the rest of them are skipped, a line naming the step that failed (its file and line) and the error goes to the test log, and the scenario goes on | see below |
 
 ```yaml
 - repeat:

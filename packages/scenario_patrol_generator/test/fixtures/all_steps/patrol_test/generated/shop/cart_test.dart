@@ -464,14 +464,17 @@ void main() {
           await $(#checkout).tap();
         }
         // cart.yaml:182  optional: [{ seeEnabled: "${env.PRODUCT}" }, { tap: Close }, { waitGone: { target: Close, timeout: 2s } }]
-        await runOptional($.log, 'cart.yaml:182', () async {
+        await runOptional($.log, 'cart.yaml:182', (optionalAt) async {
           // cart.yaml:183  seeEnabled: "${env.PRODUCT}"
+          optionalAt('cart.yaml:183');
           await hideSecrets(() async {
             await expectEnabled($(secretText(_env_PRODUCT)));
           });
           // cart.yaml:184  tap: Close
+          optionalAt('cart.yaml:184');
           await $(shownText('Close')).tap();
           // cart.yaml:185  waitGone: { target: Close, timeout: 2s }
+          optionalAt('cart.yaml:185');
           await waitUntilGone(
             $(shownText('Close')),
             timeout: Duration(seconds: 2),
@@ -499,8 +502,9 @@ void main() {
           },
           macos: () async {
             // cart.yaml:196  optional: [{ step: clear_cart }]
-            await runOptional($.log, 'cart.yaml:196', () async {
+            await runOptional($.log, 'cart.yaml:196', (optionalAt) async {
               // cart.yaml:196  step: clear_cart
+              optionalAt('cart.yaml:196');
               await cart_steps.clearCart($);
             });
           },

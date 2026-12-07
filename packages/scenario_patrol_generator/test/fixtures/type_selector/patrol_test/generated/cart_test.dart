@@ -59,8 +59,9 @@ void main() {
         await $(CupertinoButton).at(1).tap();
       }
       // cart.yaml:22  optional: [{ see: { type: ProductCard, within: { id: cart_list } } }]
-      await runOptional($.log, 'cart.yaml:22', () async {
+      await runOptional($.log, 'cart.yaml:22', (optionalAt) async {
         // cart.yaml:22  see: { type: ProductCard, within: { id: cart_list } }
+        optionalAt('cart.yaml:22');
         await expectVisible($(#cart_list).$(product_card.ProductCard));
       });
       // cart.yaml:23  onPlatform: { android: [{ seeCount: { target: { type: ProductCard }, count: 2 } }] }

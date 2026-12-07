@@ -30,39 +30,66 @@ void main() {
   });
 
   group('runOptional', () {
-    test('logs a failure and goes on', () async {
+    test('logs the step that failed and goes on', () async {
       final log = <String>[];
       final ran = <String>[];
-      await runOptional(log.add, 'cart.yaml:12', () async {
+      await runOptional(log.add, 'cart.yaml:12', (at) async {
+        at('cart.yaml:13');
         ran.add('first');
+        at('cart.yaml:14');
         throw StateError('banner not found');
         // ignore: dead_code
-        ran.add('second');
+        at('cart.yaml:15');
+        ran.add('third');
       });
       expect(ran, ['first']);
       expect(log, [
-        'optional steps at cart.yaml:12 failed, continuing: '
-            'Bad state: banner not found',
+        'optional steps at cart.yaml:12 failed (the step at cart.yaml:14), '
+            'continuing: Bad state: banner not found',
       ]);
     });
 
     test('logs a failed expectation', () async {
       final log = <String>[];
-      await runOptional(log.add, 'cart.yaml:3', () async => fail('nope'));
+      await runOptional(log.add, 'cart.yaml:3', (at) async {
+        at('cart.yaml:4');
+        fail('nope');
+      });
+      expect(log.single, contains('the step at cart.yaml:4'));
       expect(log.single, contains('nope'));
+    });
+
+    test('a nested runOptional names its own step', () async {
+      final log = <String>[];
+      await runOptional(log.add, 'cart.yaml:1', (at) async {
+        at('cart.yaml:2');
+        await runOptional(log.add, 'cart.yaml:2', (at) async {
+          at('cart.yaml:3');
+          throw StateError('inner');
+        });
+        at('cart.yaml:4');
+        throw StateError('outer');
+      });
+      expect(log, [
+        'optional steps at cart.yaml:2 failed (the step at cart.yaml:3), '
+            'continuing: Bad state: inner',
+        'optional steps at cart.yaml:1 failed (the step at cart.yaml:4), '
+            'continuing: Bad state: outer',
+      ]);
     });
 
     test('logs nothing when the steps pass', () async {
       final log = <String>[];
       var ran = false;
-      await runOptional(log.add, 'cart.yaml:3', () async => ran = true);
+      await runOptional(log.add, 'cart.yaml:3', (at) async => ran = true);
       expect(ran, isTrue);
       expect(log, isEmpty);
     });
 
     test('does not log a secret hidden by hideSecrets', () async {
       final log = <String>[];
-      await runOptional(log.add, 'cart.yaml:3', () async {
+      await runOptional(log.add, 'cart.yaml:3', (at) async {
+        at('cart.yaml:4');
         await hideSecrets(() async => throw StateError('s3cret'));
       });
       expect(log.single, isNot(contains('s3cret')));
