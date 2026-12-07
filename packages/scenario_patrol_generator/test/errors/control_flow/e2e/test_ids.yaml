@@ -1,0 +1,7 @@
+auth:
+  login_email: Email field on the login screen
+  login_password: Password field on the login screen
+  login_submit: Login button
+cart:
+  add_to_cart: '"Add to cart" button on the product page'
+  cart_list: Cart list

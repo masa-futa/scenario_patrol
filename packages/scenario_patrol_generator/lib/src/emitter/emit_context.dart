@@ -25,6 +25,11 @@ class EmitContext {
   /// Null otherwise, and `launch` creates its own.
   String? launchContextVar;
 
+  /// Inside an `optional` step, the function each nested step calls with
+  /// its location before it runs, so that a failure names the step. Null
+  /// elsewhere.
+  String? optionalMarker;
+
   /// A new `LaunchContext` with the configured locale and [args]
   /// (`app.args`).
   String newLaunchContext([Map<String, DartValue> args = const {}]) {
@@ -97,6 +102,7 @@ class EmitContext {
     // Generated code
     'app', 'background', 'teardown', 'main', 'group', 'expect',
     'notOnPlatform', 'launchContext', 'presetContext', 'context',
+    'optionalAt',
     // Reserved words
     'assert', 'break', 'case', 'catch', 'class', 'const', 'continue',
     'default', 'do', 'else', 'enum', 'extends', 'false', 'final', 'finally',

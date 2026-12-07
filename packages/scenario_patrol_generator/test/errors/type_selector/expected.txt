@@ -44,4 +44,28 @@ e2e/scenarios/cart.yaml:11:14 error
   11 |       - tap: { type: ElevatedButton, text: Buy }
      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-エラー 6 件、警告 0 件
+e2e/scenarios/cart.yaml:13:27 error
+  クラス "SaleBadg" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。
+  type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。
+
+  12 |       - ifVisible:
+  13 |           target: { type: SaleBadg }
+     |                           ^^^^^^^^^
+
+e2e/scenarios/cart.yaml:14:31 error
+  クラス "ElevatedButon" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。
+  もしかして: ElevatedButton
+  type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。
+
+  13 |           target: { type: SaleBadg }
+  14 |           then: [tap: { type: ElevatedButon }]
+     |                               ^^^^^^^^^^^^^^
+
+e2e/scenarios/cart.yaml:15:33 error
+  "ItemList<String>" はクラス名として使えません。ElevatedButton のようにウィジェットのクラス名を書いてください（型引数と _ で始まる非公開のクラスは使えません）。
+
+  14 |           then: [tap: { type: ElevatedButon }]
+  15 |       - optional: [see: { type: "ItemList<String>" }]
+     |                                 ^^^^^^^^^^^^^^^^^^
+
+エラー 9 件、警告 0 件

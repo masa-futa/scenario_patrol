@@ -45,6 +45,7 @@ class StepContext {
     required this.platforms,
     required this.patrol,
     required this.widgetTypes,
+    required this.resolveSteps,
   });
 
   final ValueReader read;
@@ -60,6 +61,56 @@ class StepContext {
 
   /// The classes the `type` selector can name, read on first use.
   final WidgetTypeSource widgetTypes;
+
+  /// Resolves a list of steps nested in a step (`repeat`, `optional`, ...)
+  /// with the same rules as the scenario's own steps.
+  final List<StepCall> Function(YamlNode node, String what, StepContext ctx)
+  resolveSteps;
+
+  /// This context for steps that run only on [platforms] (`onPlatform`).
+  StepContext withPlatforms(Set<Platform>? platforms) => StepContext(
+    read: read,
+    catalog: catalog,
+    dart: dart,
+    config: config,
+    platforms: platforms,
+    patrol: patrol,
+    widgetTypes: widgetTypes,
+    resolveSteps: resolveSteps,
+  );
+
+  /// The value of a control-flow step written as a map, or null after an
+  /// error that shows [example].
+  YamlMap? stepMap(YamlNode node, String step, String example) {
+    if (node is YamlMap) return node;
+    diags.error(
+      msg.expectedMap('"$step"'),
+      span: spanOf(node),
+      hint: msg.exampleHint(example),
+    );
+    return null;
+  }
+
+  /// Reads the step list nested under [what] in a control-flow step. An
+  /// empty list is an error, since it does nothing. Returns null if the list
+  /// or any step in it has an error.
+  List<StepCall>? nestedSteps(YamlNode node, String what, {StepContext? ctx}) {
+    final errorsBefore = diags.errorCount;
+    if (node is! YamlList) {
+      diags.error(
+        msg.expectedList(what),
+        span: spanOf(node),
+        hint: msg.exampleHint('$what: [tap: close_banner]'),
+      );
+      return null;
+    }
+    if (node.nodes.isEmpty) {
+      diags.error(msg.emptyNestedSteps(what), span: spanOf(node));
+      return null;
+    }
+    final calls = resolveSteps(node, what, ctx ?? this);
+    return diags.errorCount > errorsBefore ? null : calls;
+  }
 
   Diagnostics get diags => read.diags;
   Messages get msg => read.msg;

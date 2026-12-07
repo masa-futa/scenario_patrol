@@ -11,6 +11,7 @@ import '../resolver/widget_types.dart'
     show deprecatedFlutterLibraries, flutterUiLibraries;
 import '../version.dart';
 import 'emit_context.dart';
+import 'step_calls.dart';
 
 /// Marks files written by the generator; `generate` only deletes stale
 /// files that start with it.
@@ -233,20 +234,8 @@ String emitTestFile(
 /// [text] on one line, so that it cannot end a `//` comment early.
 String _line(String text) => text.replaceAll(RegExp(r'[\r\n]+'), ' ');
 
-void _writeSteps(StringBuffer body, List<StepCall> steps, EmitContext ctx) {
-  for (final call in steps) {
-    body.writeln('// ${_line(call.source)}');
-    final code = call.step.emit(ctx);
-    if (call.step.envInFailures.isEmpty) {
-      body.writeln(code);
-    } else {
-      body
-        ..writeln('await hideSecrets(() async {')
-        ..writeln(code)
-        ..writeln('});');
-    }
-  }
-}
+void _writeSteps(StringBuffer body, List<StepCall> steps, EmitContext ctx) =>
+    body.write(emitStepCalls(steps, ctx));
 
 String _isOnPlatform(Set<Platform> platforms) {
   final sorted = platforms.toList()..sort((a, b) => a.index.compareTo(b.index));

@@ -39,4 +39,32 @@ void main() {
       isFalse,
     );
   }, skip: _skip);
+
+  test('onPlatform runs only the target branch', () async {
+    final ran = <String>[];
+    Future<void> Function() branch(String name) =>
+        () async => ran.add(name);
+    await onPlatform(
+      android: branch('android'),
+      ios: branch('ios'),
+      web: branch('web'),
+      macos: branch('macos'),
+    );
+    expect(ran, [_discoveryPlatform.toLowerCase()]);
+  }, skip: _skip);
+
+  test('onPlatform does nothing without a branch for the target', () async {
+    // Every branch but the target's.
+    final ran = <String>[];
+    final target = currentScenarioPlatform();
+    Future<void> Function()? branch(ScenarioPlatform p) =>
+        p == target ? null : () async => ran.add(p.name);
+    await onPlatform(
+      android: branch(ScenarioPlatform.android),
+      ios: branch(ScenarioPlatform.ios),
+      web: branch(ScenarioPlatform.web),
+      macos: branch(ScenarioPlatform.macos),
+    );
+    expect(ran, isEmpty);
+  }, skip: _skip);
 }

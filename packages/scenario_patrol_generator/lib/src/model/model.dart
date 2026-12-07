@@ -102,10 +102,14 @@ class StepCall {
     required this.step,
     required this.env,
     this.span,
-  });
+    String? location,
+  }) : location = location ?? 'line $line';
 
   /// 1-based line in the YAML file.
   final int line;
+
+  /// `file.yaml:12`: where the step is, for messages at run time.
+  final String location;
 
   /// The step's YAML on one line, for the comment above the generated code.
   final String source;
@@ -130,6 +134,17 @@ abstract class ResolvedStep {
   /// a target found by such a text, a native selector or a URL. The emitter
   /// runs such a step through the `hideSecrets` runtime helper.
   Set<String> get envInFailures => const {};
+
+  /// Steps nested in this one (control-flow steps), in YAML order.
+  List<StepCall> get nested => const [];
+}
+
+/// [calls] and every step nested in them, depth first.
+Iterable<StepCall> withNested(Iterable<StepCall> calls) sync* {
+  for (final call in calls) {
+    yield call;
+    yield* withNested(call.step.nested);
+  }
 }
 
 /// `PatrolTesterConfig` values, in a fixed order.

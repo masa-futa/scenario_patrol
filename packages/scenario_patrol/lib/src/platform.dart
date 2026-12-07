@@ -33,3 +33,24 @@ bool hasPermissionDialogs() =>
 /// Generated code passes the result to `patrolTest(skip: ...)`.
 bool isOnPlatform(Set<ScenarioPlatform> platforms) =>
     platforms.contains(currentScenarioPlatform());
+
+/// Runs the branch for the platform the test run targets, and nothing on a
+/// platform without one.
+///
+/// Generated for the `onPlatform` step. Uses [currentScenarioPlatform], so
+/// it follows the target device on web too, where `defaultTargetPlatform`
+/// reports the host OS and `dart:io`'s `Platform` is unavailable.
+Future<void> onPlatform({
+  Future<void> Function()? android,
+  Future<void> Function()? ios,
+  Future<void> Function()? web,
+  Future<void> Function()? macos,
+}) async {
+  final branch = switch (currentScenarioPlatform()) {
+    ScenarioPlatform.android => android,
+    ScenarioPlatform.ios => ios,
+    ScenarioPlatform.web => web,
+    ScenarioPlatform.macos => macos,
+  };
+  await branch?.call();
+}

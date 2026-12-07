@@ -1,0 +1,40 @@
+feature: 制御のステップ
+platforms: [android, ios]
+
+background:
+  - launch
+
+scenarios:
+  - name: 失敗してよいステップ・条件・くり返し・OS ごとの分岐
+    steps:
+      # The banner never shows, so this fails, is logged, and the scenario goes on.
+      - optional:
+          - see: { target: Welcome banner, timeout: 1s }
+          - log: not reached
+      # Not on the home screen yet: runs else, checking now without waiting.
+      - ifVisible:
+          target: home_greeting
+          then:
+            - notSee: login_submit
+          else:
+            - see: login_submit
+      - repeat:
+          times: 2
+          steps:
+            - enterText:
+                target: login_email
+                text: typo@example.com
+            - clear: login_email
+      - onPlatform:
+          android:
+            - log: Android
+          ios:
+            - log: iOS
+      - enterText:
+          target: login_email
+          text: "${env.EMAIL}"
+      - enterText:
+          target: login_password
+          text: "${env.PASSWORD}"
+      - tap: login_submit
+      - see: home_greeting
