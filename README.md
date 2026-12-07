@@ -61,9 +61,11 @@ dart run scenario_patrol test --tags smoke --dart-define=EMAIL=user@example.com
 
 Each scenario file runs as its generated test, at the same relative path under `paths.output` as the YAML under `paths.scenarios`: `e2e/scenarios/cart/add.yaml` runs `patrol_test/generated/cart/add_test.dart`. Without files, every generated test runs (hand-written tests next to them do not, unless you pass `--target` yourself). The command ends with the exit code of `patrol test`.
 
-For CI, `validate`, `generate` (and `generate --check`), `schema` and `steps` take `--format json` and then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
+For CI, `validate`, `generate` (and `generate --check`), `schema`, `steps` and `doctor` take `--format json` and then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
+
+From the next release (0.4, not yet on pub.dev), `dart run scenario_patrol doctor` checks the setup before tests run: package versions, patrol_cli, Patrol's Android and iOS configuration, the launch function, the VS Code settings and `.gitignore`. It lists every check with ✓ or what is wrong, in which file, and how to fix it, and exits 1 only on errors, so it can run in CI before `patrol test`.
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 

@@ -522,3 +522,4 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 | A scenario that needs a particular starting state, such as a signed-in user or data already in the app | A preset, named with `given` |
 | A secret value in a scenario | An `${env...}` name, and the value passed in CI |
 | A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`). For one scenario only, a value it reads from `app.args` |
+| Help when `patrol test` does not start or cannot find the tests | A check of the setup with `dart run scenario_patrol doctor`, which lists what is missing in the project and how to fix it |
