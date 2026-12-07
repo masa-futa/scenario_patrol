@@ -201,6 +201,33 @@ void main() {
     ]);
   });
 
+  test('a file that cannot be read is a diagnostic, not a crash', () async {
+    // Not UTF-8: reading it as text fails like an unreadable file.
+    file('e2e/scenarios/broken.yaml').writeAsBytesSync([0xff, 0xfe, 0x00]);
+    file('e2e/test_ids.yaml').writeAsBytesSync([0xff, 0xfe, 0x00]);
+    final (code, doc, err) = await run(['validate'], locale: 'en');
+    expect(code, 1);
+    expect(err, isEmpty);
+    expect(doc['ok'], isFalse);
+    final diagnostics = [
+      for (final d in doc['diagnostics']! as List<Object?>)
+        d! as Map<String, Object?>,
+    ];
+    expect(
+      diagnostics.map((d) => (d['file'], d['severity'])),
+      containsAll([
+        ('e2e/scenarios/broken.yaml', 'error'),
+        ('e2e/test_ids.yaml', 'error'),
+      ]),
+    );
+    expect(
+      diagnostics.map((d) => d['message']),
+      contains(
+        startsWith('Cannot read the scenario file e2e/scenarios/broken.yaml'),
+      ),
+    );
+  });
+
   test('the same run gives the same document', () async {
     file('e2e/scenarios/sample.yaml').writeAsStringSync(
       'feature: Sample\nscenarios:\n  - name: starts\n    steps:\n'

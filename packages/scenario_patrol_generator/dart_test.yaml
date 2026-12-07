@@ -1,5 +1,6 @@
 paths:
   - test/error_test.dart
+  - test/json_output_test.dart
   - test/snapshot_test.dart
   - test/unit_test.dart
   - test/patrol_api_test.dart

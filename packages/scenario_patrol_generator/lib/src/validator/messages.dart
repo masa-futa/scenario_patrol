@@ -216,6 +216,8 @@ abstract class Messages {
   String duplicateFlowParam(String name);
   String flowParamReserved(String name);
   String flowUnreadable(String path, String reason);
+  String scenarioUnreadable(String path, String reason);
+  String catalogUnreadable(String path, String reason);
   String circularInclude(String chain);
   String unknownFlow(String name, String dir);
   String get includeValue;
@@ -767,6 +769,12 @@ class JaMessages implements Messages {
   @override
   String flowUnreadable(String path, String reason) =>
       'フローファイル $path を読めません（$reason）。';
+  @override
+  String scenarioUnreadable(String path, String reason) =>
+      'シナリオファイル $path を読めません（$reason）。';
+  @override
+  String catalogUnreadable(String path, String reason) =>
+      '識別子カタログ $path を読めません（$reason）。';
   @override
   String circularInclude(String chain) =>
       'フローが自分自身を include しています（$chain）。このままでは終わらないので、どこかの include を外してください。';

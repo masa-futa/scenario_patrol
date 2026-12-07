@@ -761,7 +761,7 @@ e2e/scenarios/login.yaml:18:14 error
 
 ### JSON output
 
-`validate`, `generate` (with or without `--check`), `schema` and `steps` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` is interactive setup and has no JSON output.
+`validate`, `generate` (with or without `--check`), `schema` and `steps` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. `schema` and `steps` are the exception: they help fix the catalog and custom steps, so errors there are reported but the command still writes the schema or lists the steps and exits 0, with `ok: true` and `summary.errors` above 0. They exit 1 only when the config file cannot be used, or when `schema` cannot write the schema. To fail CI on any error, check `summary.errors` rather than the exit code, or run `validate`. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` is interactive setup and has no JSON output.
 
 ```json
 {
@@ -791,7 +791,7 @@ e2e/scenarios/login.yaml:18:14 error
 | --- | --- |
 | `version` | Version of this format, now `1`. It is raised only for a change that could break a reader (a key removed or renamed, or a value of another type); keys may be added without raising it |
 | `command` | `validate`, `generate`, `schema` or `steps` |
-| `ok` | `true` when the exit code is 0 |
+| `ok` | `true` when the exit code is 0 (for `schema` and `steps`, also when there are errors; see above) |
 | `summary` | Number of `errors` and `warnings`, and of scenario `files` read (`null` for `schema` and `steps`, which read none) |
 | `diagnostics` | Every problem, in the order text output prints them: sorted by file and position within each stage of the run. Each has every key, `null` when it does not apply |
 | `result` | What the command did, below; `null` when it stopped on errors before doing it |
@@ -808,7 +808,7 @@ A diagnostic's `severity` is `error` or `warning`. `message`, `hint` and `sugges
 
 File lists are sorted. The same inputs give the same document.
 
-In GitHub Actions, the diagnostics can be shown as annotations on the pull request with `jq`. GitHub needs `%`, carriage returns and newlines in the text escaped. If the Flutter app is not at the root of the repository, prefix `file=` with its directory.
+In GitHub Actions, the diagnostics can be shown as annotations on the pull request with `jq`. GitHub needs `%`, carriage returns and newlines escaped in the text, and also `:` and `,` in the file name. If the Flutter app is not at the root of the repository, prefix `file=` with its directory.
 
 ```yaml
 - name: Validate scenarios
@@ -819,7 +819,7 @@ In GitHub Actions, the diagnostics can be shown as annotations on the pull reque
       | (.message
           + (if (.suggestions | length) > 0 then "\nDid you mean: " + (.suggestions | join(", ")) else "" end)
           + (if .hint then "\n" + .hint else "" end)) as $text
-      | "::\(.severity) file=\(.file // "")\(if .line then ",line=\(.line),col=\(.column)" else "" end)::\($text | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))"' scenario_patrol.json
+      | "::\(.severity) file=\(.file // "" | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A") | gsub(":"; "%3A") | gsub(","; "%2C"))\(if .line then ",line=\(.line),col=\(.column)" else "" end)::\($text | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))"' scenario_patrol.json
     exit $status
 ```
 

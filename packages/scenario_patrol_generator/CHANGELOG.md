@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Add `--format json` to `validate`, `generate` (with or without `--check`), `schema` and `steps` ([#52](https://github.com/masa-futa/scenario_patrol/issues/52)): the command prints one JSON document to stdout (`"version": 1`) with every diagnostic (severity, message, hint, suggestions, file, line, column, end, source line) in the language of `messages.locale`, a summary, and what the command did: the files `generate` and `schema` wrote, left unchanged or deleted, the outdated, missing, stale and unreadable files of `--check`, and the steps `steps` lists. Exit codes are as with text output. The default stays `text`, which prints exactly as before. The design document describes the format, with an example that turns it into GitHub Actions annotations.
+- A scenario file or the identifier catalog that cannot be read (no permission, not UTF-8) is reported as an error with its path, instead of stopping the command with an exception.
 
 ## 0.3.0-dev.1
 

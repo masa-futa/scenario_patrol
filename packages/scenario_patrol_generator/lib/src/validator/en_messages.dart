@@ -554,6 +554,12 @@ class EnMessages implements Messages {
   String flowUnreadable(String path, String reason) =>
       'Cannot read the flow file $path ($reason).';
   @override
+  String scenarioUnreadable(String path, String reason) =>
+      'Cannot read the scenario file $path ($reason).';
+  @override
+  String catalogUnreadable(String path, String reason) =>
+      'Cannot read the identifier catalog $path ($reason).';
+  @override
   String circularInclude(String chain) =>
       'The flow includes itself ($chain), so it would never end. Remove one of these includes.';
   @override

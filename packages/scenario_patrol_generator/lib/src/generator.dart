@@ -154,7 +154,16 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
 
   final files = <ScenarioFile>[];
   for (final path in paths) {
-    final content = File(config.abs(path)).readAsStringSync();
+    final String content;
+    try {
+      content = File(config.abs(path)).readAsStringSync();
+    } on FileSystemException catch (e) {
+      diags.error(
+        msg.scenarioUnreadable(path, e.osError?.message ?? e.message),
+        path: path,
+      );
+      continue;
+    }
     final source = parseYaml(path, content, diags, msg);
     final file = resolver.resolve(source);
     if (file != null) files.add(file);
