@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Add `@ScenarioPreset` and `PresetContext` for presets (`given:`). `LaunchContext.expectWrapped()`, which generated tests call after the launch function, fails a scenario whose preset registered a wrapper that the launch function did not apply with `ctx.wrap(...)`.
+- `LaunchContext.args` now carries the scenario's launch arguments (`app.args`), and presets can read them as `PresetContext.args` ([#45](https://github.com/masa-futa/scenario_patrol/issues/45)).
 - Add the runtime helpers `onPlatform`, which runs the branch for the platform the test targets (built on Patrol's `patrolTargetPlatform`, like `platforms:`), and `runOptional`, which logs a failure of the steps it runs instead of failing the scenario. Generated tests call them for the `onPlatform` and `optional` steps ([#44](https://github.com/masa-futa/scenario_patrol/issues/44)).
 
 ## 0.2.0-dev.6

@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Passed to the launch function (`@ScenarioLaunch`) by generated tests.
 class LaunchContext {
-  /// Creates a context. Generated code fills it from `scenario_patrol.yaml`.
+  /// Creates a context. Generated code fills it from `scenario_patrol.yaml`
+  /// and the scenario's `app.args`.
   LaunchContext({this.locale, this.args = const {}});
 
   /// The app locale configured with `app.locale`, or null when not set.
@@ -12,7 +13,13 @@ class LaunchContext {
   /// to `MaterialApp.locale`.
   final String? locale;
 
-  /// Arguments for the launch function. Always empty for now.
+  /// Arguments for the launch function, from `app.args` in the scenario
+  /// file: the file's values, then the scenario's, which win key by key.
+  /// Empty when neither sets any.
+  ///
+  /// Values are `String`, `int`, `double` or `bool`, as written in YAML. The
+  /// launch function decides what they mean, for example
+  /// `ctx.args['flavor'] as String? ?? 'production'`.
   final Map<String, Object?> args;
 
   final List<Widget Function(Widget app)> _wrappers = [];
@@ -68,6 +75,10 @@ class PresetContext {
 
   /// The app locale configured with `app.locale`, or null when not set.
   String? get locale => _launch.locale;
+
+  /// The scenario's launch arguments (`app.args`), the same values the
+  /// launch function receives as [LaunchContext.args].
+  Map<String, Object?> get args => _launch.args;
 
   /// Registers a wrapper for the app widget, applied when the launch
   /// function calls `ctx.wrap(...)` (or by generated code with

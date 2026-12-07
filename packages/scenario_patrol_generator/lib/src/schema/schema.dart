@@ -297,6 +297,7 @@ class SchemaBuilder {
         },
         'config': described(config, msg.schemaConfig),
         'given': described(ref('given'), msg.schemaGiven),
+        'app': described(ref('app'), msg.schemaApp),
         'background': described(ref('steps'), msg.schemaBackground),
         'teardown': described(ref('steps'), msg.schemaTeardown),
         'scenarios': {
@@ -320,11 +321,26 @@ class SchemaBuilder {
               'description': msg.schemaSkip,
             },
             'given': described(ref('given'), msg.schemaGiven),
+            'app': described(ref('app'), msg.schemaApp),
           },
           'required': const ['name', 'steps'],
           'additionalProperties': false,
         },
         'given': _given(),
+        'app': {
+          'type': 'object',
+          'properties': {
+            'args': {
+              'type': 'object',
+              'propertyNames': {'minLength': 1},
+              'additionalProperties': {
+                'type': ['string', 'number', 'boolean'],
+              },
+              'description': msg.schemaAppArgs,
+            },
+          },
+          'additionalProperties': false,
+        },
         'steps': {'type': 'array', 'items': ref('step')},
         // Steps inside a control-flow step: an empty list does nothing, and
         // validate rejects it.

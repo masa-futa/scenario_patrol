@@ -165,6 +165,7 @@ scenarios:
 | `background` |  | Steps run at the start of every scenario |
 | `teardown` |  | Steps always run at the end of every scenario |
 | `given` |  | Presets applied before every scenario in the file, before the scenario's own (see "Presets (given)") |
+| `app` |  | Arguments passed to the launch function for every scenario in the file (see "Launch arguments (app)") |
 | `config` |  | `PatrolTesterConfig` overrides for this file (`existsTimeout`, `visibleTimeout`, `settleTimeout`, `settlePolicy`). Overrides `config` in `scenario_patrol.yaml`; without either, Patrol's defaults apply (10 s and `trySettle`) |
 
 ### Scenario keys
@@ -177,7 +178,7 @@ scenarios:
 | `skip` |  | `true` or a reason string; temporarily disables the scenario |
 | `examples` |  | Data table for data-driven tests (below) |
 | `given` |  | Presets applied before launch (below) |
-| `app` |  | Overrides the launch method or the arguments passed to the launch function (`ctx.args`) |
+| `app` |  | Arguments passed to the launch function (`ctx.args`), merged over the file's (see "Launch arguments (app)") |
 
 ### Variables
 
@@ -252,6 +253,40 @@ Future<void> loggedInUser(PresetContext ctx) async {
 - In a file that uses presets, each test defines a `launchContext()` function, which `launch` (in `background`, `steps` or `teardown`) calls for its `LaunchContext`. A scenario with presets returns the one its presets registered wrappers on; a scenario without returns a new one each time, as `launch` does elsewhere. Files without presets generate the same code as before
 - Wrappers registered with `ctx.wrapApp` are applied by `ctx.wrap(...)` in the launch function. Right after each launch, generated code calls `expectWrapped()`, which fails the scenario if a preset registered a wrapper but `ctx.wrap(...)` was not called during that launch, instead of running without the preset's fakes. It checks that `wrap` was called, not that the widget it returned is the one started; wrappers the launch function registers itself are not checked
 - The `main` launch method has nowhere to apply wrappers, so combining it with a preset that calls `wrapApp` is a validation error. Whether a preset uses it (a call, `.call(...)` or a tear-off) is read from its syntax tree, so a call made in another function is caught only by `expectWrapped()`, which generated code calls after `main()` too ([#43](https://github.com/masa-futa/scenario_patrol/issues/43))
+
+### Launch arguments (app)
+
+A scenario sometimes needs the app started differently: against another backend, with a feature flag on, offline. The launch function (see "Launching the app") already decides how the app starts, so a scenario passes it values instead of choosing another launch method:
+
+```yaml
+app:
+  args: { flavor: staging }        # every scenario in the file
+
+scenarios:
+  - name: shows an error when offline
+    app:
+      args: { offline: true, retries: 0 }
+    steps:
+      - launch
+      - see: You are offline
+```
+
+```dart
+@ScenarioLaunch()
+Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
+  await bootstrap(
+    flavor: ctx.args['flavor'] as String? ?? 'production',
+    offline: ctx.args['offline'] == true,
+  );
+  await $.pumpWidgetAndSettle(ctx.wrap(const MyApp()));
+}
+```
+
+- `app` can be set per file and per scenario, and its only key is `args`. A scenario's `args` are merged over the file's key by key, and the result is passed as `LaunchContext.args` (presets see it as `PresetContext.args`)
+- Values are text, numbers and booleans, which reach Dart as `String`, `int` / `double` and `bool`. Text expands `${name}` and `${env.NAME}` like other text; a scenario that uses an env value in `args` requires it (`requireEnv`) like a step does. Lists, maps and empty values are validation errors, so the generated map literal always compiles. Argument names are any non-empty text; which names mean something is up to the launch function, so the generator does not check them
+- `args` needs `app.launch: function`: `widget` and `main` call no launch function, so setting `args` with them is a validation error
+- The launch method (`app.launch`, with `import` and `widget`) and `app.locale` stay project-wide, in `scenario_patrol.yaml`. They are not accepted under a file's or scenario's `app` (the error says where they belong): a per-scenario launch method would need its own import and widget configuration, and `args` covers the cases we know of through the launch function. A per-scenario `locale` can be added later without breaking anything
+- A file that uses `args` (or presets) generates the per-test `launchContext()` function described in "Presets (given)", so `launch` in `background`, `steps` and `teardown` passes the scenario's own arguments. Files that use neither generate the same code as before ([#45](https://github.com/masa-futa/scenario_patrol/issues/45))
 
 ## Selectors
 
@@ -566,9 +601,9 @@ Future<void> main() async {
 }
 ```
 
-- `LaunchContext` carries the wrappers registered by presets (`wrap`), the locale (`locale`) and scenario arguments (`args`)
+- `LaunchContext` carries the wrappers registered by presets (`wrap`), the locale (`locale`) and scenario arguments (`args`, from the file's and scenario's `app.args`; see "Launch arguments (app)")
 - A project has exactly one launch function, discovered like custom steps (`package:analyzer`, in the same directories). None, or more than one, is a validation error
-- Flavors and backends are switched inside the launch function by reading `--dart-define` values
+- Flavors and backends are switched inside the launch function by reading `--dart-define` values (for the whole run) or `ctx.args` (per file or scenario)
 
 ### Committing generated files and CI
 
