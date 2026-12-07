@@ -52,6 +52,8 @@ dart run scenario_patrol steps      # list the steps a scenario can use
 patrol test
 ```
 
+Every command that reports problems takes `--format json` for CI: `validate`, `generate` (and `generate --check`), `schema` and `steps` then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
+
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.

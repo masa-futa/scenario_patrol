@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "command": "validate",
+  "ok": false,
+  "summary": {
+    "errors": 11,
+    "warnings": 1,
+    "files": 1
+  },
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "message": "permission は android / ios でだけ動きます。platforms にある web では何もしません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/home.yaml",
+      "line": 7,
+      "column": 9,
+      "endLine": 8,
+      "endColumn": 7,
+      "source": "      - permission: allow"
+    },
+    {
+      "severity": "error",
+      "message": "\"tap\" には値が必要です。例: tap: login_submit",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/home.yaml",
+      "line": 9,
+      "column": 9,
+      "endLine": 9,
+      "endColumn": 12,
+      "source": "      - tap"
+    },
+    {
+      "severity": "error",
+      "message": "\"enterText\" に必須のキー \"text\" がありません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/home.yaml",
+      "line": 10,
+      "column": 20,
+      "endLine": 10,
+      "endColumn": 44,
+      "source": "      - enterText: { target: login_submit }"
+    },
+    {
+      "severity": "error",
+      "message": "シナリオ に必須のキー \"name\" がありません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/home.yaml",
+      "line": 11,
+      "column": 5,
+      "endLine": 11,
+      "endColumn": 11,
+      "source": "  - steps:"
+    },
+    {
+      "severity": "error",
+      "message": "識別子 \"LoginEmail\" は小文字の snake_case（例: login_submit）で書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/test_ids.yaml",
+      "line": 3,
+      "column": 3,
+      "endLine": 3,
+      "endColumn": 13,
+      "source": "  LoginEmail: メールアドレス欄"
+    },
+    {
+      "severity": "error",
+      "message": "識別子 \"login_submit\" は e2e/test_ids.yaml:2 ですでに定義されています。識別子はカタログ全体で一意にしてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/test_ids.yaml",
+      "line": 5,
+      "column": 3,
+      "endLine": 5,
+      "endColumn": 15,
+      "source": "  login_submit: 重複"
+    },
+    {
+      "severity": "error",
+      "message": "カテゴリの下には「識別子: 説明」を並べてください。\n例:\nauth:\n  login_submit: ログインボタン",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/test_ids.yaml",
+      "line": 6,
+      "column": 9,
+      "endLine": 6,
+      "endColumn": 22,
+      "source": "broken: just a string"
+    },
+    {
+      "severity": "error",
+      "message": "@ScenarioLaunch を付けた起動関数が patrol_test に見つかりません。",
+      "hint": "dart run scenario_patrol init で patrol_test/launch.dart のテンプレートを作れます。",
+      "suggestions": [],
+      "file": "patrol_test",
+      "line": null,
+      "column": null,
+      "endLine": null,
+      "endColumn": null,
+      "source": null
+    },
+    {
+      "severity": "error",
+      "message": "paths に \"scenario\" というキーはありません。",
+      "hint": null,
+      "suggestions": [
+        "scenarios"
+      ],
+      "file": "scenario_patrol.yaml",
+      "line": 2,
+      "column": 3,
+      "endLine": 2,
+      "endColumn": 11,
+      "source": "  scenario: e2e/scenarios"
+    },
+    {
+      "severity": "error",
+      "message": "\"10\" は時間として読めません。500ms / 10s / 2m のように単位を付けて書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "scenario_patrol.yaml",
+      "line": 6,
+      "column": 19,
+      "endLine": 6,
+      "endColumn": 21,
+      "source": "  visibleTimeout: 10"
+    },
+    {
+      "severity": "error",
+      "message": "\"always\" は使えません。settle / trySettle / noSettle のいずれかを書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "scenario_patrol.yaml",
+      "line": 7,
+      "column": 17,
+      "endLine": 7,
+      "endColumn": 23,
+      "source": "  settlePolicy: always"
+    },
+    {
+      "severity": "error",
+      "message": "scenario_patrol.yaml に \"defaults\" というキーはありません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "scenario_patrol.yaml",
+      "line": 8,
+      "column": 1,
+      "endLine": 8,
+      "endColumn": 9,
+      "source": "defaults:"
+    }
+  ],
+  "result": null
+}

@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "command": "validate",
+  "ok": false,
+  "summary": {
+    "errors": 16,
+    "warnings": 2,
+    "files": 1
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "\"repeat\" は「キー: 値」の形で書いてください。",
+      "hint": "例: repeat: { times: 3, steps: [tap: next] }",
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 7,
+      "column": 17,
+      "endLine": 7,
+      "endColumn": 18,
+      "source": "      - repeat: 3"
+    },
+    {
+      "severity": "error",
+      "message": "times は 1 以上の整数で書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 8,
+      "column": 26,
+      "endLine": 8,
+      "endColumn": 27,
+      "source": "      - repeat: { times: 0, steps: [tap: login_submit] }"
+    },
+    {
+      "severity": "error",
+      "message": "steps にステップを 1 つ以上書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 9,
+      "column": 36,
+      "endLine": 9,
+      "endColumn": 38,
+      "source": "      - repeat: { times: 2, steps: [] }"
+    },
+    {
+      "severity": "error",
+      "message": "\"repeat\" に必須のキー \"steps\" がありません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 10,
+      "column": 17,
+      "endLine": 10,
+      "endColumn": 56,
+      "source": "      - repeat: { times: 2, step: [tap: login_submit] }"
+    },
+    {
+      "severity": "error",
+      "message": "\"repeat\" に \"step\" というキーはありません。",
+      "hint": null,
+      "suggestions": [
+        "steps"
+      ],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 10,
+      "column": 29,
+      "endLine": 10,
+      "endColumn": 33,
+      "source": "      - repeat: { times: 2, step: [tap: login_submit] }"
+    },
+    {
+      "severity": "error",
+      "message": "\"ifVisible\" に必須のキー \"then\" がありません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 11,
+      "column": 20,
+      "endLine": 11,
+      "endColumn": 44,
+      "source": "      - ifVisible: { target: login_submit }"
+    },
+    {
+      "severity": "error",
+      "message": "times は 1 以上の整数で書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 12,
+      "column": 26,
+      "endLine": 12,
+      "endColumn": 27,
+      "source": "      - repeat: { times: 0, steps: [tapp: login_submit], typo: true }"
+    },
+    {
+      "severity": "error",
+      "message": "\"tapp\" というステップはありません。",
+      "hint": null,
+      "suggestions": [
+        "tap"
+      ],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 12,
+      "column": 37,
+      "endLine": 12,
+      "endColumn": 41,
+      "source": "      - repeat: { times: 0, steps: [tapp: login_submit], typo: true }"
+    },
+    {
+      "severity": "error",
+      "message": "\"repeat\" に \"typo\" というキーはありません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 12,
+      "column": 58,
+      "endLine": 12,
+      "endColumn": 62,
+      "source": "      - repeat: { times: 0, steps: [tapp: login_submit], typo: true }"
+    },
+    {
+      "severity": "error",
+      "message": "識別子 \"login_sumbit\" は e2e/test_ids.yaml にありません。",
+      "hint": "小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト \"login_sumbit\" を指定する場合は { text: login_sumbit } と書いてください。",
+      "suggestions": [
+        "login_submit"
+      ],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 14,
+      "column": 19,
+      "endLine": 14,
+      "endColumn": 31,
+      "source": "          target: login_sumbit"
+    },
+    {
+      "severity": "error",
+      "message": "\"tapp\" というステップはありません。",
+      "hint": null,
+      "suggestions": [
+        "tap"
+      ],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 18,
+      "column": 13,
+      "endLine": 18,
+      "endColumn": 17,
+      "source": "          - tapp: login_submit"
+    },
+    {
+      "severity": "error",
+      "message": "optional はリスト（「- 」で始まる行）で書いてください。",
+      "hint": "例: optional: [tap: close_banner]",
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 19,
+      "column": 19,
+      "endLine": 19,
+      "endColumn": 22,
+      "source": "      - optional: tap"
+    },
+    {
+      "severity": "error",
+      "message": "onPlatform には android / ios / web / macos のどれかを書き、その下にステップを並べてください。",
+      "hint": "例: onPlatform: { android: [pressBack], ios: [goBack] }",
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 20,
+      "column": 21,
+      "endLine": 20,
+      "endColumn": 23,
+      "source": "      - onPlatform: {}"
+    },
+    {
+      "severity": "error",
+      "message": "\"onPlatform\" に \"androd\" というキーはありません。",
+      "hint": null,
+      "suggestions": [
+        "android"
+      ],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 22,
+      "column": 11,
+      "endLine": 22,
+      "endColumn": 17,
+      "source": "          androd: [pressBack]"
+    },
+    {
+      "severity": "error",
+      "message": "\"pressBack\" は android でだけ使えます。シナリオ（またはファイル）の platforms を [android] にしてください。",
+      "hint": "アプリの中で前の画面に戻るだけなら、iOS でも使える goBack を使えます。",
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 24,
+      "column": 17,
+      "endLine": 24,
+      "endColumn": 26,
+      "source": "          ios: [pressBack]"
+    },
+    {
+      "severity": "warning",
+      "message": "web のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは web では実行されないためです。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 25,
+      "column": 11,
+      "endLine": 25,
+      "endColumn": 14,
+      "source": "          web: [nativeTap: Allow]"
+    },
+    {
+      "severity": "error",
+      "message": "\"nativeTap\" は android / ios の OS の画面を操作するステップなので、platforms にある web では使えません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 25,
+      "column": 17,
+      "endLine": 25,
+      "endColumn": 33,
+      "source": "          web: [nativeTap: Allow]"
+    },
+    {
+      "severity": "warning",
+      "message": "ios のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは ios では実行されないためです。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/flow.yaml",
+      "line": 31,
+      "column": 23,
+      "endLine": 31,
+      "endColumn": 26,
+      "source": "                      ios: [goBack]"
+    }
+  ],
+  "result": null
+}

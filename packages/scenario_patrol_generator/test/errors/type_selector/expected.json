@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "command": "validate",
+  "ok": false,
+  "summary": {
+    "errors": 9,
+    "warnings": 0,
+    "files": 1
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "クラス \"ElevatedButon\" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。",
+      "hint": "type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。",
+      "suggestions": [
+        "ElevatedButton"
+      ],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 6,
+      "column": 22,
+      "endLine": 6,
+      "endColumn": 36,
+      "source": "      - tap: { type: ElevatedButon }"
+    },
+    {
+      "severity": "error",
+      "message": "\"BaseCard\" は抽象クラスです（lib/widgets/cards.dart:3）。型による指定はウィジェットの実際のクラスと完全に一致するものだけを探すので、具体的なクラス（たとえば ButtonStyleButton ではなく ElevatedButton）を書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 7,
+      "column": 22,
+      "endLine": 7,
+      "endColumn": 31,
+      "source": "      - see: { type: BaseCard }"
+    },
+    {
+      "severity": "error",
+      "message": "\"ItemList\" は型引数を持つクラスです（lib/widgets/cards.dart:7）。型による指定は型引数まで一致するものだけを探しますが、type には型引数を書けません。",
+      "hint": "この要素は id で指定してください。",
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 8,
+      "column": 22,
+      "endLine": 8,
+      "endColumn": 31,
+      "source": "      - see: { type: ItemList }"
+    },
+    {
+      "severity": "error",
+      "message": "\"ItemList<String>\" はクラス名として使えません。ElevatedButton のようにウィジェットのクラス名を書いてください（型引数と _ で始まる非公開のクラスは使えません）。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 9,
+      "column": 22,
+      "endLine": 9,
+      "endColumn": 40,
+      "source": "      - see: { type: \"ItemList<String>\" }"
+    },
+    {
+      "severity": "error",
+      "message": "クラス \"PriceTag\" は複数の場所で宣言されていて、どれか決められません: lib/widgets/cards.dart:14, lib/widgets/tags.dart:3",
+      "hint": "この要素は id で指定してください。",
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 10,
+      "column": 22,
+      "endLine": 10,
+      "endColumn": 30,
+      "source": "      - see: { type: PriceTag, within: { id: cart_list } }"
+    },
+    {
+      "severity": "error",
+      "message": "text と type は同時に書けません。どれか 1 つにしてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 11,
+      "column": 14,
+      "endLine": 11,
+      "endColumn": 49,
+      "source": "      - tap: { type: ElevatedButton, text: Buy }"
+    },
+    {
+      "severity": "error",
+      "message": "クラス \"SaleBadg\" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。",
+      "hint": "type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。",
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 13,
+      "column": 27,
+      "endLine": 13,
+      "endColumn": 36,
+      "source": "          target: { type: SaleBadg }"
+    },
+    {
+      "severity": "error",
+      "message": "クラス \"ElevatedButon\" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。",
+      "hint": "type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。",
+      "suggestions": [
+        "ElevatedButton"
+      ],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 14,
+      "column": 31,
+      "endLine": 14,
+      "endColumn": 45,
+      "source": "          then: [tap: { type: ElevatedButon }]"
+    },
+    {
+      "severity": "error",
+      "message": "\"ItemList<String>\" はクラス名として使えません。ElevatedButton のようにウィジェットのクラス名を書いてください（型引数と _ で始まる非公開のクラスは使えません）。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/cart.yaml",
+      "line": 15,
+      "column": 33,
+      "endLine": 15,
+      "endColumn": 51,
+      "source": "      - optional: [see: { type: \"ItemList<String>\" }]"
+    }
+  ],
+  "result": null
+}
