@@ -101,3 +101,57 @@ jobs:
           disable-animations: true
           working-directory: example
           script: dart run scenario_patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+
+  e2e-ios:
+    # Runs the generated Patrol tests in example/ on an iOS simulator.
+    # The Xcode version and the simulator must exist on the runner image:
+    # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      XCODE_VERSION: "26.6"
+      SIMULATOR_DEVICE: iPhone 17
+      SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+      - name: Boot simulator
+        id: simulator
+        # Not waited for here: it boots while Flutter and the app are set up.
+        run: |
+          udid=$(xcrun simctl create "Patrol $SIMULATOR_DEVICE" "$SIMULATOR_DEVICE" "$SIMULATOR_RUNTIME")
+          xcrun simctl boot "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Install patrol_cli
+        run: |
+          dart pub global activate patrol_cli 4.10.0
+          echo "${PUB_CACHE:-$HOME/.pub-cache}/bin" >> "$GITHUB_PATH"
+      - name: Generated tests are up to date
+        working-directory: example
+        run: dart run scenario_patrol generate --check
+      - name: Wait for simulator
+        run: xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}"
+      - name: Patrol tests
+        working-directory: example
+        run: >-
+          dart run scenario_patrol test --verbose
+          --device "${{ steps.simulator.outputs.udid }}"
+          --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ios-xcresult
+          path: example/build/ios_results_*.xcresult
+          retention-days: 7
+          if-no-files-found: ignore

@@ -940,7 +940,7 @@ We support patrol >=4.10.0 <6.0.0 with patrol_cli >=4.8.0 ([ADR 0006](adr/0006-s
 - **Unit tests**: parser, variable expansion, selector resolution, code output per step
 - **Snapshot tests**: pairs of `fixtures/*.yaml` and expected Dart files, compared with generated output; every step is covered
 - **Error message tests**: pairs of invalid YAML and expected error output (en and ja)
-- **Device tests**: run tests generated for `example/` with `patrol test` on Android emulators and iOS simulators in GitHub Actions
+- **Device tests**: run tests generated for `example/` with `patrol test` on an Android emulator and an iOS simulator in GitHub Actions (the `e2e-android` and `e2e-ios` jobs), on every pull request and push to `main`
 - **Compatibility tests**: device tests per supported Patrol version; the results feed the compatibility table
 
 ### Publishing to pub.dev
