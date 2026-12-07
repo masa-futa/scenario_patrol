@@ -11,6 +11,7 @@ import '../validator/diagnostic.dart';
 import '../version.dart';
 import '../resolver/patrol_api.dart';
 import '../validator/messages.dart';
+import 'doctor.dart';
 import 'init.dart';
 import 'output.dart';
 import 'report.dart';
@@ -66,7 +67,14 @@ Future<int> runCli(
         runProcess: runProcess,
       ),
     )
-    ..addCommand(InitCommand(context.root, context.out, context.err));
+    ..addCommand(InitCommand(context.root, context.out, context.err))
+    ..addCommand(
+      DoctorCommand(
+        context.root,
+        context.out,
+        messagesLocale: context.messagesLocale,
+      ),
+    );
   try {
     return await runner.run(args) ?? 0;
   } on UsageException catch (e) {

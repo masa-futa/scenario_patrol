@@ -120,7 +120,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
       hint: msg.leftoverCopyHint(_originalOf(copy)),
     );
   }
-  final paths = _scenarioFiles(config);
+  final paths = scenarioFiles(config);
   if (paths.isEmpty) {
     diags.warning(msg.noScenarios(config.scenarios), path: config.scenarios);
     // Kept on purpose (see staleTests), but say so: `generate --check` would
@@ -298,7 +298,9 @@ FlowLibrary _loadFlows(
 /// when `paths.flows` is inside it. (When `paths.scenarios` is inside
 /// `paths.flows` instead, the flows leave the scenarios out; see
 /// flowFiles.)
-List<String> _scenarioFiles(ScenarioPatrolConfig config) {
+/// The scenario files under `paths.scenarios`, relative to the root and
+/// sorted, without flows.
+List<String> scenarioFiles(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.scenarios));
   if (!dir.existsSync()) return const [];
   final flows = p.posix.isWithin(config.scenarios, config.flows)

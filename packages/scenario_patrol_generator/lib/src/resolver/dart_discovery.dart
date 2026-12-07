@@ -51,10 +51,15 @@ class CustomStep {
 
 /// The function annotated with `@ScenarioLaunch`.
 class LaunchFunction {
-  LaunchFunction(this.function, this.file, this.line);
+  LaunchFunction(this.function, this.file, this.line, {this.callsWrap = true});
   final String function;
   final String file;
   final int line;
+
+  /// Whether its body calls `wrap` on something (`ctx.wrap(...)`), which
+  /// applies the wrappers presets register. Read from the syntax tree, so a
+  /// call made in another function is missed; `doctor` only warns.
+  final bool callsWrap;
   String get location => '$file:$line';
 }
 
@@ -499,13 +504,19 @@ PresetFunction? _readPreset(
 /// used: a call (`ctx.wrapApp(...)`), `ctx.wrapApp.call(...)`, or a
 /// tear-off passed on (`register(ctx.wrapApp)`). A local of the same name,
 /// and text in a string or comment, do not count.
-bool _callsWrapApp(FunctionBody body) {
-  final finder = _WrapAppFinder();
+bool _callsWrapApp(FunctionBody body) => _callsMember(body, 'wrapApp');
+
+/// Whether [body] uses a member named [name] (`x.name(...)`, `x..name(...)`
+/// or a tear-off `x.name`).
+bool _callsMember(FunctionBody body, String name) {
+  final finder = _MemberFinder(name);
   body.accept(finder);
   return finder.found;
 }
 
-class _WrapAppFinder extends RecursiveAstVisitor<void> {
+class _MemberFinder extends RecursiveAstVisitor<void> {
+  _MemberFinder(this.name);
+  final String name;
   var found = false;
 
   @override
@@ -520,7 +531,7 @@ class _WrapAppFinder extends RecursiveAstVisitor<void> {
       PropertyAccess(:final propertyName) => propertyName == node,
       _ => false,
     };
-    if (node.name == 'wrapApp' && member) found = true;
+    if (node.name == name && member) found = true;
     super.visitSimpleIdentifier(node);
   }
 }
@@ -558,6 +569,7 @@ LaunchFunction? _readLaunch(
     decl.name.lexeme,
     relative,
     file.getLine(decl.name.offset) + 1,
+    callsWrap: _callsMember(decl.functionExpression.body, 'wrap'),
   );
 }
 
