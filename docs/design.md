@@ -778,7 +778,71 @@ e2e/scenarios/login.yaml:18:14 error
 - Suggest similar names by edit distance
 - Do not stop at the first error; report every error in the file at once
 - Messages exist in English and Japanese, selected by `messages.locale` (`ja` by default). Problems in `scenario_patrol.yaml` itself are reported in that language too, when the file can be read far enough to find it. `init --locale en` writes English templates and `messages.locale: en`
-- `--format json` produces machine-readable output for CI, such as PR comments
+- `--format json` produces machine-readable output for CI, such as PR comments (see [JSON output](#json-output))
+
+### JSON output
+
+`validate`, `generate` (with or without `--check`), `schema` and `steps` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. `schema` and `steps` are the exception: they help fix the catalog and custom steps, so errors there are reported but the command still writes the schema or lists the steps and exits 0, with `ok: true` and `summary.errors` above 0. They exit 1 only when the config file cannot be used, or when `schema` cannot write the schema. To fail CI on any error, check `summary.errors` rather than the exit code, or run `validate`. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` (interactive setup) and `test` (whose output is that of `patrol test`) have no JSON output; in CI, run `validate --format json` before `test`.
+
+```json
+{
+  "version": 1,
+  "command": "validate",
+  "ok": false,
+  "summary": { "errors": 1, "warnings": 0, "files": 3 },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "Identifier \"login_sumbit\" is not in test_ids.yaml.",
+      "hint": null,
+      "suggestions": ["login_submit"],
+      "file": "e2e/scenarios/login.yaml",
+      "line": 18,
+      "column": 14,
+      "endLine": 18,
+      "endColumn": 26,
+      "source": "      - tap: login_sumbit"
+    }
+  ],
+  "result": null
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `version` | Version of this format, now `1`. It is raised only for a change that could break a reader (a key removed or renamed, or a value of another type); keys may be added without raising it |
+| `command` | `validate`, `generate`, `schema` or `steps` |
+| `ok` | `true` when the exit code is 0 (for `schema` and `steps`, also when there are errors; see above) |
+| `summary` | Number of `errors` and `warnings`, and of scenario `files` read, not counting one that could not be read (`null` for `schema` and `steps`, which read none) |
+| `diagnostics` | Every problem, in the order text output prints them: sorted by file and position within each stage of the run. Each has every key, `null` when it does not apply |
+| `result` | What the command did, below; `null` when it stopped on errors before doing it |
+
+A diagnostic's `severity` is `error` or `warning`. `message`, `hint` and `suggestions` (close matches, the "Did you mean" of text output) are in the language of `messages.locale`, like text output; a message or hint may span lines. `file` is relative to the project root with `/` separators. `line` and `column` count from 1; `endLine` and `endColumn` are the position just after the last character. `source` is the text of the line where the problem starts. A problem with no position in a file, such as a missing file, has `file` and `null` for the position and `source`.
+
+| Command | `result` |
+| --- | --- |
+| `validate` | Always `null`: the summary says it all |
+| `generate` | `written` (created or changed), `unchanged` (already up to date) and `deleted` (stale tests) files |
+| `generate --check` | `outdated`, `missing`, `stale` (a generated test with no YAML) and `unreadable` files; all empty when the check passes |
+| `schema` | `written` and `unchanged`, like `generate`, with `.scenario_patrol/schema.json` in one of them; `deleted` is always empty |
+| `steps` | `builtIn`, `custom` (with `parameters`: `name`, `type`, `required`), `presets` and `flows` (with `parameters`: names), each item with `name` and `description`, and `platform`: `patrolVersion` and `methods` (`platforms` is `null` for a method of Patrol's shared mobile API, else the platforms that declare it: `["android"]`, `["ios"]`, or `["android", "ios"]` when each declares its own), or `null` when patrol was not found |
+
+File lists are sorted. The same inputs give the same document.
+
+In GitHub Actions, the diagnostics can be shown as annotations on the pull request with `jq`. GitHub needs `%`, carriage returns and newlines escaped in the text, and also `:` and `,` in the file name. If the Flutter app is not at the root of the repository, prefix `file=` with its directory.
+
+```yaml
+- name: Validate scenarios
+  run: |
+    status=0
+    dart run scenario_patrol validate --format json > scenario_patrol.json || status=$?
+    jq -r '.diagnostics[]
+      | (.message
+          + (if (.suggestions | length) > 0 then "\nDid you mean: " + (.suggestions | join(", ")) else "" end)
+          + (if .hint then "\n" + .hint else "" end)) as $text
+      | "::\(.severity) file=\(.file // "" | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A") | gsub(":"; "%3A") | gsub(","; "%2C"))\(if .line then ",line=\(.line),col=\(.column)" else "" end)::\($text | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))"' scenario_patrol.json
+    exit $status
+```
 
 ## Generated code
 

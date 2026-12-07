@@ -14,6 +14,7 @@ import '../validator/messages.dart';
 import 'doctor.dart';
 import 'init.dart';
 import 'output.dart';
+import 'report.dart';
 import 'test_command.dart';
 
 /// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage;
@@ -45,6 +46,10 @@ Future<int> runCli(
     err: err ?? stderr,
     messagesLocale: messagesLocale,
   );
+  // `test` prints text only: `patrol test` takes over the terminal after
+  // it, so it has no `--format`.
+  final testGenerate = _GenerateCommand(context)
+    ..report = Reporter(OutputFormat.text, context.out, context.err);
   runner
     ..addCommand(_GenerateCommand(context))
     ..addCommand(_ValidateCommand(context))
@@ -56,9 +61,9 @@ Future<int> runCli(
         out: context.out,
         err: context.err,
         messagesLocale: context.messagesLocale,
-        report: context.report,
+        report: testGenerate.reportResult,
         // Generates as `generate` does.
-        write: _GenerateCommand(context)._write,
+        write: testGenerate._write,
         runProcess: runProcess,
       ),
     )
@@ -89,39 +94,59 @@ class _CliContext {
   final String? messagesLocale;
   final IOSink out;
   final IOSink err;
+}
 
-  /// Prints every diagnostic and a summary. Returns true if there were none
-  /// at error level.
-  bool report(GenerationResult result) {
-    final msg = result.messages;
-    for (final d in result.diags.sorted) {
-      err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
-    }
-    if (result.diags.all.isNotEmpty) {
-      err.writeln(
-        msg.summary(result.diags.errorCount, result.diags.warningCount),
-      );
-    }
+/// A command that reports diagnostics, as text or as one JSON document
+/// (`--format`).
+abstract class _ReportingCommand extends Command<int> {
+  _ReportingCommand(this.context) {
+    addFormatOption(argParser);
+  }
+
+  final _CliContext context;
+
+  /// This run's reporter, set before [execute].
+  late Reporter report;
+
+  Future<int> execute();
+
+  @override
+  Future<int> run() async {
+    report = Reporter(formatOf(argResults!), context.out, context.err);
+    final code = await execute();
+    report.finish(name, code);
+    return code;
+  }
+
+  /// Reports every diagnostic of [result] and a summary. Returns true if
+  /// there were none at error level.
+  bool reportResult(GenerationResult result) {
+    report.files = result.files;
+    report.diagnosticsFound(result.diags.sorted, result.messages);
     return result.ok;
   }
 
-  /// Prints the problems found while checking an output plan. Returns true
+  /// Reports the problems found while checking an output plan. Returns true
   /// if there were none at error level.
   bool reportOutput(Diagnostics diags, Messages msg) {
-    for (final d in diags.sorted) {
-      err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
-    }
-    if (diags.all.isNotEmpty) {
-      err.writeln(msg.summary(diags.errorCount, diags.warningCount));
-    }
+    report.diagnosticsFound(diags.sorted, msg);
     return !diags.hasErrors;
   }
 
-  /// Applies [plan]. On failure, prints which file failed (the plan has
-  /// undone its changes) and returns false.
+  /// Applies [plan] and sets the result to what it changed. On failure,
+  /// reports which file failed (the plan has undone its changes) and
+  /// returns false.
   bool apply(OutputPlan plan, Messages msg) {
     try {
       plan.apply();
+      report.result = {
+        'written': [...plan.written]..sort(),
+        'unchanged': [
+          for (final path in plan.writes.keys)
+            if (!plan.written.contains(path)) path,
+        ]..sort(),
+        'deleted': [...plan.deleted]..sort(),
+      };
       if (plan.leftAside.isNotEmpty) {
         final diags = Diagnostics();
         for (final aside in plan.leftAside) {
@@ -147,8 +172,8 @@ class _CliContext {
   }
 }
 
-class _GenerateCommand extends Command<int> {
-  _GenerateCommand(this.context) {
+class _GenerateCommand extends _ReportingCommand {
+  _GenerateCommand(super.context) {
     argParser.addFlag(
       'check',
       negatable: false,
@@ -158,8 +183,6 @@ class _GenerateCommand extends Command<int> {
     );
   }
 
-  final _CliContext context;
-
   @override
   String get name => 'generate';
   @override
@@ -167,12 +190,12 @@ class _GenerateCommand extends Command<int> {
       'Validate the YAML and generate test code and identifier constants.';
 
   @override
-  Future<int> run() async {
+  Future<int> execute() async {
     final result = runPipeline(
       context.root,
       messagesLocale: context.messagesLocale,
     );
-    if (!context.report(result)) return 1;
+    if (!reportResult(result)) return 1;
     return argResults!.flag('check') ? _check(result) : _write(result);
   }
 
@@ -209,9 +232,9 @@ class _GenerateCommand extends Command<int> {
         hint: msg.outputUnreadableHint,
       );
     }
-    if (!context.reportOutput(diags, msg)) return 1;
-    if (!context.apply(plan, msg)) return 1;
-    context.out.writeln(msg.generated(result.tests.length, config.idsDart));
+    if (!reportOutput(diags, msg)) return 1;
+    if (!apply(plan, msg)) return 1;
+    report.say(msg.generated(result.tests.length, config.idsDart));
     return 0;
   }
 
@@ -219,9 +242,14 @@ class _GenerateCommand extends Command<int> {
     final config = result.config;
     final msg = result.messages;
     final diags = Diagnostics();
+    final missing = <String>[];
+    final outdated = <String>[];
+    final stale = <String>[];
+    final unreadable = <String>[];
     void compare(String path, String expected) {
       final file = File(config.abs(path));
       if (!file.existsSync()) {
+        missing.add(path);
         diags.error(msg.checkMissing(path), path: path, hint: msg.checkHint);
         return;
       }
@@ -229,6 +257,7 @@ class _GenerateCommand extends Command<int> {
       try {
         actual = file.readAsStringSync();
       } on FileSystemException {
+        unreadable.add(path);
         diags.error(
           msg.checkUnreadable(path),
           path: path,
@@ -237,6 +266,7 @@ class _GenerateCommand extends Command<int> {
         return;
       }
       if (actual != expected) {
+        outdated.add(path);
         diags.error(msg.checkOutdated(path), path: path, hint: msg.checkHint);
       }
     }
@@ -246,9 +276,9 @@ class _GenerateCommand extends Command<int> {
       // With no scenario, `generate` keeps old tests on purpose, but a
       // committed test without its YAML must not pass the check.
       final scan = scanOutput(config);
-      final stale = result.files == 0
-          ? scan.generated
-          : staleTests(result, scan: scan);
+      stale.addAll(
+        result.files == 0 ? scan.generated : staleTests(result, scan: scan),
+      );
       for (final path in stale) {
         diags.error(msg.checkStale(path), path: path, hint: msg.checkHint);
       }
@@ -256,6 +286,7 @@ class _GenerateCommand extends Command<int> {
       // check cannot pass without knowing. Planned tests were compared.
       for (final path in scan.unreadable) {
         if (result.tests.containsKey(path)) continue;
+        unreadable.add(path);
         diags.error(
           msg.checkUnreadable(path),
           path: path,
@@ -264,11 +295,15 @@ class _GenerateCommand extends Command<int> {
       }
     }
     if (config.commitIds) compare(config.idsDart, result.ids!);
-    for (final d in diags.sorted) {
-      context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
-    }
+    report.result = {
+      'outdated': outdated..sort(),
+      'missing': missing..sort(),
+      'stale': stale..sort(),
+      'unreadable': unreadable..sort(),
+    };
+    report.diagnosticsFound(diags.sorted, msg, summary: false);
     if (diags.hasErrors) return 1;
-    context.out.writeln(msg.checkPassed);
+    report.say(msg.checkPassed);
     return 0;
   }
 }
@@ -327,9 +362,8 @@ void _checkPlan(
   }
 }
 
-class _ValidateCommand extends Command<int> {
-  _ValidateCommand(this.context);
-  final _CliContext context;
+class _ValidateCommand extends _ReportingCommand {
+  _ValidateCommand(super.context);
 
   @override
   String get name => 'validate';
@@ -338,13 +372,13 @@ class _ValidateCommand extends Command<int> {
       'Validate the YAML without generating anything (exits 1 on errors).';
 
   @override
-  Future<int> run() async {
+  Future<int> execute() async {
     final result = runPipeline(
       context.root,
       messagesLocale: context.messagesLocale,
     );
-    if (!context.report(result)) return 1;
-    context.out.writeln(
+    if (!reportResult(result)) return 1;
+    report.say(
       result.messages.validated(
         result.files,
         warnings: result.diags.warningCount,
@@ -354,9 +388,8 @@ class _ValidateCommand extends Command<int> {
   }
 }
 
-class _SchemaCommand extends Command<int> {
-  _SchemaCommand(this.context);
-  final _CliContext context;
+class _SchemaCommand extends _ReportingCommand {
+  _SchemaCommand(super.context);
 
   @override
   String get name => 'schema';
@@ -365,34 +398,31 @@ class _SchemaCommand extends Command<int> {
       'Write the JSON Schema for editor completion to $schemaPath.';
 
   @override
-  Future<int> run() async {
+  Future<int> execute() async {
     final project = loadProjectSteps(
       context.root,
       messagesLocale: context.messagesLocale,
     );
     final msg = project.messages;
-    for (final d in project.diags.sorted) {
-      context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
-    }
+    report.diagnosticsFound(project.diags.sorted, msg, summary: false);
     final schema = project.schema;
     if (schema == null) return 1;
     final plan = OutputPlan(project.config.root);
     plan.writes[schemaPath] = encodeSchema(schema);
     final diags = Diagnostics();
     _checkPlan(plan, diags, msg, project.patrolReadError);
-    if (!context.reportOutput(diags, msg)) return 1;
-    if (!context.apply(plan, msg)) return 1;
+    if (!reportOutput(diags, msg)) return 1;
+    if (!apply(plan, msg)) return 1;
     if (project.patrol == null && project.patrolReadError == null) {
-      context.err.writeln(msg.patrolNotFoundForSchema);
+      report.note(msg.patrolNotFoundForSchema);
     }
-    context.out.writeln(msg.schemaWritten(schemaPath));
+    report.say(msg.schemaWritten(schemaPath));
     return 0;
   }
 }
 
-class _StepsCommand extends Command<int> {
-  _StepsCommand(this.context);
-  final _CliContext context;
+class _StepsCommand extends _ReportingCommand {
+  _StepsCommand(super.context);
 
   @override
   String get name => 'steps';
@@ -401,16 +431,82 @@ class _StepsCommand extends Command<int> {
       'List the steps a scenario can use, with their descriptions.';
 
   @override
-  Future<int> run() async {
+  Future<int> execute() async {
     final project = loadProjectSteps(
       context.root,
       messagesLocale: context.messagesLocale,
     );
     final msg = project.messages;
-    for (final d in project.diags.sorted) {
-      context.err.writeln(formatDiagnostic(d, didYouMean: msg.didYouMean));
+    report.diagnosticsFound(project.diags.sorted, msg, summary: false);
+    final dart = project.dart;
+    if (dart == null) return 1;
+    final custom = dart.steps.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final presets = dart.presets.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final flows = project.flows.flows.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final api = project.patrol;
+    final platformNames = api == null ? <String>[] : api.allMethods.toList()
+      ..sort();
+
+    /// The platforms a `platform:` method is limited to, or null if it
+    /// runs on both.
+    List<String>? only(String n) => api!.mobile.containsKey(n)
+        ? null
+        : [
+            if (api.android.containsKey(n)) 'android',
+            if (api.ios.containsKey(n)) 'ios',
+          ];
+    String? platformDescription(String n) =>
+        (api!.mobile[n] ?? api.android[n] ?? api.ios[n]!).description;
+
+    if (report.json) {
+      report.result = {
+        'builtIn': [
+          for (final step in builtInSteps.values)
+            {'name': step.name, 'description': msg.stepDescription(step.name)},
+        ],
+        'custom': [
+          for (final s in custom)
+            {
+              'name': s.name,
+              'description': s.description,
+              'parameters': [
+                for (final p in s.parameters)
+                  {'name': p.name, 'type': p.type, 'required': p.required},
+              ],
+            },
+        ],
+        'presets': [
+          for (final p in presets)
+            {'name': p.name, 'description': p.description},
+        ],
+        'flows': [
+          for (final f in flows)
+            {
+              'name': f.name,
+              'description': f.description,
+              'parameters': f.params,
+            },
+        ],
+        'platform': api == null
+            ? null
+            : {
+                'patrolVersion': api.version,
+                'methods': [
+                  for (final n in platformNames)
+                    {
+                      'name': n,
+                      'description': platformDescription(n),
+                      'platforms': only(n),
+                    },
+                ],
+              },
+      };
+      return 0;
     }
-    if (project.dart == null) return 1;
+
     final out = context.out;
     void row(String name, String? description) =>
         out.writeln('  ${name.padRight(28)} ${description ?? ''}'.trimRight());
@@ -419,8 +515,6 @@ class _StepsCommand extends Command<int> {
     for (final step in builtInSteps.values) {
       row(step.name, msg.stepDescription(step.name));
     }
-    final custom = project.dart!.steps.values.toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
     if (custom.isNotEmpty) {
       out.writeln();
       out.writeln(msg.stepsCustom);
@@ -431,8 +525,6 @@ class _StepsCommand extends Command<int> {
         row(params.isEmpty ? s.name : '${s.name} ($params)', s.description);
       }
     }
-    final presets = project.dart!.presets.values.toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
     if (presets.isNotEmpty) {
       out.writeln();
       out.writeln(msg.stepsPresets);
@@ -440,8 +532,6 @@ class _StepsCommand extends Command<int> {
         row(p.name, p.description);
       }
     }
-    final flows = project.flows.flows.values.toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
     if (flows.isNotEmpty) {
       out.writeln();
       out.writeln(msg.stepsFlows);
@@ -452,25 +542,17 @@ class _StepsCommand extends Command<int> {
         );
       }
     }
-    final api = project.patrol;
     if (api != null) {
       out.writeln();
       out.writeln(msg.stepsPlatform(api.version));
-      final names = api.allMethods.toList()..sort();
-      for (final n in names) {
-        final only = api.mobile.containsKey(n)
-            ? null
-            : [
-                if (api.android.containsKey(n)) 'android',
-                if (api.ios.containsKey(n)) 'ios',
-              ].join(' / ');
-        final m = api.mobile[n] ?? api.android[n] ?? api.ios[n]!;
-        final d = m.description;
+      for (final n in platformNames) {
+        final platforms = only(n)?.join(' / ');
+        final d = platformDescription(n);
         row(
           n,
-          only == null
+          platforms == null
               ? d
-              : '${msg.schemaPlatformOnly(only)}${d == null ? '' : ' $d'}',
+              : '${msg.schemaPlatformOnly(platforms)}${d == null ? '' : ' $d'}',
         );
       }
     }

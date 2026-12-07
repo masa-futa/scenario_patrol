@@ -42,7 +42,8 @@ class GenerationResult {
   /// Content of `lib/test_ids.g.dart`, or null when there were errors.
   final String? ids;
 
-  /// Number of scenario files read.
+  /// Number of scenario files read. A file that could not be read is not
+  /// counted (it is an error, so nothing is generated).
   final int files;
 
   final String Function()? _schema;
@@ -153,8 +154,21 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   }
 
   final files = <ScenarioFile>[];
+  // Files that could be read; one that cannot is reported and not counted.
+  var read = 0;
   for (final path in paths) {
-    final content = File(config.abs(path)).readAsStringSync();
+    final String content;
+    try {
+      content = File(config.abs(path)).readAsStringSync();
+    } on FileSystemException catch (e) {
+      diags.error(
+        msg.scenarioUnreadable(path, e.osError?.message ?? e.message),
+        path: path,
+        hint: msg.unreadableFileHint,
+      );
+      continue;
+    }
+    read++;
     final source = parseYaml(path, content, diags, msg);
     final file = resolver.resolve(source);
     if (file != null) files.add(file);
@@ -170,7 +184,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   }
 
   if (diags.hasErrors) {
-    return GenerationResult(config, diags, const {}, null, paths.length);
+    return GenerationResult(config, diags, const {}, null, read);
   }
   final tests = {
     for (final file in files)
@@ -181,7 +195,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
     diags,
     tests,
     emitTestIds(catalog),
-    paths.length,
+    read,
     // Built only when `generate` writes it: validate and --check never read
     // the patrol source for it.
     schema: () => encodeSchema(
