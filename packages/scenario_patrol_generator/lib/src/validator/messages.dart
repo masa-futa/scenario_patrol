@@ -334,6 +334,8 @@ abstract class Messages {
   String doctorTestSuffixOk(String suffix);
   String doctorTestSuffixMismatch(String suffix);
   String get doctorTestSuffixHint;
+  String doctorManifestIntegrationTest(String output);
+  String get doctorManifestIntegrationTestHint;
   String get doctorTestDirInvalid;
   String doctorTestDirOk(String testDir, String output);
   String doctorTestDirMismatch(String testDir, String output);
@@ -1229,6 +1231,12 @@ class JaMessages implements Messages {
   String get doctorTestSuffixHint =>
       'pubspec.yaml の patrol: から test_file_suffix を消すか、_test.dart にしてください。';
   @override
+  String doctorManifestIntegrationTest(String output) =>
+      'emit_test_manifest: true（ビルド時のテスト検出）ですが、生成されたテスト（$output）が integration_test/ の下にあります。ビルド時の検出は integration_test/ の下では動きません。';
+  @override
+  String get doctorManifestIntegrationTestHint =>
+      'scenario_patrol.yaml の paths.output と pubspec.yaml の test_directory を patrol_test の下にしてください（https://patrol.leancode.co/documentation/ci/build-time-test-discovery）。';
+  @override
   String get doctorTestDirInvalid => 'patrol: の test_directory は文字列で書いてください。';
   @override
   String doctorTestDirOk(String testDir, String output) =>
@@ -1303,13 +1311,13 @@ class JaMessages implements Messages {
       '$path が PATROL_INTEGRATION_TEST_IOS_RUNNER を使っていません（またはファイルがありません）。';
   @override
   String doctorUiTestRunnerStaticMissing(String path) =>
-      'pubspec.yaml で emit_test_manifest: true（ビルド時のテスト検出）にしていますが、$path が PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) を使っていません。';
+      'pubspec.yaml で emit_test_manifest: true（ビルド時のテスト検出）にしていますが、$path に PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) と #include "PatrolGeneratedTests.inc" の両方がありません。patrol test はビルドの前に止まります。';
   @override
   String get doctorUiTestRunnerStaticHint =>
-      'RunnerUITests.m のランナーの行を次にしてください（https://patrol.leancode.co/documentation/ci/build-time-test-discovery）:\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)';
+      'RunnerUITests.m の中身を次にしてください（https://patrol.leancode.co/documentation/ci/build-time-test-discovery）:\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)\n#include "PatrolGeneratedTests.inc"';
   @override
   String doctorUiTestRunnerStaticWithoutManifest(String path) =>
-      '$path はビルド時のテスト検出用の PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE を使っていますが、pubspec.yaml の patrol: に emit_test_manifest: true がありません。';
+      '$path はビルド時のテスト検出用のランナー（STATIC_BASE）ですが、pubspec.yaml の patrol: に emit_test_manifest: true がありません。毎回 --emit-test-manifest を付けて実行しない限り、iOS のビルドは失敗します。';
   @override
   String get doctorUiTestRunnerStaticWithoutManifestHint =>
       'pubspec.yaml の patrol: に emit_test_manifest: true を書いてください。いつも --emit-test-manifest を付けて実行しているなら、この指摘は気にしなくてかまいません。';

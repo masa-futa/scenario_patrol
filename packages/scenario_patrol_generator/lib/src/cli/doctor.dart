@@ -69,18 +69,28 @@ class DoctorSection {
 class PatrolCliInfo {
   const PatrolCliInfo.found(String this.version)
     : notFound = false,
+      broken = false,
       failure = null;
   const PatrolCliInfo.notFound()
     : notFound = true,
+      broken = false,
       version = null,
       failure = null;
-  const PatrolCliInfo.failed(String this.failure)
+
+  /// [broken]: the command could not be started or exited with an error,
+  /// so `patrol test` will not work either. Otherwise only the version
+  /// could not be read (unexpected output, or no answer in time).
+  const PatrolCliInfo.failed(String this.failure, {this.broken = true})
     : notFound = false,
       version = null;
 
   /// The version printed, such as `4.10.0`.
   final String? version;
   final bool notFound;
+
+  /// Whether the command failed, rather than only its version being
+  /// unreadable. See [PatrolCliInfo.failed].
+  final bool broken;
 
   /// Why the version could not be read.
   final String? failure;
@@ -117,6 +127,7 @@ Future<PatrolCliInfo> probePatrolCli({
     final exit = 'exit code ${result.exitCode}';
     return PatrolCliInfo.failed(
       text.isEmpty ? exit : '$exit: ${text.split('\n').take(3).join(' / ')}',
+      broken: result.exitCode != 0,
     );
   } on ProcessException catch (e) {
     // ENOENT (ERROR_FILE_NOT_FOUND on Windows); anything else, such as a
@@ -124,7 +135,12 @@ Future<PatrolCliInfo> probePatrolCli({
     if (e.errorCode == 2) return const PatrolCliInfo.notFound();
     return PatrolCliInfo.failed(e.message.isEmpty ? '$e' : e.message);
   } on TimeoutException {
-    return PatrolCliInfo.failed('timed out after ${timeout.inSeconds} seconds');
+    // A first run can be slow while patrol_cli compiles itself, so this is
+    // not taken as a broken CLI.
+    return PatrolCliInfo.failed(
+      'timed out after ${timeout.inSeconds} seconds',
+      broken: false,
+    );
   }
 }
 
@@ -322,17 +338,28 @@ class _Doctor {
   String _abs(String relative) => p.join(root, p.joinAll(relative.split('/')));
 
   /// The text of [relative], or null after adding why it could not be read
-  /// to [section]. A missing file is null without a finding.
-  String? _read(String relative, DoctorSection section) {
+  /// to [section]: as an error, or as a warning for an [optional] file
+  /// whose problems are warnings anyway. A missing file is null without a
+  /// finding.
+  String? _read(
+    String relative,
+    DoctorSection section, {
+    bool optional = false,
+  }) {
     final file = File(_abs(relative));
     try {
       if (!file.existsSync()) return null;
       return file.readAsStringSync();
     } on FileSystemException catch (e) {
-      section.error(
-        msg.doctorFileUnreadable(relative, e.osError?.message ?? e.message),
-        path: relative,
+      final message = msg.doctorFileUnreadable(
+        relative,
+        e.osError?.message ?? e.message,
       );
+      if (optional) {
+        section.warning(message, path: relative);
+      } else {
+        section.error(message, path: relative);
+      }
       return null;
     }
   }
@@ -583,10 +610,17 @@ class _Doctor {
       return section;
     }
     if (info.failure != null) {
-      section.warning(
-        msg.doctorPatrolCliFailed(info.failure!),
-        hint: msg.doctorPatrolCliMissingHint,
-      );
+      if (info.broken) {
+        section.error(
+          msg.doctorPatrolCliFailed(info.failure!),
+          hint: msg.doctorPatrolCliMissingHint,
+        );
+      } else {
+        section.warning(
+          msg.doctorPatrolCliFailed(info.failure!),
+          hint: msg.doctorPatrolCliMissingHint,
+        );
+      }
       return section;
     }
     Version version;
@@ -721,6 +755,20 @@ class _Doctor {
           hint: msg.doctorTestDirHint(p.posix.dirname(output)),
         );
       }
+    }
+
+    // Build-time test discovery runs the tests on the host with
+    // `flutter test`, which treats anything under integration_test/ as a
+    // device test, so discovery cannot run there (Patrol's docs).
+    if (config.usable &&
+        patrol['emit_test_manifest'] == true &&
+        p.posix.split(p.posix.normalize(config.output)).first ==
+            'integration_test') {
+      section.error(
+        msg.doctorManifestIntegrationTest(p.posix.normalize(config.output)),
+        path: path,
+        hint: msg.doctorManifestIntegrationTestHint,
+      );
     }
 
     // patrol_cli only runs files whose names end with test_file_suffix
@@ -981,7 +1029,15 @@ class _Doctor {
         'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE',
         text,
       );
-      if (manifest ? staticBase : plain) {
+      // The macro only declares a base class; the generated tests come in
+      // through the #include (patrol_cli checks both).
+      final staticRunner =
+          staticBase &&
+          RegExp(
+            r'^\s*#include\s*"PatrolGeneratedTests\.inc"',
+            multiLine: true,
+          ).hasMatch(text);
+      if (manifest ? staticRunner : plain) {
         section.ok(msg.doctorUiTestRunnerOk(runner));
       } else if (manifest) {
         section.error(
@@ -990,7 +1046,9 @@ class _Doctor {
           hint: msg.doctorUiTestRunnerStaticHint,
         );
       } else if (staticBase) {
-        section.error(
+        // Right when every run passes --emit-test-manifest, which doctor
+        // cannot see: a warning, not an error.
+        section.warning(
           msg.doctorUiTestRunnerStaticWithoutManifest(runner),
           path: runner,
           hint: msg.doctorUiTestRunnerStaticWithoutManifestHint,
@@ -1007,7 +1065,7 @@ class _Doctor {
     // Only for CocoaPods projects; Swift Package Manager ones have no
     // Podfile.
     const podfile = 'ios/Podfile';
-    final pods = _read(podfile, section);
+    final pods = _read(podfile, section, optional: true);
     if (pods != null) {
       final uncommented = pods
           .split('\n')
@@ -1116,7 +1174,7 @@ class _Doctor {
     final snippet = const JsonEncoder.withIndent(
       '  ',
     ).convert(vscodeSettings(config));
-    final text = _read(settings, section);
+    final text = _read(settings, section, optional: true);
     if (text == null) {
       if (!File(_abs(settings)).existsSync()) {
         section.warning(
@@ -1196,7 +1254,9 @@ class _Doctor {
       final byGit = await _gitIgnored(target, isDir: isDir);
       if (byGit != null) return byGit;
       patterns ??= [
-        for (final line in (_read(path, section) ?? '').split('\n'))
+        for (final line in (_read(path, section, optional: true) ?? '').split(
+          '\n',
+        ))
           if (line.trim().isNotEmpty &&
               !line.trim().startsWith('#') &&
               !line.trim().startsWith('!'))

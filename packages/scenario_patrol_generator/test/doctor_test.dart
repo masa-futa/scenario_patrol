@@ -267,6 +267,32 @@ void main() {
       expect(report, has(DoctorLevel.error, 'Could not read'));
     });
 
+    test('unreadable editor settings and Podfile are warnings', () async {
+      if (Platform.isWindows) {
+        markTestSkipped('file permissions differ on Windows');
+        return;
+      }
+      final files = [
+        p.join(project.root, '.vscode/settings.json'),
+        p.join(project.root, 'ios/Podfile'),
+      ];
+      for (final file in files) {
+        Process.runSync('chmod', ['000', file]);
+        addTearDown(() => Process.runSync('chmod', ['644', file]));
+      }
+      try {
+        File(files.first).readAsStringSync();
+        markTestSkipped('the file is still readable for this user');
+        return;
+      } on FileSystemException {
+        // Expected.
+      }
+      final report = await project.run();
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.warning, '.vscode/settings.json'));
+      expect(report, has(DoctorLevel.warning, 'ios/Podfile'));
+    });
+
     test('a probe that throws is a warning', () async {
       final report = await runDoctor(
         project.root,
@@ -401,11 +427,18 @@ void main() {
       expect(report, has(DoctorLevel.error, 'too old'));
     });
 
-    test('an unreadable version is a warning', () async {
+    test('a command that fails is an error', () async {
       final report = await project.run(
         cli: const PatrolCliInfo.failed('exit code 255'),
       );
-      expect(report, has(DoctorLevel.warning, 'exit code 255'));
+      expect(report, has(DoctorLevel.error, 'exit code 255'));
+    });
+
+    test('a version that cannot be read is a warning', () async {
+      final report = await project.run(
+        cli: const PatrolCliInfo.failed('timed out', broken: false),
+      );
+      expect(report, has(DoctorLevel.warning, 'timed out'));
       expect(report.hasErrors, isFalse);
     });
 
@@ -446,6 +479,11 @@ void main() {
         );
         expect(failed.version, isNull);
         expect(failed.failure, contains('exit code 1'));
+        expect(failed.broken, isTrue);
+        final odd = await probePatrolCli(
+          executable: script('odd', 'echo "something else"'),
+        );
+        expect(odd.broken, isFalse);
       }, skip: posixOnly);
 
       test('a file that cannot be run is a failure, not missing', () async {
@@ -474,6 +512,7 @@ void main() {
           timeout: const Duration(seconds: 1),
         );
         expect(info.failure, contains('timed out'));
+        expect(info.broken, isFalse);
         expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
         final pid = File(pidFile).readAsStringSync().trim();
         // The process is gone once the kill has been delivered.
@@ -549,6 +588,23 @@ void main() {
         '$_pubspec  test_file_suffix: _test.dart\n',
       );
       expect(problems(await project.run()), isEmpty);
+    });
+
+    test('build-time discovery cannot run under integration_test/', () async {
+      project
+        ..write(
+          'pubspec.yaml',
+          '$_pubspec  test_directory: integration_test\n'
+              '  emit_test_manifest: true\n',
+        )
+        ..write(
+          'scenario_patrol.yaml',
+          'messages:\n  locale: en\npaths:\n  output: integration_test/generated\n',
+        );
+      expect(
+        await project.run(),
+        has(DoctorLevel.error, 'under integration_test/'),
+      );
     });
 
     test('a project without android/ or ios/ skips their ids', () async {
@@ -719,31 +775,48 @@ dependencies {
   });
 
   group('iOS', () {
-    test('build-time test discovery needs the STATIC_BASE runner', () async {
+    test('build-time test discovery needs the static runner', () async {
       project.write('pubspec.yaml', '$_pubspec  emit_test_manifest: true\n');
       expect(await project.run(), has(DoctorLevel.error, 'STATIC_BASE'));
+      final base = _runnerUiTests.replaceFirst(
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+      );
+      // The macro alone declares no tests.
+      project.write('ios/RunnerUITests/RunnerUITests.m', base);
+      expect(await project.run(), has(DoctorLevel.error, '#include'));
       project.write(
         'ios/RunnerUITests/RunnerUITests.m',
-        _runnerUiTests.replaceFirst(
-          'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
-          'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
-        ),
+        '$base#include "PatrolGeneratedTests.inc"\n',
       );
       expect(problems(await project.run()), isEmpty);
     });
 
-    test('the STATIC_BASE runner without emit_test_manifest', () async {
+    test('a missing runner file gets the whole static file as a fix', () async {
+      project
+        ..write('pubspec.yaml', '$_pubspec  emit_test_manifest: true\n')
+        ..delete('ios/RunnerUITests/RunnerUITests.m');
+      final report = await project.run();
+      final finding = report.findings.firstWhere(
+        (f) => f.message.contains('RunnerUITests.m'),
+      );
+      expect(finding.hint, contains('@import patrol;'));
+      expect(finding.hint, contains('#include "PatrolGeneratedTests.inc"'));
+    });
+
+    test('the static runner without emit_test_manifest is a warning', () async {
+      // Right when every run passes --emit-test-manifest.
+      final base = _runnerUiTests.replaceFirst(
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+      );
       project.write(
         'ios/RunnerUITests/RunnerUITests.m',
-        _runnerUiTests.replaceFirst(
-          'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
-          'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
-        ),
+        '$base#include "PatrolGeneratedTests.inc"\n',
       );
-      expect(
-        await project.run(),
-        has(DoctorLevel.error, 'does not set emit_test_manifest'),
-      );
+      final report = await project.run();
+      expect(report, has(DoctorLevel.warning, 'emit_test_manifest'));
+      expect(report.hasErrors, isFalse);
     });
 
     test('a commented-out iOS runner is an error', () async {

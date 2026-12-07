@@ -893,6 +893,12 @@ class EnMessages implements Messages {
   String get doctorTestSuffixHint =>
       'Remove test_file_suffix from patrol: in pubspec.yaml, or set it to _test.dart.';
   @override
+  String doctorManifestIntegrationTest(String output) =>
+      'emit_test_manifest: true (build-time test discovery) is set, but the generated tests ($output) are under integration_test/. Build-time discovery cannot run there.';
+  @override
+  String get doctorManifestIntegrationTestHint =>
+      'Move paths.output in scenario_patrol.yaml and test_directory in pubspec.yaml under patrol_test (https://patrol.leancode.co/documentation/ci/build-time-test-discovery).';
+  @override
   String get doctorTestDirInvalid =>
       'Write test_directory under patrol: as a string.';
   @override
@@ -972,13 +978,13 @@ class EnMessages implements Messages {
       '$path does not use PATROL_INTEGRATION_TEST_IOS_RUNNER (or does not exist).';
   @override
   String doctorUiTestRunnerStaticMissing(String path) =>
-      'emit_test_manifest: true (build-time test discovery) is set in pubspec.yaml, but $path does not use PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests).';
+      'emit_test_manifest: true (build-time test discovery) is set in pubspec.yaml, but $path does not have both PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) and #include "PatrolGeneratedTests.inc". patrol test stops before building.';
   @override
   String get doctorUiTestRunnerStaticHint =>
-      'Make the runner line in RunnerUITests.m (https://patrol.leancode.co/documentation/ci/build-time-test-discovery):\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)';
+      'Make RunnerUITests.m contain (https://patrol.leancode.co/documentation/ci/build-time-test-discovery):\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)\n#include "PatrolGeneratedTests.inc"';
   @override
   String doctorUiTestRunnerStaticWithoutManifest(String path) =>
-      '$path uses PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE, for build-time test discovery, but patrol: in pubspec.yaml does not set emit_test_manifest: true.';
+      '$path uses the runner for build-time test discovery (STATIC_BASE), but patrol: in pubspec.yaml does not set emit_test_manifest: true. Unless every run passes --emit-test-manifest, the iOS build fails.';
   @override
   String get doctorUiTestRunnerStaticWithoutManifestHint =>
       'Add emit_test_manifest: true under patrol: in pubspec.yaml. If every run passes --emit-test-manifest, this can be ignored.';
