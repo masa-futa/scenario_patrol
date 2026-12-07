@@ -1,0 +1,47 @@
+e2e/scenarios/cart.yaml:6:22 error
+  The class "ElevatedButon" is neither in Flutter's widgets / material / cupertino libraries nor in the app's lib/.
+  Did you mean: ElevatedButton
+  type can name Flutter's widgets / material / cupertino widgets and classes declared in the app's lib/. Use id for widgets from other packages.
+
+  5 |       - launch
+  6 |       - tap: { type: ElevatedButon }
+    |                      ^^^^^^^^^^^^^^
+
+e2e/scenarios/cart.yaml:7:22 error
+  "BaseCard" is an abstract class (lib/widgets/cards.dart:3). Finding by type only matches a widget whose class is exactly the one named, so write a concrete class (for example ElevatedButton, not ButtonStyleButton).
+
+  6 |       - tap: { type: ElevatedButon }
+  7 |       - see: { type: BaseCard }
+    |                      ^^^^^^^^^
+
+e2e/scenarios/cart.yaml:8:22 error
+  "ItemList" has type parameters (lib/widgets/cards.dart:7). Finding by type only matches the exact type, type arguments included, and type cannot write type arguments.
+  Use id for this element.
+
+  7 |       - see: { type: BaseCard }
+  8 |       - see: { type: ItemList }
+    |                      ^^^^^^^^^
+
+e2e/scenarios/cart.yaml:9:22 error
+  "ItemList<String>" cannot be used as a class name. Write the name of a widget class, such as ElevatedButton (type arguments and private classes starting with _ cannot be used).
+
+  8 |       - see: { type: ItemList }
+  9 |       - see: { type: "ItemList<String>" }
+    |                      ^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/cart.yaml:10:22 error
+  The class "PriceTag" is declared in more than one place, so it cannot be told which one is meant: lib/widgets/cards.dart:14, lib/widgets/tags.dart:3
+  Use id for this element.
+
+   9 |       - see: { type: "ItemList<String>" }
+  10 |       - see: { type: PriceTag, within: { id: cart_list } }
+     |                      ^^^^^^^^
+
+e2e/scenarios/cart.yaml:11:14 error
+  text and type cannot be used together. Keep one of them.
+
+  10 |       - see: { type: PriceTag, within: { id: cart_list } }
+  11 |       - tap: { type: ElevatedButton, text: Buy }
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+6 errors, 0 warnings

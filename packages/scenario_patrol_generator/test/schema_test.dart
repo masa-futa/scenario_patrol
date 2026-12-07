@@ -31,6 +31,7 @@ void main() {
       'login',
       'launch_main',
       'launch_widget',
+      'type_selector',
     ])
       p.join('test', 'fixtures', name),
     p.join('..', '..', 'example'),
@@ -104,12 +105,24 @@ scenarios:
           'platform: { setMockLocation: { latitude: 1 } }',
       'an unknown native selector field':
           'nativeTap: { android: { resourceNam: x } }',
+      'type arguments in a type selector': 'see: { type: "List<int>" }',
     };
     for (final MapEntry(:key, :value) in cases.entries) {
       test(key, () {
         expect(errorsOf(schema, scenario(value)), isNotEmpty);
       });
     }
+
+    test('examples that are not rows of text or numbers', () {
+      String withExamples(String examples) =>
+          'feature: F\nscenarios:\n  - name: s\n    examples: $examples\n'
+          '    steps: [launch]\n';
+      expect(errorsOf(schema, withExamples('[{ a: 1, b: x }]')), isEmpty);
+      expect(errorsOf(schema, withExamples('[]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[just text]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[{ a: true }]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[{ a: [1] }]')), isNotEmpty);
+    });
 
     test('app keys other than args, and args that are not values', () {
       String app(String value) =>

@@ -7,6 +7,8 @@ import '../model/model.dart';
 import '../model/values.dart';
 import '../resolver/dart_discovery.dart';
 import '../resolver/id_catalog.dart';
+import '../resolver/widget_types.dart'
+    show deprecatedFlutterLibraries, flutterUiLibraries;
 import '../version.dart';
 import 'emit_context.dart';
 
@@ -132,6 +134,9 @@ String emitTestFile(
     }
     if (!file.config.isEmpty) args.add('config: _config');
 
+    if (scenario.example != null) {
+      body.writeln('// example: ${_line(scenario.example!)}');
+    }
     if (scenario.skipReason != null) {
       body.writeln('// skip: ${_line(scenario.skipReason!)}');
     }
@@ -191,24 +196,31 @@ String emitTestFile(
     )
     ..writeln('// ignore_for_file: type=lint')
     ..writeln();
-  final imports =
-      <(String, String?)>{
-          ('package:flutter_test/flutter_test.dart', null),
-          ('package:patrol/patrol.dart', null),
-          ('package:scenario_patrol/runtime.dart', null),
-          ...ctx.imports,
-        }.toList()
-        // package: imports first, then relative ones; by URI, then prefix.
-        ..sort((a, b) {
-          final kind = (a.$1.startsWith('package:') ? 0 : 1).compareTo(
-            b.$1.startsWith('package:') ? 0 : 1,
-          );
-          if (kind != 0) return kind;
-          final uri = a.$1.compareTo(b.$1);
-          if (uri != 0) return uri;
-          return (a.$2 ?? '').compareTo(b.$2 ?? '');
-        });
+  final importSet = <(String, String?)>{
+    ('package:flutter_test/flutter_test.dart', null),
+    ('package:patrol/patrol.dart', null),
+    ('package:scenario_patrol/runtime.dart', null),
+    ...ctx.imports,
+  };
+  // Material and Cupertino export the widgets library.
+  if (importSet.any((i) => i.$2 == null && flutterUiLibraries.contains(i.$1))) {
+    importSet.remove(('package:flutter/widgets.dart', null));
+  }
+  final imports = importSet.toList()
+    // package: imports first, then relative ones; by URI, then prefix.
+    ..sort((a, b) {
+      final kind = (a.$1.startsWith('package:') ? 0 : 1).compareTo(
+        b.$1.startsWith('package:') ? 0 : 1,
+      );
+      if (kind != 0) return kind;
+      final uri = a.$1.compareTo(b.$1);
+      if (uri != 0) return uri;
+      return (a.$2 ?? '').compareTo(b.$2 ?? '');
+    });
   for (final (uri, prefix) in imports) {
+    if (deprecatedFlutterLibraries.contains(uri)) {
+      out.writeln('// ignore: deprecated_member_use');
+    }
     out.writeln(
       "import ${dartString(uri)}${prefix == null ? '' : ' as $prefix'};",
     );

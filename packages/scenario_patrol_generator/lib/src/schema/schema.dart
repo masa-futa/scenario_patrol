@@ -295,6 +295,17 @@ class SchemaBuilder {
               'description': msg.schemaSkip,
             },
             'given': described(ref('given'), msg.schemaGiven),
+            'examples': {
+              'type': 'array',
+              'minItems': 1,
+              'items': {
+                'type': 'object',
+                'additionalProperties': {
+                  'type': ['string', 'number'],
+                },
+              },
+              'description': msg.schemaExamples,
+            },
             'app': described(ref('app'), msg.schemaApp),
           },
           'required': const ['name', 'steps'],
@@ -380,6 +391,11 @@ class SchemaBuilder {
           'textContains': {
             'type': textTypes,
             'description': msg.schemaTextContains,
+          },
+          'type': {
+            'type': 'string',
+            'pattern': r'^[A-Za-z$][\w$]*$',
+            'description': msg.schemaType,
           },
           'within': ref('target'),
           'containing': ref('target'),

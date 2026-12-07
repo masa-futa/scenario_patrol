@@ -92,6 +92,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `tags` | | Added to the file's `tags` |
 | `skip` | | `true`, or the reason as text (`skip: waiting for the new login screen`). The scenario is not run |
 | `given` | | Presets for this scenario, applied after the file's |
+| `examples` | | Rows of values; the scenario runs once per row (see [Run one scenario with several sets of values](#run-one-scenario-with-several-sets-of-values)) |
 | `app` | | Values passed to the launch function for this scenario; they replace the file's values of the same name |
 
 ### Start from a prepared state
@@ -113,6 +114,30 @@ scenarios:
 ```
 
 Presets run before anything else in the scenario: the file's `given`, then the scenario's, then `background` and the steps. The editor and `dart run scenario_patrol steps` list the presets of your project with what each one does. Ask an engineer when you need one that is not there.
+
+### Run one scenario with several sets of values
+
+When the same steps should be checked with different values, such as each kind of wrong input on a form, write the values as rows under `examples` instead of copying the scenario. Each row becomes its own test, and `${example.column}` puts in that row's value:
+
+```yaml
+scenarios:
+  - name: "shows an error for ${example.case}"
+    examples:
+      - { case: an empty email, email: "", message: Enter your email }
+      - { case: an invalid email, email: abc, message: Enter a valid email }
+    steps:
+      - launch
+      - enterText: { target: login_email, text: "${example.email}" }
+      - tap: login_submit
+      - see: "${example.message}"
+```
+
+This makes two tests, "shows an error for an empty email" and "shows an error for an invalid email". A few rules:
+
+- Each row's test needs its own name, so put a column that differs per row in `name`, as `${example.case}` does here. Validation reports rows that give the same name.
+- Every row needs every column the scenario uses. A row that is missing one is reported at the place that uses it.
+- Values are text or numbers, used as written: they cannot contain `${...}`, so write `${env.NAME}` in the steps, not in a row. Write an empty value as `""`.
+- `${example.column}` works in `name`, `steps` and `app.args` of a scenario with `examples`, not in `background`, `teardown` or other scenarios.
 
 ### Start the app differently
 
@@ -193,11 +218,12 @@ So a button labelled `ok` or `next` (all lowercase, one word) has to be written 
 | `id` | The element with this identifier | `{ id: login_submit }` |
 | `text` | Text that is exactly this | `{ text: ok }` |
 | `textContains` | Text that contains this | `{ textContains: items in your cart }` |
+| `type` | The widget of exactly this class, not of a subclass (for engineers) | `{ type: ElevatedButton }` |
 | `within` | ... inside another element | `{ text: Delete, within: { id: cart_item } }` |
 | `containing` | The element that contains another element | `{ id: cart_item, containing: Limited set }` |
 | `index` | Which one, when several match (counting from 0) | `{ text: Delete, index: 1 }` is the second one |
 
-Start with exactly one of `id`, `text` and `textContains`, then add the others as needed:
+Start with exactly one of `id`, `text`, `textContains` and `type`, then add the others as needed:
 
 ```yaml
 # The "Delete" button in the card that shows "Limited set"
@@ -207,6 +233,8 @@ Start with exactly one of `id`, `text` and `textContains`, then add the others a
       id: cart_item
       containing: Limited set
 ```
+
+`type` names a widget class, such as `ElevatedButton` or a widget of the app, and is meant for engineers who know the app's code. It finds widgets of exactly that class: if `B` extends `A`, `type: A` does not find a `B`, so name the class the screen actually builds. If you do not, use identifiers and visible text: they describe what the user sees, and keep working when an engineer changes how a screen is built. Validation checks the name against Flutter's widgets and the classes in the app's `lib/` folder, and suggests the right spelling.
 
 ### OS screens
 
@@ -391,6 +419,8 @@ scenarios:
       - see: "${product} was added to your cart"
 ```
 
+In a scenario with `examples`, `${example.column}` puts in a value from the current row (see [Run one scenario with several sets of values](#run-one-scenario-with-several-sets-of-values)).
+
 ### Passwords and other secrets
 
 Never write a password, token or other secret in a scenario file. Write `${env.NAME}`, and pass the value when the tests run (`patrol test --dart-define=NAME=...`, usually set up in CI by an engineer). If a value is not passed, the scenario fails at once and names the missing value. The [README](../README.md#secret-values) lists what each step does to keep these values out of logs and failure messages.
@@ -429,7 +459,5 @@ These appear in [the design document](design.md) but are not in this version. Va
 
 | Planned | What it will do |
 | --- | --- |
-| `examples` | Run one scenario with several sets of values |
 | `include` | Reuse a group of steps from another file |
 | `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |
-| `type` in the detailed form | Find an element by its kind of widget |

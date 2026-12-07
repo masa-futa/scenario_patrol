@@ -238,6 +238,9 @@ class EnMessages implements Messages {
   @override
   String get schemaTextContains => 'Visible text (partial match)';
   @override
+  String get schemaType =>
+      'Widget class name (for engineers: Flutter\'s widgets / material / cupertino, or a class in the app\'s lib/)';
+  @override
   String get schemaNativeText =>
       'Visible text of OS UI (the short form is always visible text)';
   @override
@@ -269,13 +272,39 @@ class EnMessages implements Messages {
       'Strings of only lowercase letters, digits and _ are identifiers. To use "$id" as visible text, write { text: $id }.';
   @override
   String get selectorNeedsOne =>
-      'Write exactly one of id / text / textContains to specify the element.';
+      'Write exactly one of id / text / textContains / type to specify the element.';
   @override
   String selectorConflict(List<String> keys) =>
       '${keys.join(' and ')} cannot be used together. Keep one of them.';
   @override
-  String get selectorTypeNotYet =>
-      'Finding elements by type (widget type) is planned for a later version. Use id or text.';
+  String invalidTypeName(String name) =>
+      '"$name" cannot be used as a class name. Write the name of a widget class, such as ElevatedButton (type arguments and private classes starting with _ cannot be used).';
+  @override
+  String get flutterNotFound =>
+      'The flutter package was not found, so the class of type cannot be checked. Run flutter pub get in the project and try again.';
+  @override
+  String flutterUnreadable(String path, String reason) =>
+      'Could not read $path while looking for the class of type ($reason). Run flutter pub get again, then retry.';
+  @override
+  String unknownWidgetType(String name) =>
+      'The class "$name" is neither in Flutter\'s widgets / material / cupertino libraries nor in the app\'s lib/.';
+  @override
+  String get unknownWidgetTypeHint =>
+      'type can name Flutter\'s widgets / material / cupertino widgets and classes declared in the app\'s lib/. Use id for widgets from other packages.';
+  @override
+  String ambiguousWidgetType(String name, List<String> locations) =>
+      'The class "$name" is declared in more than one place, so it cannot be told which one is meant: ${locations.join(', ')}';
+  @override
+  String abstractWidgetType(String name, String location) =>
+      '"$name" is an abstract class ($location). Finding by type only matches a widget whose class is exactly the one named, so write a concrete class (for example ElevatedButton, not ButtonStyleButton).';
+  @override
+  String genericWidgetType(String name, String location) =>
+      '"$name" has type parameters ($location). Finding by type only matches the exact type, type arguments included, and type cannot write type arguments.';
+  @override
+  String widgetTypeNoPackage(String name, String location) =>
+      '"$name" is declared in the app ($location), but the package name could not be read from pubspec.yaml, so generated code cannot import it.';
+  @override
+  String get typeUseIdHint => 'Use id for this element.';
   @override
   String undefinedVariable(String name) =>
       'The variable "$name" is not defined. Add it to vars, or check its name.';
@@ -289,6 +318,30 @@ class EnMessages implements Messages {
       '"$value" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.';
   @override
   String get varValue => 'Write the values of vars as strings or numbers.';
+  @override
+  String exampleOutsideExamples(String column) =>
+      '"\${example.$column}" can only be used in the name, steps and app.args of a scenario with examples. Add examples to the scenario, or use \${name} (vars).';
+  @override
+  String exampleColumnMissing(String column, int row, int line) =>
+      'Row $row of examples (line $line) has no column "$column". Add $column to that row, or check the column name.';
+  @override
+  String get examplesEmpty =>
+      'examples has no rows. Write at least one row, or remove examples.';
+  @override
+  String exampleRowShape(int row) =>
+      'Row $row of examples is not a map of columns to values. Write it like { email: abc, message: Enter a valid email }.';
+  @override
+  String exampleValue(String column) =>
+      'Write the value of the examples column "$column" as a string or a number. Write an empty value as "".';
+  @override
+  String exampleValueVariable(String column) =>
+      'The value of the examples column "$column" cannot contain \${...}: values are used as plain text. Write \${env.NAME} in the steps instead.';
+  @override
+  String duplicateExampleName(String name) =>
+      'The test name "$name", made from an examples row, is used twice. Duplicate names cannot be told apart in --name filters or reports.';
+  @override
+  String get duplicateExampleNameHint =>
+      r'Put a column that differs per row in the scenario name (for example, name: "shows an error for ${example.case}").';
 
   @override
   String unknownCustomStep(String name, String dirs) =>
@@ -435,6 +488,9 @@ class EnMessages implements Messages {
       'Presets that an engineer wrote in Dart, applied before the app is launched: the file\'s given first, then the scenario\'s';
   @override
   String get stepsPresets => 'Presets (given:)';
+  @override
+  String get schemaExamples =>
+      r'Rows of values; each row runs as its own test. A row maps columns to values, used as ${example.column} in name, steps and app.args';
   @override
   String appProjectKey(String key) =>
       'app.$key applies to the whole project; set it under app in scenario_patrol.yaml. To start the app differently in one scenario, pass values to the launch function with app.args.';

@@ -24,3 +24,17 @@ scenarios:
       - enterText: { target: login_password, text: wrong }
       - tap: login_submit
       - see: Incorrect password
+
+  - name: "rejects ${example.case}"   # one test per row of examples
+    examples:
+      - { case: an empty email, email: "", pin: "", message: Enter your email }
+      - { case: an invalid email, email: abc, pin: "", message: "'abc' is not a valid email ($)" }
+      - case: a short PIN
+        email: user@example.com
+        pin: 123
+        message: PIN too short
+    steps:
+      - enterText: { target: login_email, text: "${example.email}" }
+      - enterText: { target: login_password, text: "${env.PASSWORD}${example.pin}" }
+      - tap: login_submit
+      - see: "${example.message}"

@@ -62,6 +62,93 @@ e2e/scenarios/app.yaml:23:13 error
   23 |       args: staging
      |             ^^^^^^^
 
+e2e/scenarios/examples.yaml:4:11 error
+  "${example.message}" can only be used in the name, steps and app.args of a scenario with examples. Add examples to the scenario, or use ${name} (vars).
+
+  3 | background:
+  4 |   - see: "${example.message}"
+    |           ^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:14:14 error
+  The identifier "login_sumbit" is not in e2e/test_ids.yaml.
+  Did you mean: login_submit
+  Strings of only lowercase letters, digits and _ are identifiers. To use "login_sumbit" as visible text, write { text: login_sumbit }.
+
+  13 |       - enterText: { target: login_email, text: "${example.email}" }
+  14 |       - tap: login_sumbit
+     |              ^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:15:15 error
+  Row 2 of examples (line 10) has no column "message". Add message to that row, or check the column name.
+
+  14 |       - tap: login_sumbit
+  15 |       - see: "${example.message}"
+     |               ^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:20:9 error
+  The test name "rejects the email", made from an examples row, is used twice. Duplicate names cannot be told apart in --name filters or reports.
+  Put a column that differs per row in the scenario name (for example, name: "shows an error for ${example.case}").
+
+  19 |       - { email: "" }
+  20 |       - { email: abc }
+     |         ^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:25:23 error
+  "${example.email}" can only be used in the name, steps and app.args of a scenario with examples. Add examples to the scenario, or use ${name} (vars).
+
+  24 | 
+  25 |   - name: "logs in as ${example.email}"
+     |                       ^^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:31:9 error
+  Row 1 of examples is not a map of columns to values. Write it like { email: abc, message: Enter a valid email }.
+
+  30 |     examples:
+  31 |       - just text
+     |         ^^^^^^^^^
+
+e2e/scenarios/examples.yaml:32:17 error
+  Write the value of the examples column "flag" as a string or a number. Write an empty value as "".
+
+  31 |       - just text
+  32 |       - { flag: true, list: [1], empty: }
+     |                 ^^^^
+
+e2e/scenarios/examples.yaml:32:29 error
+  Write the value of the examples column "list" as a string or a number. Write an empty value as "".
+
+  31 |       - just text
+  32 |       - { flag: true, list: [1], empty: }
+     |                             ^^^
+
+e2e/scenarios/examples.yaml:32:34 error
+  Write the value of the examples column "empty" as a string or a number. Write an empty value as "".
+
+  31 |       - just text
+  32 |       - { flag: true, list: [1], empty: }
+     |                                  ^^^^^
+
+e2e/scenarios/examples.yaml:34:17 error
+  The value of the examples column "case" cannot contain ${...}: values are used as plain text. Write ${env.NAME} in the steps instead.
+
+  33 |       - { case: a good row }
+  34 |       - { case: "${env.TOKEN}" }
+     |                 ^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:36:15 error
+  Row 2 of examples (line 32) has no column "case". Add case to that row, or check the column name.
+
+  35 |     steps:
+  36 |       - see: "${example.case}"
+     |               ^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:39:15 error
+  examples has no rows. Write at least one row, or remove examples.
+
+  38 |   - name: no rows
+  39 |     examples: []
+     |               ^^
+
 e2e/scenarios/gestures.yaml:7:16 error
   Write "swipe" as "key: value" pairs.
   Example: swipe: { target: photo_carousel, direction: left }
@@ -303,13 +390,6 @@ e2e/scenarios/login.yaml:21:17 error
   21 |       - launch: now
      |                 ^^^
 
-e2e/scenarios/login.yaml:24:5 error
-  "examples" is planned for v0.3 and is not available in this version.
-
-  23 |   - name: typos
-  24 |     examples:
-     |     ^^^^^^^^
-
 e2e/scenarios/native.yaml:7:20 warning
   The short form of an OS UI element is always visible text. If "agree_button" is visible text, write { text: agree_button }; if it is an Android resource ID or an iOS identifier, write { id: agree_button }.
 
@@ -484,4 +564,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-62 errors, 5 warnings
+73 errors, 5 warnings
