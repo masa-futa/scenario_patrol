@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:watcher/watcher.dart';
 
 import '../config/config.dart';
+import '../emitter/test_emitter.dart' show generatedMarker;
 import '../schema/schema.dart' show schemaPath;
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
@@ -367,10 +368,9 @@ class GenerateWatcher {
     if (path == config.idsDart || path == schemaPath) return false;
     final name = p.posix.basename(path);
     // Generated tests. Only them: the output directory may hold inputs
-    // too (`output: .`).
-    if (_under(config.output, path) && name.endsWith('_test.dart')) {
-      return false;
-    }
+    // too (`output: .`), hand-written `_test.dart` files with custom steps
+    // included.
+    if (_isGeneratedTest(config, path)) return false;
     // A directory that was created, deleted or renamed, or a parent of one
     // that did not exist.
     for (final dir in _readDirs(config)) {
@@ -387,6 +387,40 @@ class GenerateWatcher {
       return [...config.dartSearchDirs, 'lib'].any((d) => _under(d, path));
     }
     return false;
+  }
+
+  /// Whether [path] is a test `generate` writes: one that starts with the
+  /// generated header, as custom step discovery tells them apart, or, once
+  /// deleted, one that a scenario maps to. (A stale test a run deletes has
+  /// no scenario, so its deletion gives one more run, which changes
+  /// nothing.)
+  bool _isGeneratedTest(ScenarioPatrolConfig config, String path) {
+    if (!_under(config.output, path) || !path.endsWith('_test.dart')) {
+      return false;
+    }
+    final file = File(config.abs(path));
+    try {
+      if (file.existsSync()) {
+        final head = file.openSync();
+        try {
+          final bytes = head.readSync(generatedMarker.length);
+          return String.fromCharCodes(bytes) == generatedMarker;
+        } finally {
+          head.closeSync();
+        }
+      }
+    } on FileSystemException {
+      // Unreadable: discovery reports it; count it as a change.
+      return false;
+    }
+    final output = p.posix.normalize(config.output);
+    final rest = output == '.' ? path : p.posix.relative(path, from: output);
+    final base = rest.substring(0, rest.length - '_test.dart'.length);
+    return ['yaml', 'yml'].any(
+      (ext) => File(
+        config.abs(p.posix.join(config.scenarios, '$base.$ext')),
+      ).existsSync(),
+    );
   }
 
   static bool _under(String dir, String path) {

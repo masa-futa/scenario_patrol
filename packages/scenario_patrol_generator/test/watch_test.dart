@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
 import 'package:scenario_patrol_generator/src/cli/watch.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
+import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart'
+    show generatedMarker;
 import 'package:test/test.dart';
 
 void main() {
@@ -207,6 +209,11 @@ void main() {
     });
 
     test('ignores what generate writes and unrelated files', () async {
+      file('patrol_test/generated/a_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('$generatedMarker from e2e/scenarios/a.yaml\n');
+      await settle();
+      expect(runCount, 1);
       watcher
         ..changed('patrol_test/generated/a_test.dart')
         ..changed('lib/test_ids.g.dart')
@@ -270,16 +277,33 @@ void main() {
       final watcher = await start(
         config: ScenarioPatrolConfig(root: dir.path, output: '.'),
       );
+      // Generated tests: by their header, or, once deleted, by the scenario
+      // they come from.
+      file(
+        'e2e/scenarios/sample_test.dart',
+      ).writeAsStringSync('$generatedMarker from e2e/scenarios/sample.yaml\n');
       watcher.changed('e2e/scenarios/sample_test.dart');
-      watcher.changed('login_test.dart');
+      // The test of e2e/scenarios/sample.yaml, not there (yet).
+      watcher.changed('sample_test.dart');
       await settle();
       expect(runs, hasLength(1));
+      // A hand-written test with custom steps in it is an input.
+      file('patrol_test/steps/login_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// custom steps\n');
+      // (The real watchers see these files too: count runs from here.)
+      var before = runs.length;
+      watcher.changed('patrol_test/steps/login_test.dart');
+      await settle();
+      expect(runs.length, greaterThan(before));
+      before = runs.length;
       watcher.changed('e2e/scenarios/sample.yaml');
       await settle();
-      expect(runs, hasLength(2));
+      expect(runs.length, greaterThan(before));
+      before = runs.length;
       watcher.changed('patrol_test/steps/login.dart');
       await settle();
-      expect(runs, hasLength(3));
+      expect(runs.length, greaterThan(before));
     });
 
     test('a change to the app under lib/ counts', () async {
