@@ -174,6 +174,12 @@ abstract class Messages {
   String get givenValue;
   String get schemaGiven;
   String get stepsPresets;
+  String appProjectKey(String key);
+  String get appArgName;
+  String appArgValue(String name);
+  String appArgsNeedFunction(String mode);
+  String get schemaApp;
+  String get schemaAppArgs;
 
   // Commands
   String noScenarios(String dir);
@@ -592,6 +598,22 @@ class JaMessages implements Messages {
       'アプリの起動前に適用するプリセット（エンジニアが Dart で書いたもの）。ファイルの given、シナリオの given の順に適用される';
   @override
   String get stepsPresets => 'プリセット（given:）';
+  @override
+  String appProjectKey(String key) =>
+      'app.$key はプロジェクト全体の設定なので、scenario_patrol.yaml の app に書いてください。シナリオごとに起動を変えるには、app.args で起動関数に値を渡してください。';
+  @override
+  String get appArgName => 'app.args の名前は文字列（例: flavor）で書いてください。';
+  @override
+  String appArgValue(String name) =>
+      'app.args.$name は文字列・数値・true / false のどれかで書いてください。';
+  @override
+  String appArgsNeedFunction(String mode) =>
+      'app.args は起動関数に渡す値ですが、app.launch: $mode では起動関数を呼びません。scenario_patrol.yaml で app.launch: function にしてください。';
+  @override
+  String get schemaApp => 'アプリの起動のしかたをこのファイル・シナリオだけ変える';
+  @override
+  String get schemaAppArgs =>
+      r'起動関数に LaunchContext.args として渡す値（文字列・数値・true / false。${env.名前} も使える）。シナリオの値がファイルの値より優先される';
 
   @override
   String noScenarios(String dir) => '$dir にシナリオ（.yaml）がありません。';

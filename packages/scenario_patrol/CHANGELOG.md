@@ -2,6 +2,7 @@
 
 - Ship an Agent Skill for AI coding agents that write and fix scenarios: `skills/scenario-patrol-write-scenarios/SKILL.md`. Install it with `dart run skills@ get scenario_patrol`. [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md) explains how to set it up with Patrol's skills and MCP server.
 - Add `@ScenarioPreset` and `PresetContext` for presets (`given:`). `LaunchContext.expectWrapped()`, which generated tests call after the launch function, fails a scenario whose preset registered a wrapper that the launch function did not apply with `ctx.wrap(...)`.
+- `LaunchContext.args` now carries the scenario's launch arguments (`app.args`), and presets can read them as `PresetContext.args` ([#45](https://github.com/masa-futa/scenario_patrol/issues/45)).
 
 ## 0.2.0-dev.6
 

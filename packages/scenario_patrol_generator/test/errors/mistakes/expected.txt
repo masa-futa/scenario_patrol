@@ -1,3 +1,67 @@
+e2e/scenarios/app.yaml:3:3 error
+  app.locale はプロジェクト全体の設定なので、scenario_patrol.yaml の app に書いてください。シナリオごとに起動を変えるには、app.args で起動関数に値を渡してください。
+
+  2 | app:
+  3 |   locale: en
+    |   ^^^^^^
+
+e2e/scenarios/app.yaml:10:7 error
+  app に "arg" というキーはありません。
+  もしかして: args
+
+   9 |     app:
+  10 |       arg: { flavor: dev }
+     |       ^^^
+
+e2e/scenarios/app.yaml:12:18 error
+  app.args.retries は文字列・数値・true / false のどれかで書いてください。
+
+  11 |       args:
+  12 |         retries: [1, 2]
+     |                  ^^^^^^
+
+e2e/scenarios/app.yaml:13:16 error
+  app.args.offline は文字列・数値・true / false のどれかで書いてください。
+
+  12 |         retries: [1, 2]
+  13 |         offline:
+     |                ^
+
+e2e/scenarios/app.yaml:14:16 error
+  app.args.limit に .inf や .nan は使えません。有限の数値で書いてください。
+
+  13 |         offline:
+  14 |         limit: .inf
+     |                ^^^^
+
+e2e/scenarios/app.yaml:15:9 error
+  app.args の名前は文字列（例: flavor）で書いてください。
+
+  14 |         limit: .inf
+  15 |         true: yes
+     |         ^^^^
+
+e2e/scenarios/app.yaml:16:20 error
+  変数 "greting" は定義されていません。vars に追加するか、名前を確認してください。
+
+  15 |         true: yes
+  16 |         greeting: "${greting}"
+     |                    ^^^^^^^^^^
+
+e2e/scenarios/app.yaml:22:7 error
+  app.launch はプロジェクト全体の設定なので、scenario_patrol.yaml の app に書いてください。シナリオごとに起動を変えるには、app.args で起動関数に値を渡してください。
+
+  21 |     app:
+  22 |       launch: main
+     |       ^^^^^^
+
+e2e/scenarios/app.yaml:23:13 error
+  app.args は「キー: 値」の形で書いてください。
+
+  22 |       launch: main
+  23 |       args: staging
+     |             ^^^^^^^
+
 e2e/scenarios/gestures.yaml:7:16 error
   "swipe" は「キー: 値」の形で書いてください。
   例: swipe: { target: photo_carousel, direction: left }
@@ -392,4 +456,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-エラー 49 件、警告 5 件
+エラー 58 件、警告 5 件
