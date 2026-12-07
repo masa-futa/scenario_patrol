@@ -94,6 +94,8 @@ scenarios:
       'a wrong permission answer': 'permission: maybe',
       'a boolean as visible text': 'tap: true',
       'a swipe direction': 'swipe: { target: checkout, direction: diagonal }',
+      'the state as an option of see':
+          'see: { target: checkout, enabled: false }',
       'an unknown custom step': 'step: add_to_kart',
       'a missing custom step argument': 'step: { name: add_to_cart }',
       'a wrong custom step argument type':

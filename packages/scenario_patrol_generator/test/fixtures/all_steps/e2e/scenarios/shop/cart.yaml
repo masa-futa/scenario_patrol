@@ -81,6 +81,9 @@ scenarios:
           text: "Pay ${env.PRODUCT}"
       - seeText: { target: checkout, text: Pay, timeout: 5s }
       - seeText: { target: "${env.PRODUCT}", text: In stock }
+      - seeDisabled: checkout
+      - seeEnabled: { target: checkout, timeout: 5s }
+      - seeEnabled: "${env.PRODUCT}"
       - waitUntilExists: product_list
       - waitUntilExists: { target: product_list, timeout: 2s }
       - waitGone: Loading
