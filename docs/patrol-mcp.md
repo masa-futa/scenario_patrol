@@ -50,13 +50,15 @@ Generated tests come out the same for the same YAML, can be regenerated in CI, a
 
 ### The scenario_patrol skill
 
-The skill ships inside the `scenario_patrol` package (from the first release after 0.2.0-dev.6; until then, copy it from the `main` branch on GitHub as described below) at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
+The skill ships inside the `scenario_patrol` package (from the first release after 0.2.0-dev.6; until then, copy it from the `main` branch on GitHub as described below) at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. The skill describes the scenario_patrol version it ships with. The copy on `main` targets the next release after 0.2.0-dev.6 and uses features that 0.2.0-dev.6 does not have: presets (`given`), `app.args`, `examples`, `seeEnabled` / `seeDisabled` and the `type` selector. If your project uses 0.2.0-dev.6, upgrade scenario_patrol before using the skill from `main`, or tell the agent not to use these features; 0.2.0-dev.6's `validate` reports each of them as an error.
+
+Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
 
 ```bash
 dart run skills@ get scenario_patrol --agent claude
 ```
 
-`--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README; without it, the agent is detected from the project. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later. On Dart 3.10 and 3.11, run `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol --agent claude`. The `skills` command does not support older SDKs.
+`--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README. Without it, the agent is detected from the project, except GitHub Copilot, which is never detected (its `.github/` folder is used for other things): pass `--agent copilot` for it. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later. On Dart 3.10 and 3.11, run `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol --agent claude`. The `skills` command does not support older SDKs.
 
 If you cannot use the `skills` command, copy the `skills/scenario-patrol-write-scenarios` folder into your agent's skills folder (for Claude Code, `.claude/skills/`): from the package, whose location is the `rootUri` of `scenario_patrol` in `.dart_tool/package_config.json`, or from [GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills): from the tag of the version you use once a release ships the skill, and from `main` before that.
 
@@ -117,10 +119,10 @@ and in the agent's MCP configuration (`.mcp.json` at the project root for Claude
 An agent with all three asked to "add a scenario: removing the last item empties the cart":
 
 1. **Read the project.** With the scenario_patrol skill, the agent reads `scenario_patrol.yaml`, the identifier catalog and existing scenarios, and runs `dart run scenario_patrol steps` to see the steps, custom steps and presets it can use.
-2. **Write the YAML.** It adds the scenario to `e2e/scenarios/cart.yaml`, using `given: cart_has_items` if that preset exists.
+2. **Write the YAML.** It adds the scenario to `cart.yaml` in the scenario folder (`paths.scenarios` in `scenario_patrol.yaml`, `e2e/scenarios/` by default), using `given: cart_has_items` if that preset exists.
 3. **Validate.** `dart run scenario_patrol validate`, then fix what it reports until it passes. No device is needed, so this loop takes seconds.
 4. **Fill the gaps in Dart, if needed.** If no identifier, custom step or preset fits, the agent says what is missing. When the task allows changing the app or test code, it adds a `Key` and the catalog entry, or writes the custom step or preset with Patrol's `patrol-write-test` skill, and validates again.
-5. **Generate.** `dart run scenario_patrol generate` writes `patrol_test/generated/cart_test.dart`.
+5. **Generate.** `dart run scenario_patrol generate` writes `cart_test.dart` in the output folder (`paths.output`, `patrol_test/generated/` by default).
 6. **Run it.** The agent calls patrol_mcp's `run` with the generated file. Use `devices` first to pick one when several are attached.
 7. **Investigate a failure.** `status` shows the output. Each step in the generated test has a comment with its YAML line (`// cart.yaml:14  tap: remove_button`), so the agent maps the failing line back to the scenario. `screenshot` and `native-tree` show the device as it is when they are called, not necessarily at the moment of the failure: the scenario's `teardown` runs after a failed step and may have changed the screen. They are most useful to see what is on the screen now, for example an OS screen such as a permission dialog that the test left open.
 8. **Fix the YAML, not the generated test.** The agent changes the scenario (a selector that matched two elements, `notSee` where `waitGone` was needed, a missing `scrollTo`), validates, generates and runs again. If the app itself behaves differently from the scenario, it reports that instead of changing the scenario to match.

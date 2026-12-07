@@ -1,6 +1,6 @@
 ---
 name: scenario-patrol-write-scenarios
-description: Write, fix and review scenario_patrol YAML scenarios (Patrol E2E tests generated from YAML) in a Flutter project that has scenario_patrol.yaml and e2e/scenarios/. Use when asked to add or change a test scenario, to fix errors or warnings from `dart run scenario_patrol validate` or `generate`, or to explain why a generated scenario test fails. Not for hand-written Patrol tests or for custom steps written in Dart.
+description: Write, fix and review scenario_patrol YAML scenarios (Patrol E2E tests generated from YAML) in a Flutter project that has scenario_patrol.yaml and a scenario folder (e2e/scenarios/ by default). Use when asked to add or change a test scenario, to fix errors or warnings from `dart run scenario_patrol validate` or `generate`, or to explain why a generated scenario test fails. Not for hand-written Patrol tests or for custom steps written in Dart.
 ---
 
 # Writing scenario_patrol scenarios
@@ -21,8 +21,10 @@ This skill describes the scenario_patrol version it ships with. If the project's
 ```bash
 dart run scenario_patrol validate   # every mistake with file:line:column and a fix; exit 1 on errors
 dart run scenario_patrol generate   # validate, then write the tests, test_ids.g.dart and the JSON Schema
-patrol test --target patrol_test/generated/<file>_test.dart   # run one generated file on a device
+patrol test --target <paths.output>/<path>_test.dart   # run one generated file on a device
 ```
+
+A scenario file's test is at the same relative path under `paths.output` (default `patrol_test/generated`) as the YAML under `paths.scenarios`, with `_test.dart` in place of `.yaml`: `e2e/scenarios/cart/checkout.yaml` becomes `patrol_test/generated/cart/checkout_test.dart` with the defaults.
 
 - Run `validate` after every edit. Fix every error; errors stop generation. Read every warning and decide: fix it, or keep the scenario as it is when the warning describes something intended (for example a step that does nothing on one of the scenario's platforms), and say so. Do not work around a message: it names the fix.
 - If generated files are committed (`commit.tests: true`), run `generate` and commit them with the YAML; `generate --check` in CI fails otherwise.
@@ -61,6 +63,18 @@ scenarios:                        # required
 
 - Every scenario must run `launch` once (usually in `background`) and must work on its own: never rely on another scenario's state. Use a preset for a starting state.
 - `app.args` passes values to the launch function, for example to start against another backend; a scenario's values replace the file's values of the same name. Which names mean something depends on the project's launch function (`patrol_test/launch.dart`): read it, and use only names it reads. `app.launch` and `app.locale` belong in `scenario_patrol.yaml`, not in scenario files.
+- When the same steps should run with different values (each kind of wrong input), add `examples` to the scenario instead of copying it: each row becomes its own test, and `${example.column}` inserts the row's value in `name`, `steps` and `app.args`. Put a column that differs per row in `name`; every row needs every column used; row values cannot contain `${...}`.
+
+  ```yaml
+  - name: "shows an error for ${example.case}"
+    examples:
+      - { case: an empty email, email: "", message: Enter your email }
+      - { case: an invalid email, email: abc, message: Enter a valid email }
+    steps:
+      - enterText: { target: login_email, text: "${example.email}" }
+      - tap: login_submit
+      - see: "${example.message}"
+  ```
 - Keep `feature` + `name` short: on Android the full test name becomes a file name of at most 255 bytes (Japanese is 3 bytes per character). Validation warns.
 
 ## Selectors
@@ -71,13 +85,15 @@ Short form, a single string:
 - anything else (uppercase, spaces, symbols, non-ASCII) → **visible text**, matched exactly
 - a lowercase one-word label must be written as text: `tap: { text: ok }`
 
-Detailed form: start with exactly one of `id`, `text`, `textContains`, then add `within`, `containing` or `index` (from 0):
+Detailed form: start with exactly one of `id`, `text`, `textContains` (or `type`, below), then add `within`, `containing` or `index` (from 0):
 
 ```yaml
 - tap:
     text: Delete
     within: { id: cart_item, containing: Limited set }
 ```
+
+`type: ElevatedButton` finds widgets of exactly that class (not subclasses). It is for engineers who know the app's code: use it only when the user asked for it or the scenario file already does, and prefer identifiers and visible text, which keep working when a screen is rebuilt differently.
 
 Visible text is what the screen shows, never what was typed into a field. To type into or check a field, use its identifier. Prefer identifiers for text fields, icons, repeated elements and anything whose wording changes; prefer visible text for checking messages the user reads.
 
@@ -135,7 +151,7 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 
 ## Not available in this version
 
-`include`, `examples`, `repeat`, `ifVisible`, `onPlatform`, `optional` and `type` in the detailed selector form are planned but not in this version, and validation reports them. Write the steps out, or ask an engineer for a custom step.
+`include`, `repeat`, `ifVisible`, `onPlatform` and `optional` are planned but not in this version, and validation reports them. Write the steps out, or ask an engineer for a custom step.
 
 ## Running and debugging on a device
 
