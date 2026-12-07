@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Add presets ([#43](https://github.com/masa-futa/scenario_patrol/issues/43)): `given:` in a scenario file or a scenario names functions annotated with `@ScenarioPreset`, which run before the app is launched (the file's first, then the scenario's) to set up a starting state, such as a signed-in user. A preset can wrap the app with `PresetContext.wrapApp` to inject fakes. Presets are listed by `steps` and offered in editor completion. Unknown names are errors with close matches suggested, and a preset that wraps the app cannot be combined with `app.launch: main`.
+- Add launch arguments ([#45](https://github.com/masa-futa/scenario_patrol/issues/45)): `app: { args: { ... } }` in a scenario file or a scenario passes values (text, numbers, booleans, `${env.NAME}`) to the launch function as `LaunchContext.args`, the scenario's merged over the file's. `args` needs `app.launch: function`, and `app.launch` / `app.locale` stay in `scenario_patrol.yaml`; validation reports either mistake. Files without `args` or presets generate the same code as before.
 
 ## 0.2.0-dev.6
 

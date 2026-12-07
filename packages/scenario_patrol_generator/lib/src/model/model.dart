@@ -59,9 +59,20 @@ class Scenario {
     required this.skipReason,
     required this.steps,
     this.presets = const [],
+    this.args = const {},
   });
 
   final String name;
+
+  /// Arguments for the launch function (`app.args`): the file's, then the
+  /// scenario's, which win key by key. Passed as `LaunchContext.args`.
+  final Map<String, DartValue> args;
+
+  /// `--dart-define` names that [args] read.
+  Set<String> get argsEnv => {
+    for (final v in args.values)
+      if (v is DartText) ...v.env,
+  };
 
   /// Presets to apply before anything else: the file's `given`, then the
   /// scenario's.

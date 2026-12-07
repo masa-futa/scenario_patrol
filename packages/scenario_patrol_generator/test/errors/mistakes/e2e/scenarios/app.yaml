@@ -1,0 +1,25 @@
+feature: Launch arguments
+app:
+  locale: en
+  args:
+    flavor: staging
+
+scenarios:
+  - name: wrong arguments
+    app:
+      arg: { flavor: dev }
+      args:
+        retries: [1, 2]
+        offline:
+        limit: .inf
+        true: yes
+        greeting: "${greting}"
+    steps:
+      - launch
+
+  - name: arguments that are not a map
+    app:
+      launch: main
+      args: staging
+    steps:
+      - launch
