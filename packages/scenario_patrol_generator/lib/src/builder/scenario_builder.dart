@@ -50,6 +50,11 @@ class ScenarioPatrolBuilder implements Builder {
     r'$package$': [config.idsDart],
   };
 
+  /// [path] as a glob that matches only itself: `e2e/ids[1].yaml` would
+  /// otherwise match `e2e/ids1.yaml`.
+  static String _escape(String path) =>
+      path.replaceAllMapped(RegExp(r'[\\\[\]{}*?,]'), (m) => '\\${m[0]}');
+
   static String _prefix(String dir) {
     final d = p.posix.normalize(dir);
     return d == '.' ? '' : '$d/';
@@ -58,6 +63,9 @@ class ScenarioPatrolBuilder implements Builder {
   /// The last pipeline result, by the contents it was run on.
   String? _key;
   Future<GenerationResult>? _result;
+
+  /// The step that reports the problems of a result, by its key.
+  final _reporters = <String, AssetId>{};
 
   @override
   Future<void> build(BuildStep buildStep) async {
@@ -71,13 +79,19 @@ class ScenarioPatrolBuilder implements Builder {
     final msg = result.messages;
     final input = buildStep.inputId;
 
-    if (input.path == r'$package$') {
-      // Every problem is reported here, once: a scenario's own step may
-      // not run at all (`generate_for`), and its errors must still fail
-      // the build.
+    // Every problem is reported once, by the first step that runs on these
+    // contents, whichever it is: `generate_for` may leave out any step,
+    // `$package$` included, and errors must still fail the build. Every
+    // step depends on the same files, so they all run again when one
+    // changes; a step that runs again on the same contents (build_runner
+    // retries a failed one) reports again.
+    if (_reporters.putIfAbsent(key, () => input) == input) {
       for (final d in result.diags.sorted) {
         _log(d, result);
       }
+    }
+
+    if (input.path == r'$package$') {
       if (read.scenarios.isEmpty && result.files > 0) {
         log.warning(
           formatDiagnostic(
@@ -132,11 +146,12 @@ class ScenarioPatrolBuilder implements Builder {
     final c = config;
     final globs = <String>[
       configFileName,
+      'pubspec.yaml',
       'pubspec.lock',
-      c.ids,
-      '${_prefix(c.scenarios)}**.{yaml,yml}',
-      '${_prefix(c.flows)}**.{yaml,yml}',
-      for (final dir in c.dartSearchDirs) '${_prefix(dir)}**.dart',
+      _escape(c.ids),
+      '${_escape(_prefix(c.scenarios))}**.{yaml,yml}',
+      '${_escape(_prefix(c.flows))}**.{yaml,yml}',
+      for (final dir in c.dartSearchDirs) '${_escape(_prefix(dir))}**.dart',
       // The app's widget classes, for the `type` selector.
       'lib/**.dart',
     ];

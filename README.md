@@ -61,7 +61,7 @@ AI coding agents can write and fix scenarios too: install the [skill](packages/s
 
 ### Generating on save, or with build_runner
 
-`dart run scenario_patrol generate --watch` generates once, then again whenever a scenario, a flow, the identifier catalog, a custom step, preset or launch function, a Dart file under `lib/` (for the `type` selector), or `scenario_patrol.yaml` changes. Saves that come together (an editor writing several files, a `git checkout`) give one run. A run with errors prints them and leaves the files generated last time as they were; stop it with Ctrl+C.
+`dart run scenario_patrol generate --watch` generates once, then again whenever a scenario, a flow, the identifier catalog, a custom step, preset or launch function, a Dart file under `lib/` (for the `type` selector), `scenario_patrol.yaml` or `pubspec.yaml` changes. Saves that come together (an editor writing several files, a `git checkout`) give one run. A run with errors prints them and leaves the files generated last time as they were; stop it with Ctrl+C.
 
 If the project already uses [build_runner](https://pub.dev/packages/build_runner), it can generate the tests and `lib/test_ids.g.dart` with the rest of its code generation instead. Add `build_runner` to `dev_dependencies`, then enable the builder and add the folders it reads to the sources in `build.yaml` (they are outside build_runner's default sources):
 

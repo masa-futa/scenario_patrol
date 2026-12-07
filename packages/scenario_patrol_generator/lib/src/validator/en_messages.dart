@@ -658,6 +658,9 @@ class EnMessages implements Messages {
   @override
   String watchRunFailed(String reason) => 'Could not generate ($reason).';
   @override
+  String watchWatcherFailed(String dir, String reason) =>
+      'Watching $dir stopped ($reason); watching it again and generating again.';
+  @override
   String get watchStopped => 'Stopped watching.';
   @override
   String builderNoScenarioSources(String dir) =>

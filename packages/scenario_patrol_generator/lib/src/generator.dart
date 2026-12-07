@@ -166,6 +166,10 @@ GenerationResult runPipeline(
     );
   }
 
+  // Errors found so far are in shared input (the configuration, the
+  // catalog, flows, custom steps), even when a file of theirs sits among
+  // the scenarios: a partial result must not be built on them.
+  final sharedErrors = diags.hasErrors;
   final files = <ScenarioFile>[];
   for (final path in paths) {
     final content = File(config.abs(path)).readAsStringSync();
@@ -188,7 +192,7 @@ GenerationResult runPipeline(
       for (final d in diags.all)
         if (d.severity == Severity.error) d.file,
     };
-    if (!partial || !paths.toSet().containsAll(inError)) {
+    if (!partial || sharedErrors || !paths.toSet().containsAll(inError)) {
       return GenerationResult(config, diags, const {}, null, paths.length);
     }
     return GenerationResult(

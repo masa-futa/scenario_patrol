@@ -255,6 +255,7 @@ abstract class Messages {
   String watchChanged(List<String> paths);
   String get watchKept;
   String watchRunFailed(String reason);
+  String watchWatcherFailed(String dir, String reason);
   String get watchStopped;
   String builderNoScenarioSources(String dir);
   String get builderNoScenarioSourcesHint;
@@ -872,6 +873,9 @@ class JaMessages implements Messages {
   String get watchKept => 'エラーがあるため、前回生成したファイルをそのまま残しました。直して保存すると、もう一度生成します。';
   @override
   String watchRunFailed(String reason) => '生成できませんでした（$reason）。';
+  @override
+  String watchWatcherFailed(String dir, String reason) =>
+      '$dir の監視が止まったため（$reason）、監視を張り直して生成し直します。';
   @override
   String get watchStopped => '監視を終了しました。';
   @override

@@ -168,6 +168,61 @@ void main() {
     ]);
   });
 
+  test('reports errors once when the package step does not run', () async {
+    file('e2e/scenarios/checkout/pay.yaml').writeAsStringSync(
+      'feature: Pay\nscenarios:\n'
+      '  - name: pays\n    steps:\n      - launch\n      - tapp: Pay\n',
+    );
+    final logs = <LogRecord>[];
+    await testBuilder(
+      // Like `generate_for: [e2e/scenarios/**]`, which leaves out the
+      // package step (build_test always runs it otherwise).
+      _NoPackageStep(root: dir.path),
+      sources(),
+      rootPackage: 'shop',
+      outputs: {'shop|patrol_test/generated/sample_test.dart': isNotEmpty},
+      onLog: logs.add,
+    );
+    expect(logs.where((l) => l.level >= Level.SEVERE).map((l) => l.message), [
+      contains('e2e/scenarios/checkout/pay.yaml:6:9'),
+    ]);
+  });
+
+  test('a catalog path with glob characters is followed', () async {
+    file('e2e/test_ids.yaml').renameSync(p.join(dir.path, 'e2e/ids[1].yaml'));
+    file(
+      'scenario_patrol.yaml',
+    ).writeAsStringSync('paths:\n  ids: e2e/ids[1].yaml\n');
+    final builder = ScenarioPatrolBuilder(root: dir.path);
+    Future<void> buildWith(Matcher ids) => testBuilder(
+      builder,
+      sources(),
+      rootPackage: 'shop',
+      outputs: {
+        'shop|patrol_test/generated/sample_test.dart': isNotEmpty,
+        'shop|patrol_test/generated/checkout/pay_test.dart': isNotEmpty,
+        'shop|lib/test_ids.g.dart': decodedMatches(ids),
+      },
+    );
+    await buildWith(isNot(contains('startButton')));
+    file('e2e/ids[1].yaml').writeAsStringSync('home:\n  start_button: S\n');
+    await buildWith(contains('startButton'));
+  });
+
+  test('a catalog with errors among the scenarios gives no output', () {
+    file(
+      'e2e/test_ids.yaml',
+    ).renameSync(p.join(dir.path, 'e2e/scenarios/ids.yaml'));
+    file(
+      'scenario_patrol.yaml',
+    ).writeAsStringSync('paths:\n  ids: e2e/scenarios/ids.yaml\n');
+    file('e2e/scenarios/ids.yaml').writeAsStringSync('auth: [not, a, map]\n');
+    final result = runPipeline(dir.path, partial: true);
+    expect(result.ok, isFalse);
+    expect(result.ids, isNull);
+    expect(result.tests, isEmpty);
+  });
+
   test('a file name with a space is still a scenario file', () async {
     file('e2e/scenarios/bad name.yaml').writeAsStringSync('scenarios: [\n');
     final result = runPipeline(dir.path, partial: true);
@@ -189,6 +244,16 @@ void main() {
       contains(contains("are not in build_runner's sources")),
     );
   });
+}
+
+class _NoPackageStep extends ScenarioPatrolBuilder {
+  _NoPackageStep({required super.root});
+
+  @override
+  Map<String, List<String>> get buildExtensions => {
+    for (final e in super.buildExtensions.entries)
+      if (e.key != r'$package$') e.key: e.value,
+  };
 }
 
 class _Discard implements StreamConsumer<List<int>> {

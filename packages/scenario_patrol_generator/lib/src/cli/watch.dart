@@ -209,7 +209,12 @@ class GenerateWatcher {
       }
     }
 
-    for (final path in [configFileName, 'pubspec.lock', config.ids]) {
+    for (final path in [
+      configFileName,
+      'pubspec.yaml',
+      'pubspec.lock',
+      config.ids,
+    ]) {
       add(File(config.abs(path)));
     }
     for (final dir in _readDirs(config)) {
@@ -285,7 +290,7 @@ class GenerateWatcher {
       _subscriptions.add(
         watcher.events.listen(
           (e) => changed(_relative(e.path)),
-          onError: (Object _) {},
+          onError: (Object e) => watcherFailed(dir, e),
         ),
       );
       await watcher.ready;
@@ -297,10 +302,28 @@ class GenerateWatcher {
           if (e is FileSystemMoveEvent && e.destination != null) {
             changed(_relative(e.destination!));
           }
-        }, onError: (Object _) {}),
+        }, onError: (Object e) => watcherFailed(dir, e)),
       );
     }
     return true;
+  }
+
+  /// A watcher that failed sees no more changes: say so, and run again,
+  /// which sets up every watcher anew and, comparing the files with how
+  /// they were before, catches what was missed meanwhile. Called by the
+  /// file watchers; public for tests.
+  void watcherFailed(String dir, Object error) {
+    if (_stopped) return;
+    err.writeln(
+      _msg.watchWatcherFailed(
+        dir,
+        error is Exception ? _reason(error) : error.toString(),
+      ),
+    );
+    _watched = {};
+    _changed.add(dir);
+    _timer?.cancel();
+    _timer = Timer(options.debounce, _onQuiet);
   }
 
   Future<void> _unwatch() async {
@@ -333,7 +356,13 @@ class GenerateWatcher {
       _relevantFor(_config ?? ScenarioPatrolConfig(root: root), path);
 
   bool _relevantFor(ScenarioPatrolConfig config, String path) {
-    if (path == configFileName || path == 'pubspec.lock') return true;
+    // pubspec.yaml: the package name (the `type` selector's imports) and
+    // patrol's test_directory and package_name (test names).
+    if (path == configFileName ||
+        path == 'pubspec.yaml' ||
+        path == 'pubspec.lock') {
+      return true;
+    }
     if (path == config.ids) return true;
     if (path == config.idsDart || path == schemaPath) return false;
     final name = p.posix.basename(path);

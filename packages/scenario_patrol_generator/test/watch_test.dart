@@ -277,6 +277,32 @@ void main() {
       expect(runs, hasLength(2));
     });
 
+    test('pubspec.yaml counts', () async {
+      final watcher = await start();
+      watcher.changed('pubspec.yaml');
+      await settle();
+      expect(runs, hasLength(2));
+    });
+
+    test('a watcher that fails is reported and set up again', () async {
+      final err = _Capture();
+      final watcher = await start(err: IOSink(err));
+      watcher.watcherFailed(
+        'e2e/scenarios',
+        const FileSystemException('Watch failed', 'e2e/scenarios'),
+      );
+      await _waitFor(() => runs.length == 2);
+      expect(
+        err.text,
+        allOf(contains('e2e/scenarios'), contains('Watch failed')),
+      );
+      // The new watchers see changes.
+      file(
+        'e2e/scenarios/sample.yaml',
+      ).writeAsStringSync(scenarioWith('tap: Again'));
+      await _waitFor(() => runs.length == 3);
+    });
+
     test('a run that throws is reported and watching goes on', () async {
       final err = _Capture();
       final watcher = await start(
