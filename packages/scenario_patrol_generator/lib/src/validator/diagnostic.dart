@@ -38,6 +38,9 @@ class Diagnostic {
 }
 
 /// Collects every [Diagnostic]; validation never stops at the first one.
+///
+/// The same problem at the same place is kept once: the steps of a scenario
+/// with `examples` are checked once per row.
 class Diagnostics {
   final List<Diagnostic> all = [];
 
@@ -52,7 +55,7 @@ class Diagnostics {
     String? path,
     String? hint,
     List<String> suggestions = const [],
-  }) => all.add(
+  }) => _add(
     Diagnostic(
       Severity.error,
       message,
@@ -69,7 +72,7 @@ class Diagnostics {
     String? path,
     String? hint,
     List<String> suggestions = const [],
-  }) => all.add(
+  }) => _add(
     Diagnostic(
       Severity.warning,
       message,
@@ -81,6 +84,19 @@ class Diagnostics {
   );
 
   void addAll(Diagnostics other) => all.addAll(other.all);
+
+  void _add(Diagnostic d) {
+    final repeated = all.any(
+      (o) =>
+          o.severity == d.severity &&
+          o.message == d.message &&
+          o.path == d.path &&
+          o.span?.sourceUrl == d.span?.sourceUrl &&
+          o.span?.start.offset == d.span?.start.offset &&
+          o.span?.end.offset == d.span?.end.offset,
+    );
+    if (!repeated) all.add(d);
+  }
 
   /// Diagnostics ordered by file, line and column, so output is stable.
   List<Diagnostic> get sorted {

@@ -122,6 +122,17 @@ scenarios:
       });
     }
 
+    test('examples that are not rows of text or numbers', () {
+      String withExamples(String examples) =>
+          'feature: F\nscenarios:\n  - name: s\n    examples: $examples\n'
+          '    steps: [launch]\n';
+      expect(errorsOf(schema, withExamples('[{ a: 1, b: x }]')), isEmpty);
+      expect(errorsOf(schema, withExamples('[]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[just text]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[{ a: true }]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[{ a: [1] }]')), isNotEmpty);
+    });
+
     test('app keys other than args, and args that are not values', () {
       String app(String value) =>
           'feature: F\napp: $value\nscenarios:\n  - name: s\n    steps: [launch]\n';

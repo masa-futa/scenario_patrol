@@ -308,6 +308,30 @@ class EnMessages implements Messages {
       '"$value" is not a duration. Write it with a unit, such as 500ms / 10s / 2m.';
   @override
   String get varValue => 'Write the values of vars as strings or numbers.';
+  @override
+  String exampleOutsideExamples(String column) =>
+      '"\${example.$column}" can only be used in the name, steps and app.args of a scenario with examples. Add examples to the scenario, or use \${name} (vars).';
+  @override
+  String exampleColumnMissing(String column, int row, int line) =>
+      'Row $row of examples (line $line) has no column "$column". Add $column to that row, or check the column name.';
+  @override
+  String get examplesEmpty =>
+      'examples has no rows. Write at least one row, or remove examples.';
+  @override
+  String exampleRowShape(int row) =>
+      'Row $row of examples is not a map of columns to values. Write it like { email: abc, message: Enter a valid email }.';
+  @override
+  String exampleValue(String column) =>
+      'Write the value of the examples column "$column" as a string or a number. Write an empty value as "".';
+  @override
+  String exampleValueVariable(String column) =>
+      'The value of the examples column "$column" cannot contain \${...}: values are used as plain text. Write \${env.NAME} in the steps instead.';
+  @override
+  String duplicateExampleName(String name) =>
+      'The test name "$name", made from an examples row, is used twice. Duplicate names cannot be told apart in --name filters or reports.';
+  @override
+  String get duplicateExampleNameHint =>
+      r'Put a column that differs per row in the scenario name (for example, name: "shows an error for ${example.case}").';
 
   @override
   String unknownCustomStep(String name, String dirs) =>
@@ -454,6 +478,9 @@ class EnMessages implements Messages {
       'Presets that an engineer wrote in Dart, applied before the app is launched: the file\'s given first, then the scenario\'s';
   @override
   String get stepsPresets => 'Presets (given:)';
+  @override
+  String get schemaExamples =>
+      r'Rows of values; each row runs as its own test. A row maps columns to values, used as ${example.column} in name, steps and app.args';
   @override
   String appProjectKey(String key) =>
       'app.$key applies to the whole project; set it under app in scenario_patrol.yaml. To start the app differently in one scenario, pass values to the launch function with app.args.';
