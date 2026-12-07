@@ -53,13 +53,27 @@ e2e/scenarios/gestures.yaml:14:38 error
   "see" には "enabled" を書けません。押せる状態かどうかは、seeEnabled（押せる）か seeDisabled（押せない・グレーアウト）で確かめてください。例: seeDisabled: reset_button
 
   13 |       - seeText: { target: login_submit }
-  14 |       - see: { target: login_submit, enabled: false }
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
      |                                      ^^^^^^^
+
+e2e/scenarios/gestures.yaml:14:54 error
+  "see" には "disabled" を書けません。押せる状態かどうかは、seeEnabled（押せる）か seeDisabled（押せない・グレーアウト）で確かめてください。例: seeDisabled: reset_button
+
+  13 |       - seeText: { target: login_submit }
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
+     |                                                      ^^^^^^^^
+
+e2e/scenarios/gestures.yaml:14:70 error
+  "see" に "wait" というキーはありません。
+
+  13 |       - seeText: { target: login_submit }
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
+     |                                                                      ^^^^
 
 e2e/scenarios/gestures.yaml:15:46 error
   "seeDisabled" に "wait" というキーはありません。
 
-  14 |       - see: { target: login_submit, enabled: false }
+  14 |       - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
   15 |       - seeDisabled: { target: login_submit, wait: 5s }
      |                                              ^^^^
 
@@ -406,4 +420,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-エラー 51 件、警告 5 件
+エラー 53 件、警告 5 件

@@ -11,7 +11,7 @@ scenarios:
       - seeCount: login_submit
       - seeCount: { target: login_submit, count: many }
       - seeText: { target: login_submit }
-      - see: { target: login_submit, enabled: false }
+      - see: { target: login_submit, enabled: false, disabled: true, wait: 5s }
       - seeDisabled: { target: login_submit, wait: 5s }
       - pump: soon
       - screenshot: home

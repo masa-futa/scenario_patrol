@@ -187,6 +187,36 @@ void main() {
     await expectEnabled($(#reset), timeout: const Duration(seconds: 2));
   });
 
+  patrolWidgetTest('does not pass once the element is off screen', ($) async {
+    var moved = false;
+    late StateSetter setState;
+    await $.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, set) {
+            setState = set;
+            // Enabled only once it has moved off screen.
+            return Transform.translate(
+              offset: Offset(moved ? 5000 : 0, 0),
+              child: ElevatedButton(
+                key: const Key('reset'),
+                onPressed: moved ? () {} : null,
+                child: const Text('Reset'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      setState(() => moved = true);
+    });
+    final message = await _failureMessage(
+      () => expectEnabled($(#reset), timeout: const Duration(seconds: 1)),
+    );
+    expect(message, contains('was no longer visible'));
+  });
+
   patrolWidgetTest('says when the element has no state', ($) async {
     await $.pumpWidget(_app(const Text('Hello', key: Key('hello'))));
     final message = await _failureMessage(

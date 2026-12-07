@@ -19,18 +19,25 @@ class SeeDefinition extends StepDefinition {
 
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
-    // A writer may guess that the state is an option of `see`.
+    // A writer may guess that the state is an option of `see`. Name the
+    // steps for it, and let the target check report the other keys.
+    const stateKeys = ['enabled', 'disabled'];
+    var stateKey = false;
     if (value case final YamlMap map) {
       for (final key in map.nodes.keys) {
         final name = (key as YamlNode).value;
-        if (name == 'enabled' || name == 'disabled') {
+        if (stateKeys.contains(name)) {
           ctx.diags.error(ctx.msg.seeEnabledOption('$name'), span: spanOf(key));
-          return null;
+          stateKey = true;
         }
       }
     }
-    final target = ctx.target(value!, name, params: const ['timeout']);
-    if (target == null) return null;
+    final target = ctx.target(
+      value!,
+      name,
+      params: ['timeout', if (stateKey) ...stateKeys],
+    );
+    if (target == null || stateKey) return null;
     final args = ctx.patrolParams(target.$2);
     if (args == null) return null;
     return SeeStep(target.$1, args);

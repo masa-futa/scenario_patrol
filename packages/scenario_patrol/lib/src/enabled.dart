@@ -42,15 +42,25 @@ Future<void> _expectEnabledState(
   try {
     await $.pump();
     bool? state;
+    var visible = true;
     while (true) {
-      final found = finder.evaluate();
-      state = found.isEmpty ? null : enabledStateOf(found.first);
+      // Only a visible match counts, as for `see`: the element may move
+      // off screen while the step waits.
+      final found = finder.hitTestable().evaluate();
+      visible = found.isNotEmpty;
+      state = visible ? enabledStateOf(found.first) : null;
       if (state == enabled) return;
       if (clock.now().isAfter(end)) break;
       await $.pump(const Duration(milliseconds: 100));
     }
     final want = enabled ? 'enabled' : 'disabled';
     final ms = limit.inMilliseconds;
+    if (!visible) {
+      fail(
+        '$finder was no longer visible after $ms ms, so it could not be '
+        'checked for being $want.',
+      );
+    }
     if (state == null) {
       fail(
         '$finder has no enabled or disabled state, so it cannot be checked '
