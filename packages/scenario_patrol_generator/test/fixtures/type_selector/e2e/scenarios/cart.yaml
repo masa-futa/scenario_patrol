@@ -1,0 +1,14 @@
+feature: Cart
+background:
+  - launch
+scenarios:
+  - name: finds elements by widget type
+    steps:
+      - see: { type: CartPage }
+      - tap: { type: ElevatedButton }
+      - tap: { type: CupertinoButton, index: 1 }
+      - see: { type: ProductCard, within: { id: cart_list }, index: 0 }
+      - tap: { type: ListTile, containing: { text: Apples }, index: 1 }
+      - see: { text: Sale, within: { type: SaleBadge } }
+      - enterText: { target: { type: TextField }, text: Hello }
+      - seeCount: { target: { type: ProductCard }, count: 2 }

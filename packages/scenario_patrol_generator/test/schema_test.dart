@@ -32,6 +32,7 @@ void main() {
       'login',
       'launch_main',
       'launch_widget',
+      'type_selector',
     ])
       p.join('test', 'fixtures', name),
     p.join('..', '..', 'example'),
@@ -109,6 +110,7 @@ scenarios:
           'platform: { setMockLocation: { latitude: 1 } }',
       'an unknown native selector field':
           'nativeTap: { android: { resourceNam: x } }',
+      'type arguments in a type selector': 'see: { type: "List<int>" }',
     };
     for (final MapEntry(:key, :value) in cases.entries) {
       test(key, () {

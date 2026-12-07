@@ -1,0 +1,47 @@
+e2e/scenarios/cart.yaml:6:22 error
+  クラス "ElevatedButon" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。
+  もしかして: ElevatedButton
+  type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。
+
+  5 |       - launch
+  6 |       - tap: { type: ElevatedButon }
+    |                      ^^^^^^^^^^^^^^
+
+e2e/scenarios/cart.yaml:7:22 error
+  "BaseCard" は抽象クラスです（lib/widgets/cards.dart:3）。型による指定はウィジェットの実際のクラスと完全に一致するものだけを探すので、具体的なクラス（たとえば ButtonStyleButton ではなく ElevatedButton）を書いてください。
+
+  6 |       - tap: { type: ElevatedButon }
+  7 |       - see: { type: BaseCard }
+    |                      ^^^^^^^^^
+
+e2e/scenarios/cart.yaml:8:22 error
+  "ItemList" は型引数を持つクラスです（lib/widgets/cards.dart:7）。型による指定は型引数まで一致するものだけを探しますが、type には型引数を書けません。
+  この要素は id で指定してください。
+
+  7 |       - see: { type: BaseCard }
+  8 |       - see: { type: ItemList }
+    |                      ^^^^^^^^^
+
+e2e/scenarios/cart.yaml:9:22 error
+  "ItemList<String>" はクラス名として使えません。ElevatedButton のようにウィジェットのクラス名を書いてください（型引数と _ で始まる非公開のクラスは使えません）。
+
+  8 |       - see: { type: ItemList }
+  9 |       - see: { type: "ItemList<String>" }
+    |                      ^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/cart.yaml:10:22 error
+  クラス "PriceTag" は複数の場所で宣言されていて、どれか決められません: lib/widgets/cards.dart:14, lib/widgets/tags.dart:3
+  この要素は id で指定してください。
+
+   9 |       - see: { type: "ItemList<String>" }
+  10 |       - see: { type: PriceTag, within: { id: cart_list } }
+     |                      ^^^^^^^^
+
+e2e/scenarios/cart.yaml:11:14 error
+  text と type は同時に書けません。どれか 1 つにしてください。
+
+  10 |       - see: { type: PriceTag, within: { id: cart_list } }
+  11 |       - tap: { type: ElevatedButton, text: Buy }
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+エラー 6 件、警告 0 件

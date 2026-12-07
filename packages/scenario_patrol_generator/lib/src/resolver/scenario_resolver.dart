@@ -21,6 +21,7 @@ import 'id_catalog.dart';
 import 'patrol_api.dart';
 import 'test_names.dart';
 import 'values.dart';
+import 'widget_types.dart';
 
 /// A test made from a scenario: [at] is where its name comes from.
 typedef _Test = ({Scenario scenario, YamlNode at, bool fromExample});
@@ -37,7 +38,9 @@ class ScenarioResolver {
     required this.patrol,
     this.testNames,
     FlowLibrary? flows,
-  }) : flows = flows ?? FlowLibrary.empty();
+    WidgetTypeSource? widgetTypes,
+  }) : flows = flows ?? FlowLibrary.empty(),
+       widgetTypes = widgetTypes ?? WidgetTypeSource.forProject(config.root);
 
   final ScenarioPatrolConfig config;
   final IdCatalog catalog;
@@ -51,6 +54,9 @@ class ScenarioResolver {
 
   /// Names of flows included by some scenario file read so far.
   final Set<String> includedFlows = {};
+
+  /// The classes the `type` selector can name, read on first use.
+  final WidgetTypeSource widgetTypes;
 
   /// Reports names too long for Android; null skips the check.
   final AndroidTestNames? testNames;
@@ -709,6 +715,7 @@ class ScenarioResolver {
         platforms: platforms,
         patrol: patrol,
         flows: flows,
+        widgetTypes: widgetTypes,
       );
 
   Set<Platform>? _platforms(YamlNode? node, ValueReader read) {

@@ -5,13 +5,6 @@ e2e/scenarios/home.yaml:7:9 warning
   7 |       - permission: allow
     |         ^^^^^^^^^^^^^^^^^
 
-e2e/scenarios/home.yaml:8:22 error
-  type（ウィジェットの型）による指定は今後のバージョンで対応予定です。id か text を使ってください。
-
-  7 |       - permission: allow
-  8 |       - see: { type: ElevatedButton }
-    |                      ^^^^^^^^^^^^^^^
-
 e2e/scenarios/home.yaml:9:9 error
   "tap" には値が必要です。例: tap: login_submit
 
@@ -90,4 +83,4 @@ scenario_patrol.yaml:8:1 error
   8 | defaults:
     | ^^^^^^^^
 
-エラー 12 件、警告 1 件
+エラー 11 件、警告 1 件
