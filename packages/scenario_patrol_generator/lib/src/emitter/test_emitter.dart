@@ -132,6 +132,9 @@ String emitTestFile(
     }
     if (!file.config.isEmpty) args.add('config: _config');
 
+    if (scenario.example != null) {
+      body.writeln('// example: ${_line(scenario.example!)}');
+    }
     if (scenario.skipReason != null) {
       body.writeln('// skip: ${_line(scenario.skipReason!)}');
     }

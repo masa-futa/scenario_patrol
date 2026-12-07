@@ -72,6 +72,167 @@ void main() {
     });
   });
 
+  group('examples (#42)', () {
+    ValueReader rowReader(Map<String, String> values) =>
+        reader().withExample(ExampleRow(values, number: 2, line: 7));
+
+    test('expands a column of the current row', () {
+      final text = rowReader({
+        'email': 'abc',
+      }).text(loadYamlNode(r'"to ${example.email}"'), 't');
+      expect(text!.toDart(ctx), "'to abc'");
+    });
+
+    test('a value is plain text, not a variable or Dart', () {
+      final text = rowReader({
+        'v': r"it's ${env.X} $1",
+      }).text(loadYamlNode(r'"${example.v}"'), 't');
+      expect(text!.toDart(ctx), r"'it\'s \${env.X} \$1'");
+      expect(text.env, isEmpty);
+    });
+
+    test('a column can have any name a row can have', () {
+      final text = rowReader({
+        'ケース': '空のメール',
+      }).text(loadYamlNode(r'"${example.ケース}"'), 't');
+      expect(text!.toDart(ctx), "'空のメール'");
+    });
+
+    test('a name expands columns and keeps other text as written', () {
+      final name = rowReader({
+        'case': 'an empty email',
+      }).name(loadYamlNode(r'"${example.case} (${greeting})"'), 'name');
+      expect(name, r'an empty email (${greeting})');
+    });
+
+    test('reports a column missing from the row, with close matches', () {
+      final r = rowReader({'message': 'Hi'});
+      expect(r.text(loadYamlNode(r'"${example.mesage}"'), 't'), isNull);
+      final d = r.diags.all.single;
+      expect(
+        d.message,
+        const JaMessages().exampleColumnMissing('mesage', 2, 7),
+      );
+      expect(d.suggestions, ['message']);
+    });
+
+    test('reports a column used outside a scenario with examples', () {
+      final r = reader();
+      expect(r.name(loadYamlNode(r'"${example.case}"'), 'name'), isNull);
+      expect(
+        r.diags.all.single.message,
+        const JaMessages().exampleOutsideExamples('case'),
+      );
+    });
+
+    group('in a project', () {
+      late Directory dir;
+
+      setUp(() async {
+        dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+        File(
+          p.join(dir.path, 'pubspec.yaml'),
+        ).writeAsStringSync('name: shop\n');
+        await runCli(
+          ['init'],
+          root: dir.path,
+          out: IOSink(_Discard()),
+          err: IOSink(_Discard()),
+        );
+      });
+      tearDown(() => dir.deleteSync(recursive: true));
+
+      GenerationResult run(String yaml) {
+        File(
+          p.join(dir.path, 'e2e', 'scenarios', 'rows.yaml'),
+        ).writeAsStringSync(yaml);
+        return runPipeline(dir.path);
+      }
+
+      test('makes one test per row', () {
+        final result = run(r'''
+feature: Rows
+scenarios:
+  - name: "says ${example.word}"
+    examples:
+      - { word: hello }
+      - { word: 42 }
+    steps:
+      - launch
+      - see: "${example.word}"
+''');
+        expect(
+          result.ok,
+          isTrue,
+          reason: '${result.diags.all.map((d) => d.message)}',
+        );
+        final code = result.tests['patrol_test/generated/rows_test.dart']!;
+        expect(code, contains("'says hello'"));
+        expect(code, contains("'says 42'"));
+        expect(code, contains("shownText('hello')"));
+        expect(code, contains("shownText('42')"));
+        expect(code, contains('// example: rows.yaml:5  { word: hello }'));
+      });
+
+      test('app.args of the scenario can use the row', () {
+        final result = run(r'''
+feature: Rows
+scenarios:
+  - name: "starts on ${example.flavor}"
+    examples:
+      - { flavor: dev }
+      - { flavor: staging }
+    app:
+      args: { flavor: "${example.flavor}" }
+    steps:
+      - launch
+''');
+        expect(
+          result.ok,
+          isTrue,
+          reason: '${result.diags.all.map((d) => d.message)}',
+        );
+        final code = result.tests['patrol_test/generated/rows_test.dart']!;
+        expect(code, contains("'flavor': 'dev'"));
+        expect(code, contains("'flavor': 'staging'"));
+      });
+
+      test('reports a mistake in the steps once, not once per row', () {
+        final result = run(r'''
+feature: Rows
+scenarios:
+  - name: "says ${example.word}"
+    examples:
+      - { word: hello }
+      - { word: bye }
+    steps:
+      - launch
+      - taps: x
+''');
+        expect(result.diags.errorCount, 1);
+      });
+
+      test('names made from rows must differ', () {
+        final result = run(r'''
+feature: Rows
+scenarios:
+  - name: says a word
+    examples:
+      - { word: hello }
+      - { word: bye }
+    steps:
+      - launch
+''');
+        final d = result.diags.all.single;
+        expect(
+          d.message,
+          const JaMessages().duplicateExampleName('says a word'),
+        );
+        expect(d.span!.start.line + 1, 6);
+      });
+    });
+  });
+
   group('YAML preflight', () {
     List<String> check(String yaml) {
       final diags = Diagnostics();
@@ -831,6 +992,20 @@ scenarios:
     steps:
       - launch
   - name: $ran
+    steps:
+      - launch
+''');
+      expect(found, [ja.testNameTooLong(266, androidTestFileNameLimit)]);
+    });
+
+    test('checks the names made from examples (#42)', () {
+      final found = warnings('''
+feature: $feature
+scenarios:
+  - name: "\${example.name}"
+    examples:
+      - { name: $crashed }
+      - { name: $ran }
     steps:
       - launch
 ''');

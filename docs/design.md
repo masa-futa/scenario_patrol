@@ -204,6 +204,14 @@ scenarios:
 
 Each row becomes its own `patrolTest`. Duplicate test names after expansion are a validation error, because they could not be told apart in `--name` filters or reports.
 
+- A row is a map of column → value. Values are plain text or numbers, like `vars`: they are expanded at generation time and cannot contain `${...}` themselves. Write an empty value as `""`
+- `${example.column}` works in the scenario's `name`, and anywhere in its `steps` and `app.args` that `${name}` works. In the name, other `${...}` are kept as written
+- Column names are free-form (`${example.ケース}` works)
+- Validation: `examples` must be a non-empty list of maps; a value that is not text or a number or that contains `${`, a column a row does not have (reported per row, at the `${example...}` that uses it, with close matches) and `${example...}` outside a scenario with `examples` (including `background` and `teardown`) are errors
+- Rows that cannot be read are left out of the check, so the remaining rows are still checked for missing columns. The steps are checked once per row; a problem that does not depend on the row is reported once
+- The Android test-name length check (#32) applies to each expanded name, and points at the row
+- The generated test carries a `// example: file:line  { ... }` comment naming its row
+
 ### Sub-flows (include)
 
 ```yaml

@@ -110,6 +110,15 @@ abstract class Messages {
   String invalidVariable(String expression);
   String invalidDuration(String value);
   String get varValue;
+  String exampleOutsideExamples(String column);
+  String exampleColumnMissing(String column, int row, int line);
+  String get examplesEmpty;
+  String exampleRowShape(int row);
+  String exampleValue(String column);
+  String exampleValueVariable(String column);
+  String duplicateExampleName(String name);
+  String get duplicateExampleNameHint;
+  String get schemaExamples;
 
   // Custom steps
   String unknownCustomStep(String name, String dirs);
@@ -469,6 +478,29 @@ class JaMessages implements Messages {
       '"$value" は時間として読めません。500ms / 10s / 2m のように単位を付けて書いてください。';
   @override
   String get varValue => 'vars の値は文字列か数値で書いてください。';
+  @override
+  String exampleOutsideExamples(String column) =>
+      '"\${example.$column}" は examples のあるシナリオの name・steps・app.args でだけ使えます。シナリオに examples を書くか、\${名前}（vars）を使ってください。';
+  @override
+  String exampleColumnMissing(String column, int row, int line) =>
+      'examples の $row 行目（$line 行）に列 "$column" がありません。その行に $column を書くか、列の名前を確認してください。';
+  @override
+  String get examplesEmpty => 'examples に行がありません。1 行以上書くか、examples を消してください。';
+  @override
+  String exampleRowShape(int row) =>
+      'examples の $row 行目が「列: 値」の形になっていません。{ email: abc, message: エラー } のように書いてください。';
+  @override
+  String exampleValue(String column) =>
+      'examples の列 "$column" の値は文字列か数値で書いてください。空の値は "" と書きます。';
+  @override
+  String exampleValueVariable(String column) =>
+      'examples の列 "$column" の値に \${...} は書けません。値はそのままの文字として使われます。env の値は steps に直接 \${env.名前} と書いてください。';
+  @override
+  String duplicateExampleName(String name) =>
+      'examples の行から作ったテスト名 "$name" が重複しています。同じ名前だと --name での絞り込みやレポートで区別できません。';
+  @override
+  String get duplicateExampleNameHint =>
+      r'行ごとに違う列をシナリオの name に入れてください（例: name: "${example.case} のときエラーになる"）。';
 
   @override
   String unknownCustomStep(String name, String dirs) =>
@@ -604,6 +636,9 @@ class JaMessages implements Messages {
       'アプリの起動前に適用するプリセット（エンジニアが Dart で書いたもの）。ファイルの given、シナリオの given の順に適用される';
   @override
   String get stepsPresets => 'プリセット（given:）';
+  @override
+  String get schemaExamples =>
+      r'行ごとに別のテストとして実行する値の一覧。各行は「列: 値」の形で、name・steps・app.args で ${example.列} として使う';
   @override
   String appProjectKey(String key) =>
       'app.$key はプロジェクト全体の設定なので、scenario_patrol.yaml の app に書いてください。シナリオごとに起動を変えるには、app.args で起動関数に値を渡してください。';

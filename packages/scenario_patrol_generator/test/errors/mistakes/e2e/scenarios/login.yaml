@@ -19,9 +19,3 @@ scenarios:
       - tap: { text: Delete, id: login_submit }
       - scrollTo: { target: cart_list, maxScrolls: many }
       - launch: now
-
-  - name: typos
-    examples:
-      - { case: a }
-    steps:
-      - launch
