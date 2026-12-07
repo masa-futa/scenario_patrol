@@ -174,6 +174,7 @@ class ScenarioResolver {
     final sharedCtx = _context(
       read,
       _unionPlatforms([for (final s in scenarios) s.platforms], filePlatforms),
+      source,
     );
     final background = top.nodes['background'] == null
         ? <StepCall>[]
@@ -182,10 +183,10 @@ class ScenarioResolver {
         ? <StepCall>[]
         : _steps(top.nodes['teardown']!, 'teardown', sharedCtx, source);
 
-    _warnUnrestoredSettings([
-      ...background,
-      for (final s in scenarios) ...s.steps,
-    ], teardown);
+    _warnUnrestoredSettings(
+      withNested([...background, for (final s in scenarios) ...s.steps]),
+      withNested(teardown),
+    );
 
     if (diags.errorCount > errorsBefore || feature == null) return null;
     return ScenarioFile(
@@ -207,7 +208,10 @@ class ScenarioResolver {
   /// `platform: enableWifi` and the like change the device, and the change
   /// stays for every later test on it, even after a failure. Warns once per
   /// method when the file's `teardown` does not set that setting again.
-  void _warnUnrestoredSettings(List<StepCall> steps, List<StepCall> teardown) {
+  void _warnUnrestoredSettings(
+    Iterable<StepCall> steps,
+    Iterable<StepCall> teardown,
+  ) {
     // Without a `platform:` step there is nothing to check, and the patrol
     // source is not read (a `platform:` step has already read it).
     if (!steps.any((call) => call.step is PlatformStep)) return;
@@ -390,7 +394,7 @@ class ScenarioResolver {
           : _steps(
               map.nodes['steps']!,
               'steps',
-              _context(rowRead, platforms),
+              _context(rowRead, platforms, source),
               source,
             );
       final args = map.nodes['app'] == null
@@ -566,16 +570,20 @@ class ScenarioResolver {
     return {for (final p in each) ...p!};
   }
 
-  StepContext _context(ValueReader read, Set<Platform>? platforms) =>
-      StepContext(
-        read: read,
-        catalog: catalog,
-        dart: dart,
-        config: config,
-        platforms: platforms,
-        patrol: patrol,
-        widgetTypes: widgetTypes,
-      );
+  StepContext _context(
+    ValueReader read,
+    Set<Platform>? platforms,
+    YamlSource source,
+  ) => StepContext(
+    read: read,
+    catalog: catalog,
+    dart: dart,
+    config: config,
+    platforms: platforms,
+    patrol: patrol,
+    widgetTypes: widgetTypes,
+    resolveSteps: (node, what, ctx) => _steps(node, what, ctx, source),
+  );
 
   Set<Platform>? _platforms(YamlNode? node, ValueReader read) {
     if (node == null) return null;
@@ -661,11 +669,12 @@ class ScenarioResolver {
     }
     final step = definition.resolve(value, node, ctx);
     if (step == null) return null;
+    final location =
+        '${p.posix.basename(source.path)}:${node.span.start.line + 1}';
     return StepCall(
       line: node.span.start.line + 1,
-      source:
-          '${p.posix.basename(source.path)}:${node.span.start.line + 1}'
-          '  ${_oneLine(node)}',
+      location: location,
+      source: '$location  ${_oneLine(node)}',
       step: step,
       env: step.env,
       span: spanOf(node),

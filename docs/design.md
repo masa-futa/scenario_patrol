@@ -504,9 +504,11 @@ Native actions without an alias are called by writing the `$.platform` method na
 | `include: { flow, ...args }` | Call a sub-flow | Call to the generated function | v0.3 |
 | `step: name` / `step: { name, ...args }` | Call a custom step | Call to the engineer's Dart function | MVP |
 | `repeat: { times, steps }` | Repeat | `for` loop | v0.3 |
-| `ifVisible: { target, then, else }` | Run if visible now (does not wait) | `if (T.visible) { ... }` | v0.3 |
-| `onPlatform: { android: [...], ios: [...], web: [...], macos: [...] }` | Branch per platform | `switch (currentScenarioPlatform()) { ... }` (runtime helper built on Patrol's `patrolTargetPlatform`; `defaultTargetPlatform` reports the host OS on web, and `dart:io`'s `Platform` is unavailable there) | v0.3 |
-| `optional: [...]` | Continue on failure | `try { ... } catch (_) {}` plus a log | v0.3 |
+| `ifVisible: { target, then, else }` | Run if visible now (does not wait); `else` is optional | `if (T.visible) { ... } else { ... }` | v0.3 |
+| `onPlatform: { android: [...], ios: [...], web: [...], macos: [...] }` | Branch per platform; does nothing on a platform without a key | `await onPlatform(android: () async { ... }, ...)` (runtime helper built on Patrol's `patrolTargetPlatform`, like `platforms:`; `defaultTargetPlatform` reports the host OS on web, and `dart:io`'s `Platform` is unavailable there) | v0.3 |
+| `optional: [...]` | Continue on failure: the remaining nested steps are skipped and a line naming the `optional` step's `file:line`, the nested step that failed (its `file:line`) and the error goes to the Patrol log | `await runOptional($.log, 'file.yaml:12', (optionalAt) async { optionalAt('file.yaml:13'); ... })` (runtime helper; `try` / `catch` plus the log; each nested step, at any depth, passes its location before it runs) | v0.3 |
+
+The steps nested in these four are validated like any other steps, at any depth, and the generated code keeps the YAML comment above each. Under an `onPlatform` key they are validated as if `platforms` were that platform alone (native steps under `android` / `ios`, Android-only steps under `android`, ...); a key for a platform the scenario's `platforms` excludes is a warning, as its steps never run. A nested step that could print a `--dart-define` value on failure runs through `hideSecrets` as at the top level, so the error `optional` logs does not show the value. `ifVisible` reads `visible` once, which looks at the current frame and never throws, so its target needs no `hideSecrets`.
 
 iOS foldable simulator actions, `$.platform.web` (added in 4.0) and `$.platform.macos` (added in 4.11) work in Patrol, but their APIs are still changing, so we will consider them after 1.0. Until then, scenarios with `web` or `macos` in `platforms` can only use Flutter actions and assertions.
 

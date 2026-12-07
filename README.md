@@ -66,6 +66,7 @@ AI coding agents can write and fix scenarios too: install the [skill](packages/s
 | Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
 | Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
 | Recording | `screenshot`, `log` |
+| Control flow | `repeat: { times, steps }`, `ifVisible: { target, then, else }` (checks now, does not wait), `onPlatform: { android, ios, web, macos }`, `optional` (continues after a failure, with a log line) |
 | Custom | `step` for custom steps written in Dart, and `given:` (file or scenario) for presets that set up a starting state before the app is launched |
 
 Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).

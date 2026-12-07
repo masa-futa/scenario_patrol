@@ -163,6 +163,42 @@ scenarios:
           wait: 1500ms
           sizes: [S, M]
 
+  - name: control flow
+    steps:
+      - repeat:
+          times: 3
+          steps:
+            - tap: { id: item_card, index: 0 }
+            - see: "${env.PRODUCT}"
+      - ifVisible:
+          target: { textContains: Sale }
+          then:
+            - seeEnabled: checkout
+            - tap: checkout
+          else:
+            - seeDisabled: checkout
+            - log: No sale today
+      - ifVisible: { target: "${env.PRODUCT}", then: [tap: checkout] }
+      - optional:
+          - seeEnabled: "${env.PRODUCT}"
+          - tap: Close
+          - waitGone: { target: Close, timeout: 2s }
+      - onPlatform:
+          android:
+            - pressBack
+            - nativeTap:
+                android: { resourceName: "com.example:id/ok" }
+          ios:
+            - platform: closeHeadsUpNotification
+          web:
+            - goBack
+          macos:
+            - optional: [step: clear_cart]
+      - repeat:
+          times: 2
+          steps:
+            - onPlatform: { ios: [goBack] }
+
   - name: skipped for now
     skip: The payment sandbox is down
     steps:

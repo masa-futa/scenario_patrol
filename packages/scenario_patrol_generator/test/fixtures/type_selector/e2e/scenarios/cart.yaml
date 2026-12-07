@@ -12,3 +12,12 @@ scenarios:
       - see: { text: Sale, within: { type: SaleBadge } }
       - enterText: { target: { type: TextField }, text: Hello }
       - seeCount: { target: { type: ProductCard }, count: 2 }
+
+  - name: finds elements by widget type in control-flow steps
+    steps:
+      - ifVisible:
+          target: { type: SaleBadge }
+          then: [tap: { type: ElevatedButton }]
+      - repeat: { times: 2, steps: [tap: { type: CupertinoButton, index: 1 }] }
+      - optional: [see: { type: ProductCard, within: { id: cart_list } }]
+      - onPlatform: { android: [seeCount: { target: { type: ProductCard }, count: 2 }] }
