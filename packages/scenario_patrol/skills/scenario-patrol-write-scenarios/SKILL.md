@@ -89,14 +89,14 @@ Visible text is what the screen shows, never what was typed into a field. To typ
 | --- | --- |
 | Start | `launch` |
 | Touch and type | `tap`, `longPress`, `enterText: { target, text, hideKeyboard? }`, `clear`, `scrollTo`, `swipe: { target, direction, distance? }`, `pullToRefresh` |
-| Check | `see` (waits; the usual check), `notSee` (now, no wait), `waitGone` (waits until gone), `seeText: { target, text }` (exact text of one element, e.g. a field), `seeCount: { target, count }` (now) |
+| Check | `see` (waits; the usual check), `notSee` (now, no wait), `waitGone` (waits until gone), `seeText: { target, text }` (exact text of one element, e.g. a field), `seeCount: { target, count }` (now), `seeEnabled` / `seeDisabled` (waits until the element appears and is usable / greyed out) |
 | Navigate | `goBack` (in-app back, iOS and Android), `pressHome`, `pressBack` (Android only), `openUrl` |
 | OS | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText: { target, text }`, `platform: <method>` or `platform: { <method>: { args } }` |
 | Record | `screenshot: <name>`, `log: <text>` |
 | Custom | `step: <name>` or `step: { name, <arg>: <value> }` |
 | Engineer-only waits | `waitUntilVisible`, `waitUntilExists`, `pumpAndSettle`, `pump`: use `see` for checks |
 
-Waiting: steps wait for their element (10 s by default). Give one step more time with `timeout: 30s` (`see`, `seeText`, `waitGone`, `nativeTap`, `nativeEnterText`) or `visibleTimeout: 30s` (`tap`, `longPress`, `enterText`, `clear`), or a whole file with `config`. There is no fixed-time sleep; wait for what should happen.
+Waiting: steps wait for their element (10 s by default). Give one step more time with `timeout: 30s` (`see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitGone`, `nativeTap`, `nativeEnterText`) or `visibleTimeout: 30s` (`tap`, `longPress`, `enterText`, `clear`), or a whole file with `config`. There is no fixed-time sleep; wait for what should happen.
 
 ## Values
 
@@ -130,11 +130,12 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 - Tapping an element below the fold: `scrollTo` it first; steps do not scroll.
 - `pressBack` or an Android-only `platform:` method in a scenario that also runs on iOS: set `platforms: [android]` or use `goBack`.
 - A `platform:` step that changes a device setting (`disableWifi`, `enableDarkMode`, `setMockLocation`) without undoing it in `teardown`.
+- `seeEnabled` / `seeDisabled` failing with "has no enabled or disabled state": the widget does not report it to screen readers. Ask an engineer for `Semantics(enabled: ...)` in the app; do not replace the check with `see`.
 - Editing a generated `_test.dart` file instead of the YAML.
 
 ## Not available in this version
 
-`include`, `examples`, `repeat`, `ifVisible`, `onPlatform`, `optional` and `type` in the detailed selector form are planned but not in this version, and validation reports them. There is no step yet to check that an element is enabled or disabled. Write the steps out, or ask an engineer for a custom step.
+`include`, `examples`, `repeat`, `ifVisible`, `onPlatform`, `optional` and `type` in the detailed selector form are planned but not in this version, and validation reports them. Write the steps out, or ask an engineer for a custom step.
 
 ## Running and debugging on a device
 
