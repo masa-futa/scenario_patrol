@@ -100,4 +100,4 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: example
-          script: patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+          script: dart run scenario_patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret

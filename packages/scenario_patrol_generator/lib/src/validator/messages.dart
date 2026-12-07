@@ -253,6 +253,13 @@ abstract class Messages {
   String generated(int tests, String idsPath);
   String validated(int files, {int warnings = 0});
   String get checkPassed;
+  String testRunning(String command);
+  String testPatrolNotFound(String executable);
+  String testNothingToRun(String dir);
+  String testPathNotFound(String path);
+  String testNotInScenarios(String path, String dir);
+  String testNotScenario(String path);
+  String testNoScenariosIn(String path);
   String initCreated(String path);
   String initSkipped(String path);
   String initGitignore(String entry);
@@ -862,6 +869,28 @@ class JaMessages implements Messages {
       : '$files 個のシナリオファイルにエラーはありません（警告 $warnings 件）。';
   @override
   String get checkPassed => '生成済みファイルは YAML と一致しています。';
+  @override
+  String testRunning(String command) => '実行: $command';
+  @override
+  String testPatrolNotFound(String executable) =>
+      '$executable コマンドが見つかりません。patrol_cli を入れて（dart pub global activate patrol_cli）、'
+      'pub のコマンドの置き場（macOS・Linux では ~/.pub-cache/bin）を PATH に加えてから、もう一度実行してください。'
+      '手順: https://patrol.leancode.co/documentation';
+  @override
+  String testNothingToRun(String dir) =>
+      '実行するシナリオがありません。$dir にシナリオファイル（.yaml）を置いてください。';
+  @override
+  String testPathNotFound(String path) =>
+      '$path が見つかりません。シナリオファイルかフォルダーのパスを、今いるフォルダーからの相対パスで書いてください。';
+  @override
+  String testNotInScenarios(String path, String dir) =>
+      '$path はシナリオのフォルダー（$dir）の外にあります。$dir の中のシナリオファイルかフォルダーを指定してください。';
+  @override
+  String testNotScenario(String path) =>
+      '$path はシナリオファイルではありません。シナリオファイル（.yaml）かフォルダーを指定してください。'
+      'patrol test に渡す引数は、- で始まる引数から後ろか、-- の後ろに書いてください。';
+  @override
+  String testNoScenariosIn(String path) => '$path の中にシナリオファイルがありません。';
   @override
   String initCreated(String path) => '作成: $path';
   @override

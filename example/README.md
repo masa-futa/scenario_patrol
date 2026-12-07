@@ -15,8 +15,9 @@ A small login app whose Patrol tests are generated from YAML.
 | [.vscode/settings.json](.vscode/settings.json) | Associates the JSON Schema with the scenarios, for completion in VS Code (with the YAML extension by Red Hat). `dart run scenario_patrol generate` writes the schema to `.scenario_patrol/schema.json` |
 
 ```bash
-dart run scenario_patrol generate
-patrol test --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+dart run scenario_patrol test --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 ```
+
+`test` generates the tests, then runs them with `patrol test`; the arguments go to `patrol test` as they are.
 
 Patrol's native setup is included: Android runs through `PatrolJUnitRunner` and [`MainActivityTest`](android/app/src/androidTest/java/dev/scenariopatrol/scenario_patrol_example/MainActivityTest.java), and iOS through the `RunnerUITests` target. The commands above need `patrol_cli` 4.8.0 or later and a running emulator or simulator. CI runs them on an Android emulator (the `e2e-android` job).
