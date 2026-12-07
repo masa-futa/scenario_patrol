@@ -48,7 +48,7 @@ class OptionalStep extends ResolvedStep {
   // `optional` gets its own `optionalAt`, which shadows this one.
   @override
   String emit(EmitContext ctx) {
-    const marker = 'optionalAt';
+    const marker = optionalAtParam;
     final outer = ctx.optionalMarker;
     ctx.optionalMarker = marker;
     try {

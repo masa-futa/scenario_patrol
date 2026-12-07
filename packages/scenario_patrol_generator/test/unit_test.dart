@@ -2464,7 +2464,7 @@ scenarios:
       });
       expect(errors(result), isEmpty);
       final code = result.tests.values.single;
-      expect(code, contains(r'await _flow_home($);'));
+      expect(code, contains(r'await _flow_home($, optionalAt);'));
       expect(code, contains('for (var repeatIndex = 0;'));
       // The env value read in the flow is required by the scenario.
       expect(code, contains("requireEnv({'GREETING': _env_GREETING});"));
@@ -2501,6 +2501,53 @@ scenarios:
 ''',
       });
       expect(errors(wrong), [ja.platformOnlyStep('pressBack', 'android')]);
+    });
+
+    test('inside optional, a failure in a flow names the flow\'s step', () {
+      flow('inner', 'flow: inner\nsteps:\n  - tap: login_submit\n');
+      flow('outer', '''
+flow: outer
+steps:
+  - include: inner
+  - optional:
+      - tap: login_email
+''');
+      flow('plain', 'flow: plain\nsteps:\n  - tap: login_password\n');
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: one
+    steps:
+      - optional:
+          - include: outer
+      - include: plain
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      // The optional step passes its function on, through `outer`, to
+      // `inner`, whose step reports its own location.
+      expect(code, contains(r'await _flow_outer($, optionalAt);'));
+      expect(
+        code,
+        contains(
+          'Future<void> _flow_outer(\n'
+          '  PatrolIntegrationTester \$, [\n'
+          '  void Function(String step)? optionalAt,\n'
+          ']) async {',
+        ),
+      );
+      expect(code, contains(r'await _flow_inner($, optionalAt);'));
+      expect(code, contains("optionalAt?.call('inner.yaml:3');"));
+      // A flow's own optional reports to its own function.
+      expect(code, contains("    optionalAt('outer.yaml:5');"));
+      // A flow never run inside optional is unchanged.
+      expect(
+        code,
+        contains('Future<void> _flow_plain(PatrolIntegrationTester \$) async'),
+      );
+      expect(code, contains(r'await _flow_plain($);'));
     });
 
     test('circular includes are an error', () {

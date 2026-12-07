@@ -130,6 +130,8 @@ class IncludeStep extends ResolvedStep {
       r'$',
       ?ctx.launchContextVar,
       for (final a in args) a.toDart(ctx),
+      // Inside `optional`, the flow's steps report their location too.
+      if (ctx.optionalMarker != null) optionalAtParam,
     ];
     return 'await ${flowFunctionName(flow)}(${values.join(', ')});';
   }

@@ -10,6 +10,7 @@ import '../resolver/id_catalog.dart';
 import '../resolver/widget_types.dart'
     show deprecatedFlutterLibraries, flutterUiLibraries;
 import '../steps/include.dart';
+import '../steps/optional.dart';
 import '../version.dart';
 import 'emit_context.dart';
 import 'step_calls.dart';
@@ -94,15 +95,23 @@ String emitTestFile(
 
   // Flows are top-level functions, so that one can call another whatever
   // their order.
+  // A flow that runs inside `optional` also takes the function that its
+  // steps report their location to, so that the log line names the step
+  // in the flow that failed, not the `include`.
+  final inOptional = _flowsInOptional(file, flows);
   for (final flow in file.flows) {
+    final tracked = inOptional.contains(flow.name);
     final params = [
       helperParams,
       for (final p in flow.params) 'String ${flowParamName(p)}',
+      if (tracked) '[void Function(String step)? $optionalAtParam]',
     ].join(', ');
     body
       ..writeln('// flow: ${flow.name} (${_line(flow.path)})')
       ..writeln('Future<void> ${flowFunctionName(flow.name)}($params) async {');
+    ctx.optionalMarker = tracked ? '$optionalAtParam?.call' : null;
     _writeSteps(body, flow.steps, ctx);
+    ctx.optionalMarker = null;
     body
       ..writeln('}')
       ..writeln();
@@ -250,6 +259,35 @@ String emitTestFile(
   out.writeln();
   out.write(body);
   return _formatter.format(out.toString());
+}
+
+/// Names of the flows that run inside an `optional` step, directly or
+/// through other flows.
+Set<String> _flowsInOptional(
+  ScenarioFile file,
+  Map<String, FlowFunction> flows,
+) {
+  final found = <String>{};
+  void visit(List<StepCall> calls, bool inOptional) {
+    for (final call in calls) {
+      final step = call.step;
+      if (step is IncludeStep && inOptional && found.add(step.flow)) {
+        // Every step of the flow then runs inside that `optional`.
+        visit(flows[step.flow]?.steps ?? const [], true);
+      }
+      visit(step.nested, inOptional || step is OptionalStep);
+    }
+  }
+
+  visit([
+    ...file.background,
+    ...file.teardown,
+    for (final s in file.scenarios) ...s.steps,
+  ], false);
+  for (final flow in file.flows) {
+    visit(flow.steps, false);
+  }
+  return found;
 }
 
 /// The `--dart-define` names [calls] read, with those of the flows they
