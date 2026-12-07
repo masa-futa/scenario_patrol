@@ -848,10 +848,41 @@ class _Doctor {
     // (default _test.dart); generated tests end with _test.dart.
     final suffix = patrol['test_file_suffix'];
     if (suffix != null) {
-      if (suffix is String &&
-          suffix.isNotEmpty &&
-          '_test.dart'.endsWith(suffix)) {
-        section.ok(msg.doctorTestSuffixOk(suffix));
+      // Compared with the files `generate` writes: a suffix such as
+      // `login_test.dart` is right while every one ends with it. With no
+      // scenario yet, only a suffix every `_test.dart` name ends with is
+      // known to be right; any other is left to a later run.
+      List<String> planned;
+      try {
+        planned = config.usable
+            ? [for (final f in scenarioFiles(config)) testPathFor(config, f)]
+            : const [];
+      } on FileSystemException {
+        planned = const [];
+      }
+      final valid = suffix is String && suffix.isNotEmpty;
+      final missed = valid
+          ? planned.where((f) => !f.endsWith(suffix)).toList()
+          : const <String>[];
+      if (valid && (planned.isEmpty || missed.isEmpty)) {
+        if (planned.isNotEmpty || '_test.dart'.endsWith(suffix)) {
+          section.ok(msg.doctorTestSuffixOk(suffix));
+        } else {
+          section.info(
+            msg.doctorTestSuffixUnchecked(suffix),
+            path: path,
+            hint: msg.doctorTestSuffixHint,
+          );
+        }
+      } else if (valid) {
+        section.error(
+          msg.doctorTestSuffixMissed(
+            suffix,
+            [...missed.take(3), if (missed.length > 3) '...'].join(', '),
+          ),
+          path: path,
+          hint: msg.doctorTestSuffixHint,
+        );
       } else {
         section.error(
           msg.doctorTestSuffixMismatch('$suffix'),
@@ -892,7 +923,7 @@ class _Doctor {
     final text = _gradleText();
     if (text == null) return null;
     final m = RegExp(
-      r'''\bapplicationId\s*=?\s*["']([^"']+)["']''',
+      r'''\bapplicationId\s*(?:=\s*|\(\s*)?["']([^"']+)["']''',
     ).firstMatch(text);
     return m?.group(1);
   }
@@ -940,7 +971,8 @@ class _Doctor {
 
   void _checkGradle(DoctorSection section, String gradle, String text) {
     final runner = RegExp(
-      r'''\btestInstrumentationRunner\s*=?\s*["']([^"']*)["']''',
+      // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
+      r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
     ).firstMatch(text)?.group(1);
     if (runner == 'pl.leancode.patrol.PatrolJUnitRunner') {
       section.ok(msg.doctorRunnerOk);
@@ -1301,7 +1333,12 @@ class _Doctor {
   /// Whether git ignores [path] (`git check-ignore`, which reads every
   /// .gitignore and the global excludes). Null when git is not installed
   /// or the project is not in a repository.
+  /// Set once git could not answer, so that the rest of the run reads the
+  /// .gitignore instead of waiting for git again for every file.
+  var _gitUnusable = false;
+
   Future<bool?> _gitIgnored(String path, {required bool isDir}) async {
+    if (_gitUnusable) return null;
     try {
       final result = await runWithTimeout('git', [
         '-C',
@@ -1317,13 +1354,20 @@ class _Doctor {
       return switch (result.exitCode) {
         0 => true,
         1 => false,
-        _ => null,
+        // Not a repository, or another failure that the next file would
+        // hit as well.
+        _ => _giveUpOnGit(),
       };
     } on ProcessException {
-      return null;
+      return _giveUpOnGit();
     } on TimeoutException {
-      return null;
+      return _giveUpOnGit();
     }
+  }
+
+  bool? _giveUpOnGit() {
+    _gitUnusable = true;
+    return null;
   }
 
   Future<DoctorSection> gitignore() async {

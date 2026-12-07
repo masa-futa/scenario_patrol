@@ -896,6 +896,12 @@ class EnMessages implements Messages {
   String doctorTestSuffixOk(String suffix) =>
       'test_file_suffix: $suffix (matches the generated test names)';
   @override
+  String doctorTestSuffixMissed(String suffix, String files) =>
+      'Some generated tests do not end with test_file_suffix under patrol: ($suffix): $files. patrol test will not find them.';
+  @override
+  String doctorTestSuffixUnchecked(String suffix) =>
+      'Whether test_file_suffix ($suffix) matches the generated test names is checked once there are scenarios.';
+  @override
   String doctorTestSuffixMismatch(String suffix) =>
       'test_file_suffix under patrol: ($suffix) does not match the generated test names (..._test.dart). patrol test will not find them.';
   @override

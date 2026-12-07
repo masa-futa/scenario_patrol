@@ -577,12 +577,29 @@ void main() {
       expect(report, has(DoctorLevel.error, 'outside'));
     });
 
-    test('a test_file_suffix the generated tests do not match', () async {
+    test('test_file_suffix is compared with the planned tests', () async {
+      // No scenario yet: an unusual suffix is not an error.
       project.write(
         'pubspec.yaml',
         '$_pubspec  test_file_suffix: _patrol.dart\n',
       );
-      expect(await project.run(), has(DoctorLevel.error, 'test_file_suffix'));
+      var report = await project.run();
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.info, 'test_file_suffix'));
+
+      project.write('e2e/scenarios/login.yaml', 'feature: Login\n');
+      expect(await project.run(), has(DoctorLevel.error, 'login_test.dart'));
+
+      project.write(
+        'pubspec.yaml',
+        '$_pubspec  test_file_suffix: login_test.dart\n',
+      );
+      expect(problems(await project.run()), isEmpty);
+
+      project.write('e2e/scenarios/profile.yaml', 'feature: Profile\n');
+      report = await project.run();
+      expect(report, has(DoctorLevel.error, 'profile_test.dart'));
+
       project.write(
         'pubspec.yaml',
         '$_pubspec  test_file_suffix: _test.dart\n',
@@ -693,6 +710,27 @@ android {
       expect(finding.path, 'android/app/build.gradle');
       expect(finding.hint, contains('android/app/build.gradle:'));
       expect(finding.hint, contains('clearPackageData: "true"'));
+    });
+
+    test('a Groovy runner in parentheses is read', () async {
+      project
+        ..delete('android/app/build.gradle.kts')
+        ..write('android/app/build.gradle', '''
+android {
+    defaultConfig {
+        applicationId("com.example.shop")
+        testInstrumentationRunner("pl.leancode.patrol.PatrolJUnitRunner")
+        testInstrumentationRunnerArguments clearPackageData: "true"
+    }
+    testOptions {
+        execution "ANDROIDX_TEST_ORCHESTRATOR"
+    }
+}
+dependencies {
+    androidTestUtil "androidx.test:orchestrator:1.5.1"
+}
+''');
+      expect(problems(await project.run()), isEmpty);
     });
 
     test('the Groovy build.gradle is read too', () async {

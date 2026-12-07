@@ -336,6 +336,8 @@ abstract class Messages {
   String doctorPackageVersionUnknown(String package);
   String doctorTestSuffixOk(String suffix);
   String doctorTestSuffixMismatch(String suffix);
+  String doctorTestSuffixMissed(String suffix, String files);
+  String doctorTestSuffixUnchecked(String suffix);
   String get doctorTestSuffixHint;
   String doctorManifestIntegrationTest(String output);
   String get doctorManifestIntegrationTestHint;
@@ -1236,6 +1238,12 @@ class JaMessages implements Messages {
   @override
   String doctorTestSuffixOk(String suffix) =>
       'test_file_suffix: $suffix（生成されたテストの名前に合います）';
+  @override
+  String doctorTestSuffixMissed(String suffix, String files) =>
+      'patrol: の test_file_suffix（$suffix）で終わらない生成テストがあります（$files）。patrol test はこれらのテストを見つけません。';
+  @override
+  String doctorTestSuffixUnchecked(String suffix) =>
+      'test_file_suffix（$suffix）が生成されたテストの名前に合うかは、シナリオができてから確かめます。';
   @override
   String doctorTestSuffixMismatch(String suffix) =>
       'patrol: の test_file_suffix（$suffix）が、生成されたテストの名前（…_test.dart）に合いません。patrol test はこれらのテストを見つけません。';
