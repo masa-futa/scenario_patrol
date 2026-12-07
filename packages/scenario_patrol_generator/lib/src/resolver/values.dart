@@ -10,13 +10,21 @@ import '../validator/messages.dart';
 /// Every method returns null after reporting an error, so callers can keep
 /// going and report the next mistake too.
 class ValueReader {
-  ValueReader(this.diags, this.msg, {this.vars = const {}});
+  ValueReader(this.diags, this.msg, {this.vars = const {}, this.example});
 
   final Diagnostics diags;
   final Messages msg;
 
   /// File variables (`vars`), expanded at generation time.
   final Map<String, String> vars;
+
+  /// The `examples` row being read, for `${example.column}`; null outside a
+  /// scenario with examples.
+  final ExampleRow? example;
+
+  /// This reader, reading `${example.column}` from [row].
+  ValueReader withExample(ExampleRow? row) =>
+      ValueReader(diags, msg, vars: vars, example: row);
 
   YamlMap? map(YamlNode node, String what) {
     if (node is YamlMap) return node;
@@ -35,7 +43,8 @@ class ValueReader {
   String? string(YamlNode node, String what) {
     if (node is YamlScalar && node.value != null) {
       final v = node.value;
-      return v is String ? v : node.span.text;
+      // In a flow map (`{ pin: 123 }`) the span can end with spaces.
+      return v is String ? v : node.span.text.trim();
     }
     diags.error(msg.expectedString(what), span: _span(node));
     return null;
@@ -130,8 +139,50 @@ class ValueReader {
   static final _variable = RegExp(r'\$\{([^}]*)\}');
   static final _envName = RegExp(r'^env\.([A-Za-z_][A-Za-z0-9_]*)$');
   static final _varName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+  static final _exampleName = RegExp(r'^example\.([A-Za-z_][A-Za-z0-9_]*)$');
 
-  /// Text that may contain `${name}` (file variables) and `${env.NAME}`.
+  /// A scenario name: `${example.column}` is expanded, and anything else is
+  /// kept as written.
+  String? name(YamlNode node, String what) {
+    final raw = string(node, what);
+    if (raw == null) return null;
+    var ok = true;
+    final name = raw.replaceAllMapped(_variable, (m) {
+      final column = _exampleName.firstMatch(m.group(1)!.trim())?.group(1);
+      if (column == null) return m.group(0)!;
+      final value = _exampleValue(node, m.group(0)!, column);
+      if (value == null) ok = false;
+      return value ?? '';
+    });
+    return ok ? name : null;
+  }
+
+  /// The value of [column] in the current `examples` row, or null after
+  /// reporting why there is none. [written] is the `${...}` in [node].
+  String? _exampleValue(YamlNode node, String written, String column) {
+    final row = example;
+    if (row == null) {
+      diags.error(
+        msg.exampleOutsideExamples(column),
+        span: _subSpan(node, written),
+      );
+      return null;
+    }
+    // The rows could not be read; that is reported already.
+    if (row.unread) return '';
+    final value = row.values[column];
+    if (value == null) {
+      diags.error(
+        msg.exampleColumnMissing(column, row.number, row.line),
+        span: _subSpan(node, written),
+        suggestions: suggest(column, row.values.keys),
+      );
+    }
+    return value;
+  }
+
+  /// Text that may contain `${name}` (file variables), `${env.NAME}` and
+  /// `${example.column}`.
   DartText? text(YamlNode node, String what) {
     final raw = string(node, what);
     if (raw == null) return null;
@@ -152,8 +203,16 @@ class ValueReader {
       last = m.end;
       final expression = m.group(1)!.trim();
       final env = _envName.firstMatch(expression);
+      final column = _exampleName.firstMatch(expression)?.group(1);
       if (env != null) {
         parts.add(EnvPart(env.group(1)!));
+      } else if (column != null) {
+        final value = _exampleValue(node, m.group(0)!, column);
+        if (value == null) {
+          ok = false;
+        } else {
+          literal(value);
+        }
       } else if (_varName.hasMatch(expression)) {
         final value = vars[expression];
         if (value == null) {
@@ -199,6 +258,26 @@ class ValueReader {
       span.start.offset + at + needle.length,
     );
   }
+}
+
+/// One row of a scenario's `examples`: column names and their values.
+class ExampleRow {
+  ExampleRow(this.values, {required this.number, required this.line})
+    : unread = false;
+
+  /// Stands in for rows that could not be read, so that the scenario's
+  /// steps are still checked; any column is accepted.
+  ExampleRow.unread() : values = const {}, number = 0, line = 0, unread = true;
+
+  final Map<String, String> values;
+
+  /// 1-based position in `examples`.
+  final int number;
+
+  /// 1-based line in the YAML file.
+  final int line;
+
+  final bool unread;
 }
 
 /// The span of [node], for diagnostics.

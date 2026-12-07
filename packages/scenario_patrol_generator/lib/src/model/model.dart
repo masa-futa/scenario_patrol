@@ -49,7 +49,8 @@ class ScenarioFile {
   final List<Scenario> scenarios;
 }
 
-/// One scenario; becomes one `patrolTest`.
+/// One scenario, or one row of a scenario's `examples`; becomes one
+/// `patrolTest`.
 class Scenario {
   Scenario({
     required this.name,
@@ -59,9 +60,14 @@ class Scenario {
     required this.skipReason,
     required this.steps,
     this.presets = const [],
+    this.example,
   });
 
   final String name;
+
+  /// The `examples` row this test runs, on one line with where it is
+  /// (`login.yaml:12  { case: ..., email: ... }`); null without examples.
+  final String? example;
 
   /// Presets to apply before anything else: the file's `given`, then the
   /// scenario's.

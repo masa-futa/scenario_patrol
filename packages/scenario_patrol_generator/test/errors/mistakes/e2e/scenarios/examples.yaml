@@ -1,0 +1,39 @@
+feature: Examples
+
+background:
+  - see: "${example.message}"
+
+scenarios:
+  - name: "shows an error for ${example.case}"
+    examples:
+      - { case: an empty email, email: "", message: Enter your email }
+      - { case: an invalid email, email: abc }
+    steps:
+      - launch
+      - enterText: { target: login_email, text: "${example.email}" }
+      - tap: login_sumbit
+      - see: "${example.message}"
+
+  - name: rejects the email
+    examples:
+      - { email: "" }
+      - { email: abc }
+    steps:
+      - launch
+      - enterText: { target: login_email, text: "${example.email}" }
+
+  - name: "logs in as ${example.email}"
+    steps:
+      - launch
+
+  - name: bad rows
+    examples:
+      - just text
+      - { flag: true, list: [1], empty: }
+    steps:
+      - see: "${example.anything}"
+
+  - name: no rows
+    examples: []
+    steps:
+      - launch

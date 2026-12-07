@@ -1,3 +1,76 @@
+e2e/scenarios/examples.yaml:4:11 error
+  "${example.message}" は examples のあるシナリオの name と steps でだけ使えます。シナリオに examples を書くか、${名前}（vars）を使ってください。
+
+  3 | background:
+  4 |   - see: "${example.message}"
+    |           ^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:14:14 error
+  識別子 "login_sumbit" は e2e/test_ids.yaml にありません。
+  もしかして: login_submit
+  小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "login_sumbit" を指定する場合は { text: login_sumbit } と書いてください。
+
+  13 |       - enterText: { target: login_email, text: "${example.email}" }
+  14 |       - tap: login_sumbit
+     |              ^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:15:15 error
+  examples の 2 行目（10 行）に列 "message" がありません。その行に message を書くか、列の名前を確認してください。
+
+  14 |       - tap: login_sumbit
+  15 |       - see: "${example.message}"
+     |               ^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:20:9 error
+  examples の行から作ったテスト名 "rejects the email" が重複しています。同じ名前だと --name での絞り込みやレポートで区別できません。
+  行ごとに違う列をシナリオの name に入れてください（例: name: "${example.case} のときエラーになる"）。
+
+  19 |       - { email: "" }
+  20 |       - { email: abc }
+     |         ^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:25:23 error
+  "${example.email}" は examples のあるシナリオの name と steps でだけ使えます。シナリオに examples を書くか、${名前}（vars）を使ってください。
+
+  24 | 
+  25 |   - name: "logs in as ${example.email}"
+     |                       ^^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:31:9 error
+  examples の 1 行目が「列: 値」の形になっていません。{ email: abc, message: エラー } のように書いてください。
+
+  30 |     examples:
+  31 |       - just text
+     |         ^^^^^^^^^
+
+e2e/scenarios/examples.yaml:32:17 error
+  examples の列 "flag" の値は文字列か数値で書いてください。空の値は "" と書きます。
+
+  31 |       - just text
+  32 |       - { flag: true, list: [1], empty: }
+     |                 ^^^^
+
+e2e/scenarios/examples.yaml:32:29 error
+  examples の列 "list" の値は文字列か数値で書いてください。空の値は "" と書きます。
+
+  31 |       - just text
+  32 |       - { flag: true, list: [1], empty: }
+     |                             ^^^
+
+e2e/scenarios/examples.yaml:32:34 error
+  examples の列 "empty" の値は文字列か数値で書いてください。空の値は "" と書きます。
+
+  31 |       - just text
+  32 |       - { flag: true, list: [1], empty: }
+     |                                  ^^^^^
+
+e2e/scenarios/examples.yaml:37:15 error
+  examples に行がありません。1 行以上書くか、examples を消してください。
+
+  36 |   - name: no rows
+  37 |     examples: []
+     |               ^^
+
 e2e/scenarios/gestures.yaml:7:16 error
   "swipe" は「キー: 値」の形で書いてください。
   例: swipe: { target: photo_carousel, direction: left }
@@ -211,13 +284,6 @@ e2e/scenarios/login.yaml:21:17 error
   21 |       - launch: now
      |                 ^^^
 
-e2e/scenarios/login.yaml:24:5 error
-  "examples" は v0.3 で対応予定で、このバージョンではまだ使えません。
-
-  23 |   - name: typos
-  24 |     examples:
-     |     ^^^^^^^^
-
 e2e/scenarios/native.yaml:7:20 warning
   OS の画面の要素は、短い書き方だと表示テキストとして探します。"agree_button" が表示テキストなら { text: agree_button }、Android の resource ID や iOS の identifier なら { id: agree_button } と書いてください。
 
@@ -392,4 +458,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-エラー 49 件、警告 5 件
+エラー 58 件、警告 5 件

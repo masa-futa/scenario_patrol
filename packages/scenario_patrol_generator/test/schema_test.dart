@@ -103,6 +103,17 @@ scenarios:
       });
     }
 
+    test('examples that are not rows of text or numbers', () {
+      String withExamples(String examples) =>
+          'feature: F\nscenarios:\n  - name: s\n    examples: $examples\n'
+          '    steps: [launch]\n';
+      expect(errorsOf(schema, withExamples('[{ a: 1, b: x }]')), isEmpty);
+      expect(errorsOf(schema, withExamples('[]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[just text]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[{ a: true }]')), isNotEmpty);
+      expect(errorsOf(schema, withExamples('[{ a: [1] }]')), isNotEmpty);
+    });
+
     test('unknown top-level and scenario keys', () {
       expect(errorsOf(schema, 'feature: F\nscenario: []\n'), isNotEmpty);
       expect(
