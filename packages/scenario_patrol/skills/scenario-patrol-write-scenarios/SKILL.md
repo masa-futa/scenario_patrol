@@ -110,6 +110,7 @@ Visible text is what the screen shows, never what was typed into a field. To typ
 | OS | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText: { target, text }`, `platform: <method>` or `platform: { <method>: { args } }` |
 | Record | `screenshot: <name>`, `log: <text>` |
 | Repeat and branch *(0.3.0-dev.1+)* | `repeat: { times, steps }`, `ifVisible: { target, then, else? }` (checks now, no wait), `onPlatform: { android: [...], ios: [...] }`, `optional: [...]` (steps allowed to fail) |
+| Reuse *(0.3.0-dev.1+)* | `include: <flow>` or `include: { flow, <param>: <value> }` (see below) |
 | Custom | `step: <name>` or `step: { name, <arg>: <value> }` |
 | Engineer-only waits | `waitUntilVisible`, `waitUntilExists`, `pumpAndSettle`, `pump`: use `see` for checks |
 
@@ -152,9 +153,30 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 - `seeEnabled` / `seeDisabled` failing with "has no enabled or disabled state": the widget does not report it to screen readers. Ask an engineer for `Semantics(enabled: ...)` in the app; do not replace the check with `see`.
 - Editing a generated `_test.dart` file instead of the YAML.
 
-## Not available in this version
+## Reusing steps: flows and `include` *(0.3.0-dev.1+)*
 
-`include` (reusing steps from another file) is planned but not in this version, and validation reports it. Write the steps out, or ask an engineer for a custom step.
+When several scenarios repeat the same steps (signing in, opening the cart), write them once in a flow file under `paths.flows` (default `e2e/flows/`) and run it with `include`:
+
+```yaml
+# e2e/flows/sign_in.yaml
+flow: sign_in
+description: Signs in from the login screen
+params: [email, password]
+steps:
+  - enterText: { target: login_email, text: "${email}" }
+  - enterText: { target: login_password, text: "${password}" }
+  - tap: login_submit
+```
+
+```yaml
+- include: { flow: sign_in, email: "${env.EMAIL}", password: "${env.PASSWORD}" }
+- include: open_cart               # a flow without params
+```
+
+- Give every value in `params`, as text. A flow cannot read `${example...}`: pass a row's values as params.
+- Keep flow files in the flow folder; other YAML under `paths.scenarios` is read as scenarios.
+- `include` works inside `repeat`, `ifVisible`, `optional` and `onPlatform`, and flows can include other flows (not themselves).
+- `dart run scenario_patrol steps` and editor completion list the project's flows with their params. Use a flow for steps you can write yourself; ask an engineer for a custom step only for what the steps cannot do.
 
 ## Running and debugging on a device
 
