@@ -174,8 +174,9 @@ jobs:
           xcrun simctl boot "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
-        # No cache here: the cached SDK is about 2 GB and took around four
-        # minutes to restore on macOS, longer than downloading the release.
+        # No cache here: on macOS the cached SDK is about 2 GB and restoring it
+        # took as long as installing Flutter without it (four to five minutes),
+        # while it used a fifth of the repository's cache storage.
         with:
           channel: stable
       - run: flutter pub get
