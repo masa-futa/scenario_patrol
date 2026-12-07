@@ -113,6 +113,17 @@ abstract class ResolvedStep {
   /// a target found by such a text, a native selector or a URL. The emitter
   /// runs such a step through the `hideSecrets` runtime helper.
   Set<String> get envInFailures => const {};
+
+  /// Steps nested in this one (control-flow steps), in YAML order.
+  List<StepCall> get nested => const [];
+}
+
+/// [calls] and every step nested in them, depth first.
+Iterable<StepCall> withNested(Iterable<StepCall> calls) sync* {
+  for (final call in calls) {
+    yield call;
+    yield* withNested(call.step.nested);
+  }
 }
 
 /// `PatrolTesterConfig` values, in a fixed order.

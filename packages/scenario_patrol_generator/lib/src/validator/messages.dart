@@ -27,6 +27,7 @@ abstract class Messages {
   String expectedInt(String what);
   String expectedNumber(String what);
   String expectedPositiveNumber(String what);
+  String expectedPositiveInt(String what);
   String expectedFiniteNumber(String what);
   String missingKey(String key, String where);
   String unknownKey(String key, String where);
@@ -53,6 +54,11 @@ abstract class Messages {
   String screenshotNotOnPlatform(String platforms);
   String screenshotWebNeedsPatrol412(String version);
   String envValueWritten(String step, String names);
+
+  // Control flow
+  String emptyNestedSteps(String what);
+  String get onPlatformEmpty;
+  String onPlatformExcluded(String platform);
 
   // Native steps
   String nativeShortLooksLikeId(String raw);
@@ -233,6 +239,8 @@ class JaMessages implements Messages {
   @override
   String expectedPositiveNumber(String what) => '$what は 0 より大きい数値で書いてください。';
   @override
+  String expectedPositiveInt(String what) => '$what は 1 以上の整数で書いてください。';
+  @override
   String expectedFiniteNumber(String what) =>
       '$what に .inf や .nan は使えません。有限の数値で書いてください。';
   @override
@@ -296,6 +304,15 @@ class JaMessages implements Messages {
   @override
   String envValueWritten(String step, String names) =>
       '$step は値をログや成果物にそのまま書き出すので、--dart-define の値（$names）が CI のログなどから読めるようになります。秘密の値でないことを確かめてください。';
+
+  @override
+  String emptyNestedSteps(String what) => '$what にステップを 1 つ以上書いてください。';
+  @override
+  String get onPlatformEmpty =>
+      'onPlatform には android / ios / web / macos のどれかを書き、その下にステップを並べてください。';
+  @override
+  String onPlatformExcluded(String platform) =>
+      '$platform のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは $platform では実行されないためです。';
 
   @override
   String nativeShortLooksLikeId(String raw) =>
@@ -364,6 +381,10 @@ class JaMessages implements Messages {
         'OS の許可ダイアログに答える（allow / allowOnce / deny、または { location: fine | coarse }）。ダイアログがなければ何もしない',
     'screenshot': 'スクリーンショットを撮る。値はファイル名に付く名前',
     'log': 'Patrol のログに 1 行書く',
+    'repeat': 'steps のステップを times 回くり返す',
+    'ifVisible': '要素がいま表示されていれば then、なければ else のステップを実行する（待たない）',
+    'onPlatform': 'テストを実行するプラットフォーム（android / ios / web / macos）ごとに違うステップを実行する',
+    'optional': 'ステップを実行し、失敗したらログに書いて先へ進む',
     'nativeTap': 'OS の画面の要素をタップする（WebView、ほかのアプリ、設定画面など）。短い書き方は表示テキスト',
     'nativeEnterText': 'OS の画面のテキスト欄に入力する。target と text を書く',
     'openUrl': 'URL（ディープリンク）を開く',

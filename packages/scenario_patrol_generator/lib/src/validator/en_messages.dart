@@ -38,6 +38,9 @@ class EnMessages implements Messages {
   String expectedPositiveNumber(String what) =>
       'Write $what as a number greater than 0.';
   @override
+  String expectedPositiveInt(String what) =>
+      'Write $what as a whole number of 1 or more.';
+  @override
   String expectedFiniteNumber(String what) =>
       'Write $what as a finite number; .inf and .nan cannot be used.';
   @override
@@ -107,6 +110,16 @@ class EnMessages implements Messages {
   @override
   String envValueWritten(String step, String names) =>
       '$step writes its value to logs or artifacts as is, so the --dart-define value ($names) becomes readable there (CI logs, ...). Make sure it is not a secret.';
+
+  @override
+  String emptyNestedSteps(String what) =>
+      'Write at least one step under $what.';
+  @override
+  String get onPlatformEmpty =>
+      'Write one or more of android / ios / web / macos under onPlatform, each with its steps.';
+  @override
+  String onPlatformExcluded(String platform) =>
+      'The $platform steps never run: the scenario\'s (or file\'s) platforms, or an enclosing onPlatform, keep this step from running on $platform.';
 
   @override
   String nativeShortLooksLikeId(String raw) =>
@@ -182,6 +195,12 @@ class EnMessages implements Messages {
         'Answer an OS permission dialog (allow / allowOnce / deny, or { location: fine | coarse }). Does nothing if no dialog is shown',
     'screenshot': 'Take a screenshot. The value is added to the file name',
     'log': 'Write a line to the Patrol log',
+    'repeat': 'Run the steps under steps the given number of times',
+    'ifVisible':
+        'Run the then steps if the element is visible now, else the else steps (does not wait)',
+    'onPlatform':
+        'Run different steps on each platform the test runs on (android / ios / web / macos)',
+    'optional': 'Run the steps; if one fails, log it and go on',
     'nativeTap':
         'Tap an element of OS UI (a WebView, another app, system settings, ...). The short form is visible text',
     'nativeEnterText': 'Type into a text field of OS UI. Write target and text',

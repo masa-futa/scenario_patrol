@@ -217,6 +217,32 @@ class SchemaBuilder {
       target: 'nativeTarget',
     ),
     'platform' => _platform(),
+    'repeat' => {
+      'type': 'object',
+      'properties': {
+        'times': {'type': 'integer', 'minimum': 1},
+        'steps': ref('steps'),
+      },
+      'required': const ['times', 'steps'],
+      'additionalProperties': false,
+    },
+    'ifVisible' => {
+      'type': 'object',
+      'properties': {
+        'target': ref('target'),
+        'then': ref('steps'),
+        'else': ref('steps'),
+      },
+      'required': const ['target', 'then'],
+      'additionalProperties': false,
+    },
+    'onPlatform' => {
+      'type': 'object',
+      'properties': {for (final p in Platform.values) p.name: ref('steps')},
+      'minProperties': 1,
+      'additionalProperties': false,
+    },
+    'optional' => ref('steps'),
     'step' => _customStep(),
     _ => throw ArgumentError.value(step, 'step', 'has no schema'),
   };

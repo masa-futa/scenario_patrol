@@ -14,6 +14,7 @@ import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
 import 'package:scenario_patrol_generator/src/resolver/test_names.dart';
 import 'package:scenario_patrol_generator/src/resolver/values.dart';
 import 'package:scenario_patrol_generator/src/schema/schema.dart';
+import 'package:scenario_patrol_generator/src/steps/registry.dart';
 import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
 import 'package:scenario_patrol_generator/src/validator/en_messages.dart';
 import 'package:scenario_patrol_generator/src/validator/messages.dart';
@@ -730,6 +731,307 @@ scenarios:
       - goBack: 2
 ''');
       expect(runPipeline(dir.path).ok, isFalse);
+    });
+  });
+
+  group('control-flow steps (#44)', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      // A stand-in patrol package with a setting it can turn on and off.
+      File(
+          p.join(
+            dir.path,
+            'patrol_pkg',
+            'lib',
+            'src',
+            'platform',
+            'mobile.dart',
+          ),
+        )
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+class MobileAutomator {
+  Future<void> enableWifi() async {}
+  Future<void> disableWifi() async {}
+}
+''');
+      File(
+        p.join(dir.path, 'patrol_pkg', 'pubspec.yaml'),
+      ).writeAsStringSync('name: patrol\nversion: 4.12.0\n');
+      File(p.join(dir.path, '.dart_tool', 'package_config.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {'name': 'patrol', 'rootUri': '../patrol_pkg'},
+            ],
+          }),
+        );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    GenerationResult run(String steps, {String head = ''}) {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Flow
+$head
+scenarios:
+  - name: one
+    steps:
+$steps
+''');
+      return runPipeline(dir.path);
+    }
+
+    String code(String steps, {String head = ''}) {
+      final result = run(steps, head: head);
+      expect(
+        result.ok,
+        isTrue,
+        reason: '${result.diags.all.map((d) => d.message)}',
+      );
+      return result.tests.values.single;
+    }
+
+    List<String> messages(
+      String steps, {
+      String head = '',
+      Severity severity = Severity.error,
+    }) => [
+      for (final d in run(steps, head: head).diags.all)
+        if (d.severity == severity) d.message,
+    ];
+
+    test('repeat is a for loop that keeps the nested comments', () {
+      final dart = code('''
+      - repeat:
+          times: 3
+          steps:
+            - tap: Next
+            - see: "Hi \${env.USER}"
+''');
+      expect(
+        dart,
+        contains(
+          '      // sample.yaml:6  repeat: { times: 3, steps: [{ tap: Next }, '
+          '{ see: "Hi \${env.USER}" }] }\n'
+          '      for (var repeatIndex = 0; repeatIndex < 3; repeatIndex++) {\n'
+          '        // sample.yaml:9  tap: Next\n'
+          "        await \$(shownText('Next')).tap();\n"
+          '        // sample.yaml:10  see: "Hi \${env.USER}"\n'
+          '        await hideSecrets(() async {\n',
+        ),
+      );
+      // The nested step's --dart-define value is declared and required.
+      expect(
+        dart,
+        contains("const _env_USER = String.fromEnvironment('USER');"),
+      );
+      expect(dart, contains("requireEnv({'USER': _env_USER});"));
+    });
+
+    test('nested repeats', () {
+      final dart = code('''
+      - repeat:
+          times: 2
+          steps:
+            - repeat: { times: 2, steps: [tap: Next] }
+''');
+      expect(RegExp('for \\(var repeatIndex').allMatches(dart).length, 2);
+    });
+
+    test('repeat needs times of 1 or more and at least one step', () {
+      expect(
+        messages('''
+      - repeat: { times: 0, steps: [tap: Next] }
+      - repeat: { times: 2, steps: [] }
+      - repeat: { steps: [tap: Next] }
+'''),
+        [
+          ja.expectedPositiveInt('times'),
+          ja.emptyNestedSteps('steps'),
+          ja.missingKey('times', '"repeat"'),
+        ],
+      );
+    });
+
+    test('nested steps are validated like any other step', () {
+      final result = run('''
+      - optional:
+          - tapp: Next
+''');
+      expect(result.ok, isFalse);
+      final d = result.diags.all.single;
+      expect(d.message, ja.unknownStep('tapp'));
+      expect(d.span!.start.line + 1, 7);
+    });
+
+    test('ifVisible checks now and runs then or else', () {
+      final dart = code('''
+      - ifVisible:
+          target: Skip
+          then:
+            - tap: Skip
+          else:
+            - log: no tutorial
+      - ifVisible: { target: Banner, then: [tap: Close] }
+''');
+      expect(
+        dart,
+        contains(
+          "      if (\$(shownText('Skip')).visible) {\n"
+          '        // sample.yaml:9  tap: Skip\n'
+          "        await \$(shownText('Skip')).tap();\n"
+          '      } else {\n'
+          '        // sample.yaml:11  log: no tutorial\n'
+          "        \$.log('no tutorial');\n"
+          '      }\n',
+        ),
+      );
+      expect(dart, isNot(contains('waitUntilVisible')));
+      expect(
+        dart,
+        contains(
+          "      if (\$(shownText('Banner')).visible) {\n"
+          '        // sample.yaml:12  tap: Close\n'
+          "        await \$(shownText('Close')).tap();\n"
+          '      }\n',
+        ),
+      );
+    });
+
+    test('ifVisible needs target and then', () {
+      expect(
+        messages('''
+      - ifVisible: { then: [tap: Skip] }
+      - ifVisible: { target: Skip }
+      - ifVisible: { target: Skip, then: [tap: Skip], otherwise: [] }
+'''),
+        [
+          ja.missingKey('target', '"ifVisible"'),
+          ja.missingKey('then', '"ifVisible"'),
+          ja.unknownKey('otherwise', '"ifVisible"'),
+        ],
+      );
+    });
+
+    test('optional logs a failure and goes on', () {
+      final dart = code('''
+      - optional:
+          - tap: Close
+      - see: Home
+''');
+      expect(
+        dart,
+        contains(
+          "      await runOptional(\$.log, 'sample.yaml:6', () async {\n"
+          '        // sample.yaml:7  tap: Close\n'
+          "        await \$(shownText('Close')).tap();\n"
+          '      });\n',
+        ),
+      );
+    });
+
+    test('onPlatform calls the runtime helper with one branch each', () {
+      final dart = code('''
+      - onPlatform:
+          android:
+            - pressBack
+          ios:
+            - goBack
+''');
+      expect(
+        dart,
+        contains(
+          '      await onPlatform(\n'
+          '        android: () async {\n'
+          '          // sample.yaml:8  pressBack\n'
+          '          await \$.platform.android.pressBack();\n'
+          '        },\n'
+          '        ios: () async {\n'
+          '          // sample.yaml:10  goBack\n'
+          '          await goBack(\$);\n'
+          '        },\n'
+          '      );\n',
+        ),
+      );
+    });
+
+    test('steps under a platform key are checked for that platform', () {
+      expect(
+        messages('''
+      - onPlatform:
+          ios: [pressBack]
+          web: [nativeTap: Allow]
+          android: [platform: enableWifi, nativeTap: Allow]
+'''),
+        [
+          ja.platformOnlyStep('pressBack', 'android'),
+          ja.nativeNotOnPlatform('nativeTap', 'web'),
+        ],
+      );
+    });
+
+    test('a platform the scenario excludes is a warning', () {
+      expect(
+        messages(
+          '''
+      - onPlatform:
+          android: [pressBack]
+          web: [tap: Allow]
+''',
+          head: 'platforms: [web]',
+          severity: Severity.warning,
+        ),
+        [ja.onPlatformExcluded('android')],
+      );
+    });
+
+    test('onPlatform needs a platform key', () {
+      expect(
+        messages('''
+      - onPlatform: {}
+      - onPlatform: { androd: [goBack] }
+'''),
+        [ja.onPlatformEmpty, ja.unknownKey('androd', '"onPlatform"')],
+      );
+    });
+
+    test('a device setting changed in a nested step is checked', () {
+      expect(
+        messages('''
+      - onPlatform:
+          android: [platform: disableWifi]
+''', severity: Severity.warning),
+        [ja.deviceSettingNotRestored('disableWifi', 'Wifi')],
+      );
+      expect(
+        messages(
+          '''
+      - onPlatform:
+          android: [platform: disableWifi]
+''',
+          head: 'teardown:\n  - optional: [platform: enableWifi]',
+          severity: Severity.warning,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('control-flow steps are no longer planned', () {
+      for (final name in ['repeat', 'ifVisible', 'onPlatform', 'optional']) {
+        expect(messages('      - $name'), [
+          ja.stepNeedsValue(name, builtInSteps[name]!.example),
+        ]);
+      }
     });
   });
 

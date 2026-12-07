@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Add presets ([#43](https://github.com/masa-futa/scenario_patrol/issues/43)): `given:` in a scenario file or a scenario names functions annotated with `@ScenarioPreset`, which run before the app is launched (the file's first, then the scenario's) to set up a starting state, such as a signed-in user. A preset can wrap the app with `PresetContext.wrapApp` to inject fakes. Presets are listed by `steps` and offered in editor completion. Unknown names are errors with close matches suggested, and a preset that wraps the app cannot be combined with `app.launch: main`.
+- Add the control-flow steps `repeat: { times, steps }`, `ifVisible: { target, then, else }` (checks now, does not wait), `onPlatform: { android, ios, web, macos }` and `optional: [...]`, which continues the scenario after a failure and writes a line to the Patrol log ([#44](https://github.com/masa-futa/scenario_patrol/issues/44)). The steps nested in them are validated like any other, and the generated code keeps the YAML comment above each. Steps under an `onPlatform` key are checked for that platform alone, so native steps can be used under `android` / `ios` and Android-only steps under `android`; a key for a platform the scenario's `platforms` excludes is a warning. They are in the JSON Schema and the `steps` listing. A device setting changed in a nested `platform:` step is checked against `teardown` too.
 
 ## 0.2.0-dev.6
 

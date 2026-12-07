@@ -96,6 +96,12 @@ scenarios:
           'platform: { setMockLocation: { latitude: 1 } }',
       'an unknown native selector field':
           'nativeTap: { android: { resourceNam: x } }',
+      'repeat without times': 'repeat: { steps: [tap: checkout] }',
+      'repeat zero times': 'repeat: { times: 0, steps: [tap: checkout] }',
+      'ifVisible without then': 'ifVisible: { target: checkout }',
+      'an unknown onPlatform key': 'onPlatform: { androd: [pressBack] }',
+      'onPlatform without a platform': 'onPlatform: {}',
+      'an unknown step nested in optional': 'optional: [taps: checkout]',
     };
     for (final MapEntry(:key, :value) in cases.entries) {
       test(key, () {

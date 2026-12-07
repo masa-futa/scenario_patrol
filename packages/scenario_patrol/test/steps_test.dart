@@ -28,4 +28,44 @@ void main() {
     expect(distinctMatches(cards).at(1).$('B'), findsOneWidget);
     expect(distinctMatches(cards), findsNWidgets(2));
   });
+
+  group('runOptional', () {
+    test('logs a failure and goes on', () async {
+      final log = <String>[];
+      final ran = <String>[];
+      await runOptional(log.add, 'cart.yaml:12', () async {
+        ran.add('first');
+        throw StateError('banner not found');
+        // ignore: dead_code
+        ran.add('second');
+      });
+      expect(ran, ['first']);
+      expect(log, [
+        'optional steps at cart.yaml:12 failed, continuing: '
+            'Bad state: banner not found',
+      ]);
+    });
+
+    test('logs a failed expectation', () async {
+      final log = <String>[];
+      await runOptional(log.add, 'cart.yaml:3', () async => fail('nope'));
+      expect(log.single, contains('nope'));
+    });
+
+    test('logs nothing when the steps pass', () async {
+      final log = <String>[];
+      var ran = false;
+      await runOptional(log.add, 'cart.yaml:3', () async => ran = true);
+      expect(ran, isTrue);
+      expect(log, isEmpty);
+    });
+
+    test('does not log a secret hidden by hideSecrets', () async {
+      final log = <String>[];
+      await runOptional(log.add, 'cart.yaml:3', () async {
+        await hideSecrets(() async => throw StateError('s3cret'));
+      });
+      expect(log.single, isNot(contains('s3cret')));
+    });
+  });
 }

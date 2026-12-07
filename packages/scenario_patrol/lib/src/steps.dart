@@ -15,6 +15,26 @@ Future<void> expectVisible(PatrolFinder finder, {Duration? timeout}) async {
   expect(finder.visible, isTrue);
 }
 
+/// Runs [steps] and, if they fail, writes a line naming [where] and the
+/// error to [log] instead of failing the scenario. The steps after the one
+/// that failed are not run.
+///
+/// Generated for the `optional` step, with `$.log` as [log] and the step's
+/// `file.yaml:line` as [where]. A nested step that uses a `--dart-define`
+/// value where its failure could print it runs through [hideSecrets], so
+/// the error written here does not show the value.
+Future<void> runOptional(
+  void Function(String message) log,
+  String where,
+  Future<void> Function() steps,
+) async {
+  try {
+    await steps();
+  } catch (error) {
+    log('optional steps at $where failed, continuing: $error');
+  }
+}
+
 /// Goes back one screen, as the OS back action does inside the app.
 ///
 /// Generated for the `goBack` step. It sends Flutter the same `popRoute`
