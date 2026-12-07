@@ -1,0 +1,5 @@
+e2e/scenarios warning
+  e2e/scenarios にシナリオ（.yaml）がありません。
+
+エラー 0 件、警告 1 件
+実行するシナリオがありません。e2e/scenarios にシナリオファイル（.yaml）を置いてください。

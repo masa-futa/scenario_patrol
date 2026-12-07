@@ -1,0 +1,5 @@
+e2e/scenarios warning
+  There are no scenarios (.yaml) in e2e/scenarios.
+
+0 errors, 1 warning
+There are no scenarios to run. Add a scenario file (.yaml) to e2e/scenarios.

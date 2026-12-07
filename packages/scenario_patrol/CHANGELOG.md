@@ -1,5 +1,6 @@
 ## Unreleased
 
+- The README and the bundled skill run the tests with the new `dart run scenario_patrol test` command ([#51](https://github.com/masa-futa/scenario_patrol/issues/51)).
 - Correct the skill install command in the README: `dart run skills@ get scenario_patrol` only lists the skill; add `--skill scenario-patrol-write-scenarios` to install it.
 
 ## 0.3.0-dev.1
