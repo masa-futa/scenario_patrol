@@ -353,13 +353,19 @@ class ScenarioResolver {
         ? const <PresetFunction>[]
         : _given(map.nodes['given']!);
 
-    // Without examples, one test; with them, one per row. When the rows
-    // cannot be read, the name and steps are still checked once.
+    // Without examples, one test; with them, one per row. Rows that cannot
+    // be read are left out; when none can, the name and steps are still
+    // checked once.
     final examplesNode = map.nodes['examples'];
-    final rows = examplesNode == null ? null : _examples(examplesNode, read);
+    final examples = examplesNode == null
+        ? null
+        : _examples(examplesNode, read);
+    final rows = examples?.rows ?? const [];
     final List<(ExampleRow?, YamlNode?)> variants = examplesNode == null
         ? [(null, null)]
-        : rows ?? [(ExampleRow.unread(), null)];
+        : rows.isEmpty
+        ? [(ExampleRow.unread(), null)]
+        : rows;
 
     final tests = <_Test>[];
     for (final (row, rowNode) in variants) {
@@ -393,15 +399,21 @@ class ScenarioResolver {
         fromExample: rowNode != null,
       ));
     }
-    if (!keysOk || given == null || (examplesNode != null && rows == null)) {
+    if (!keysOk ||
+        given == null ||
+        (examplesNode != null && !(examples?.ok ?? false))) {
       return null;
     }
     return tests;
   }
 
   /// Reads `examples:`, a list of rows that each map columns to text or
-  /// numbers. Returns null on error.
-  List<(ExampleRow, YamlNode)>? _examples(YamlNode node, ValueReader read) {
+  /// numbers. [ok] is false after an error; [rows] then holds the rows that
+  /// could be read, so that their columns are still checked.
+  ({List<(ExampleRow, YamlNode)> rows, bool ok})? _examples(
+    YamlNode node,
+    ValueReader read,
+  ) {
     final list = read.list(node, 'examples');
     if (list == null) return null;
     if (list.nodes.isEmpty) {
@@ -417,25 +429,40 @@ class ScenarioResolver {
         continue;
       }
       final values = <String, String>{};
+      final unread = <String>{};
       for (final MapEntry(:key, :value) in item.nodes.entries) {
         final column = (key as YamlNode).value.toString();
         if (value is YamlScalar &&
             value.value != null &&
             value.value is! bool) {
-          values[column] = read.string(value, column)!;
+          final text = read.string(value, column)!;
+          // Values are plain text, so `${env.NAME}` here would not be read.
+          if (text.contains(r'${')) {
+            diags.error(msg.exampleValueVariable(column), span: spanOf(value));
+            unread.add(column);
+            ok = false;
+          } else {
+            values[column] = text;
+          }
         } else {
           // An empty value (`email:`) has no span of its own.
           final at = value is YamlScalar && value.value == null ? key : value;
           diags.error(msg.exampleValue(column), span: spanOf(at));
+          unread.add(column);
           ok = false;
         }
       }
       rows.add((
-        ExampleRow(values, number: i + 1, line: item.span.start.line + 1),
+        ExampleRow(
+          values,
+          number: i + 1,
+          line: item.span.start.line + 1,
+          unreadColumns: unread,
+        ),
         item,
       ));
     }
-    return ok ? rows : null;
+    return (rows: rows, ok: ok);
   }
 
   /// Every platform in [each]; null (all platforms) if any entry is null.

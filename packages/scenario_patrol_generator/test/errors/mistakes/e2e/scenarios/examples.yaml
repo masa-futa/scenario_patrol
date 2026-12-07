@@ -30,8 +30,10 @@ scenarios:
     examples:
       - just text
       - { flag: true, list: [1], empty: }
+      - { case: a good row }
+      - { case: "${env.TOKEN}" }
     steps:
-      - see: "${example.anything}"
+      - see: "${example.case}"
 
   - name: no rows
     examples: []

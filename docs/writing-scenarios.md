@@ -132,7 +132,7 @@ This makes two tests, "shows an error for an empty email" and "shows an error fo
 
 - Each row's test needs its own name, so put a column that differs per row in `name`, as `${example.case}` does here. Validation reports rows that give the same name.
 - Every row needs every column the scenario uses. A row that is missing one is reported at the place that uses it.
-- Values are text or numbers. Write an empty value as `""`.
+- Values are text or numbers, used as written: they cannot contain `${...}`, so write `${env.NAME}` in the steps, not in a row. Write an empty value as `""`.
 - `${example.column}` works in `name` and `steps` of a scenario with `examples`, not in `background`, `teardown` or other scenarios.
 
 ## Pointing at an element

@@ -114,6 +114,7 @@ abstract class Messages {
   String get examplesEmpty;
   String exampleRowShape(int row);
   String exampleValue(String column);
+  String exampleValueVariable(String column);
   String duplicateExampleName(String name);
   String get duplicateExampleNameHint;
   String get schemaExamples;
@@ -479,6 +480,9 @@ class JaMessages implements Messages {
   @override
   String exampleValue(String column) =>
       'examples の列 "$column" の値は文字列か数値で書いてください。空の値は "" と書きます。';
+  @override
+  String exampleValueVariable(String column) =>
+      'examples の列 "$column" の値に \${...} は書けません。値はそのままの文字として使われます。env の値は steps に直接 \${env.名前} と書いてください。';
   @override
   String duplicateExampleName(String name) =>
       'examples の行から作ったテスト名 "$name" が重複しています。同じ名前だと --name での絞り込みやレポートで区別できません。';

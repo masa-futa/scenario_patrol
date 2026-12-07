@@ -91,6 +91,13 @@ void main() {
       expect(text.env, isEmpty);
     });
 
+    test('a column can have any name a row can have', () {
+      final text = rowReader({
+        'ケース': '空のメール',
+      }).text(loadYamlNode(r'"${example.ケース}"'), 't');
+      expect(text!.toDart(ctx), "'空のメール'");
+    });
+
     test('a name expands columns and keeps other text as written', () {
       final name = rowReader({
         'case': 'an empty email',

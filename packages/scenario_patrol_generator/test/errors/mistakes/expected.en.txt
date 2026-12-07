@@ -64,11 +64,25 @@ e2e/scenarios/examples.yaml:32:34 error
   32 |       - { flag: true, list: [1], empty: }
      |                                  ^^^^^
 
-e2e/scenarios/examples.yaml:37:15 error
+e2e/scenarios/examples.yaml:34:17 error
+  The value of the examples column "case" cannot contain ${...}: values are used as plain text. Write ${env.NAME} in the steps instead.
+
+  33 |       - { case: a good row }
+  34 |       - { case: "${env.TOKEN}" }
+     |                 ^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:36:15 error
+  Row 2 of examples (line 32) has no column "case". Add case to that row, or check the column name.
+
+  35 |     steps:
+  36 |       - see: "${example.case}"
+     |               ^^^^^^^^^^^^^^^
+
+e2e/scenarios/examples.yaml:39:15 error
   examples has no rows. Write at least one row, or remove examples.
 
-  36 |   - name: no rows
-  37 |     examples: []
+  38 |   - name: no rows
+  39 |     examples: []
      |               ^^
 
 e2e/scenarios/gestures.yaml:7:16 error
@@ -458,4 +472,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-58 errors, 5 warnings
+60 errors, 5 warnings

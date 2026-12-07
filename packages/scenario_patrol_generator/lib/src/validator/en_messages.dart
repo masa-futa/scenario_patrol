@@ -299,6 +299,9 @@ class EnMessages implements Messages {
   String exampleValue(String column) =>
       'Write the value of the examples column "$column" as a string or a number. Write an empty value as "".';
   @override
+  String exampleValueVariable(String column) =>
+      'The value of the examples column "$column" cannot contain \${...}: values are used as plain text. Write \${env.NAME} in the steps instead.';
+  @override
   String duplicateExampleName(String name) =>
       'The test name "$name", made from an examples row, is used twice. Duplicate names cannot be told apart in --name filters or reports.';
   @override

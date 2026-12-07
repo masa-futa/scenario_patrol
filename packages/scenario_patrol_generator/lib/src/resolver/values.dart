@@ -139,7 +139,8 @@ class ValueReader {
   static final _variable = RegExp(r'\$\{([^}]*)\}');
   static final _envName = RegExp(r'^env\.([A-Za-z_][A-Za-z0-9_]*)$');
   static final _varName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-  static final _exampleName = RegExp(r'^example\.([A-Za-z_][A-Za-z0-9_]*)$');
+  // Any column name a row can have, such as `${example.ケース}`.
+  static final _exampleName = RegExp(r'^example\.(.+)$');
 
   /// A scenario name: `${example.column}` is expanded, and anything else is
   /// kept as written.
@@ -171,6 +172,8 @@ class ValueReader {
     // The rows could not be read; that is reported already.
     if (row.unread) return '';
     final value = row.values[column];
+    // A value that could not be read is reported already.
+    if (value == null && row.unreadColumns.contains(column)) return '';
     if (value == null) {
       diags.error(
         msg.exampleColumnMissing(column, row.number, row.line),
@@ -262,14 +265,26 @@ class ValueReader {
 
 /// One row of a scenario's `examples`: column names and their values.
 class ExampleRow {
-  ExampleRow(this.values, {required this.number, required this.line})
-    : unread = false;
+  ExampleRow(
+    this.values, {
+    required this.number,
+    required this.line,
+    this.unreadColumns = const {},
+  }) : unread = false;
 
   /// Stands in for rows that could not be read, so that the scenario's
   /// steps are still checked; any column is accepted.
-  ExampleRow.unread() : values = const {}, number = 0, line = 0, unread = true;
+  ExampleRow.unread()
+    : values = const {},
+      unreadColumns = const {},
+      number = 0,
+      line = 0,
+      unread = true;
 
   final Map<String, String> values;
+
+  /// Columns the row has, but whose values could not be read.
+  final Set<String> unreadColumns;
 
   /// 1-based position in `examples`.
   final int number;
