@@ -1,0 +1,17 @@
+# The type selector finds elements by widget class. It is for engineers:
+# scenarios written by others use identifiers and visible text.
+feature: ウィジェットの型
+platforms: [android, ios]
+
+background:
+  - launch
+
+scenarios:
+  - name: 型でログインフォームを見つける
+    steps:
+      - see: { type: LoginPage }                    # a class of the app (lib/main.dart)
+      - seeCount:
+          target: { type: TextField, within: { type: LoginPage } }
+          count: 2
+      - tap: { type: ElevatedButton }               # a Flutter widget
+      - see: Enter your email

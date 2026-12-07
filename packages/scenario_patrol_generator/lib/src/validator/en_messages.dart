@@ -257,6 +257,9 @@ class EnMessages implements Messages {
   @override
   String get schemaTextContains => 'Visible text (partial match)';
   @override
+  String get schemaType =>
+      'Widget class name (for engineers: Flutter\'s widgets / material / cupertino, or a class in the app\'s lib/)';
+  @override
   String get schemaNativeText =>
       'Visible text of OS UI (the short form is always visible text)';
   @override
@@ -288,13 +291,39 @@ class EnMessages implements Messages {
       'Strings of only lowercase letters, digits and _ are identifiers. To use "$id" as visible text, write { text: $id }.';
   @override
   String get selectorNeedsOne =>
-      'Write exactly one of id / text / textContains to specify the element.';
+      'Write exactly one of id / text / textContains / type to specify the element.';
   @override
   String selectorConflict(List<String> keys) =>
       '${keys.join(' and ')} cannot be used together. Keep one of them.';
   @override
-  String get selectorTypeNotYet =>
-      'Finding elements by type (widget type) is planned for a later version. Use id or text.';
+  String invalidTypeName(String name) =>
+      '"$name" cannot be used as a class name. Write the name of a widget class, such as ElevatedButton (type arguments and private classes starting with _ cannot be used).';
+  @override
+  String get flutterNotFound =>
+      'The flutter package was not found, so the class of type cannot be checked. Run flutter pub get in the project and try again.';
+  @override
+  String flutterUnreadable(String path, String reason) =>
+      'Could not read $path while looking for the class of type ($reason). Run flutter pub get again, then retry.';
+  @override
+  String unknownWidgetType(String name) =>
+      'The class "$name" is neither in Flutter\'s widgets / material / cupertino libraries nor in the app\'s lib/.';
+  @override
+  String get unknownWidgetTypeHint =>
+      'type can name Flutter\'s widgets / material / cupertino widgets and classes declared in the app\'s lib/. Use id for widgets from other packages.';
+  @override
+  String ambiguousWidgetType(String name, List<String> locations) =>
+      'The class "$name" is declared in more than one place, so it cannot be told which one is meant: ${locations.join(', ')}';
+  @override
+  String abstractWidgetType(String name, String location) =>
+      '"$name" is an abstract class ($location). Finding by type only matches a widget whose class is exactly the one named, so write a concrete class (for example ElevatedButton, not ButtonStyleButton).';
+  @override
+  String genericWidgetType(String name, String location) =>
+      '"$name" has type parameters ($location). Finding by type only matches the exact type, type arguments included, and type cannot write type arguments.';
+  @override
+  String widgetTypeNoPackage(String name, String location) =>
+      '"$name" is declared in the app ($location), but the package name could not be read from pubspec.yaml, so generated code cannot import it.';
+  @override
+  String get typeUseIdHint => 'Use id for this element.';
   @override
   String undefinedVariable(String name) =>
       'The variable "$name" is not defined. Add it to vars, or check its name.';

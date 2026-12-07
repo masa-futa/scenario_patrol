@@ -320,7 +320,7 @@ Because the catalog's contents are not consulted, a typo in an identifier always
 | `id` | Identifier (Key) | `$(#login_submit)` |
 | `text` | Exact visible text | `$(shownText('Log in'))` (runtime helper: Patrol's `$('Log in')` without the text fields the user can edit; see below) |
 | `textContains` | Partial visible text | `$(shownText('Log', contains: true))` (like Patrol's `$(RegExp(RegExp.escape('Log')))`, which it treats as `find.textContaining`, without editable fields) |
-| `type` | Widget type (for engineers; after v0.1, because generated code must import the widget) | `$(ElevatedButton)` |
+| `type` | Widget class (for engineers; see "Finding by widget type" below) | `$(ElevatedButton)`, or `$(product_card.ProductCard)` for a class of the app |
 | `within` | Search inside another element | `$(#cart_list).$(shownText('Limited set'))` |
 | `containing` | Element that contains another element | `$(ListTile).containing('Alice')` |
 | `index` | Which match, when several match (0-based) | `.at(1)`; after `containing`, `distinctMatches(...).at(1)` so that an element holding several matches counts once |
@@ -332,6 +332,25 @@ Because the catalog's contents are not consulted, a typo in an identifier always
 Visible text means text the screen shows, not what was typed into a text field. Flutter's text finders, and so Patrol's `$('...')`, also match an `EditableText` whose contents equal the text: after typing `Padding` into a search field, `tap: Padding` tapped the field instead of the search result ([#25](https://github.com/masa-futa/scenario_patrol/issues/25)). The text selectors therefore leave out text fields the user can edit; read-only ones (`SelectableText`, a `readOnly` field) are still found. A field's contents are checked with `seeText` on its identifier. `enterText` and `clear` need a field, and a text widget has no field inside, so a text target there is a validation error that asks for an identifier.
 
 `key` is accepted as an alias of `id` for engineers used to Flutter's terms. Keys as the primary way to find elements also match the convention of Patrol's official test-writing skill.
+
+#### Finding by widget type
+
+`type` is for engineers; scenarios written by others use identifiers and visible text, which describe what the user sees and survive refactoring. `$(ElevatedButton)` is Patrol's `find.byType`, which matches a widget whose class is exactly the one named, not a subclass of it: if `B` extends `A`, `type: A` does not find a `B` ([#46](https://github.com/masa-futa/scenario_patrol/issues/46)).
+
+Generated code has to import the library that declares the class, and no setting is needed to say which:
+
+- **Flutter's widgets** are looked up in `package:flutter/widgets.dart` first, then Material, then Cupertino, and imported from the first library that exports the name, without a prefix, as Flutter code is written. Material and Cupertino are moving out of Flutter into the `material_ui` and `cupertino_ui` packages, which hold their own copies of the widgets, so a `material_ui` `ElevatedButton` is a different class from Flutter's. The package library is used when a file in the app's `lib/` imports it, otherwise Flutter's own; Flutter deprecates its own since 3.47, so generated code puts `// ignore: deprecated_member_use` above that import, as apps that support older Flutter versions do. Both export the widgets library, so it is not imported next to them.
+- **Classes of the app** are the public classes declared in its `lib/`. Generated code imports the declaring file (for a `part`, the library it belongs to) by its `package:` URI, built from the `name` in `pubspec.yaml`, never by a relative path: a file imported both ways is two libraries, and its class would not be the one the app builds. The import has a prefix made from the file name (`$(product_card.ProductCard)`), so the file's other names cannot clash with the generated code's.
+
+The names are read from the syntax tree of the source (no type resolution, so a class written in a comment or a string is not taken for one), through `.dart_tool/package_config.json` as the patrol API is (see "Alignment with Patrol"), and only when a scenario uses `type`. Validation reports, before anything is generated:
+
+- a name found nowhere, with close names suggested; the hint says which classes `type` can name and to use `id` otherwise
+- a name declared in more than one place (by Flutter and the app, or in two files of the app), which the import could not choose between
+- an abstract or sealed class, which is never the exact class of a widget
+- a generic class: `find.byType` matches type arguments too (`DropdownButton<String>` is not `DropdownButton<dynamic>`), and `type` takes a class name only, without type arguments
+- an app class when `pubspec.yaml` has no package name, and a project where the Flutter package cannot be found (run `flutter pub get`)
+
+What it cannot know without resolving types is whether a class is a widget at all: a class that is not compiles and simply finds nothing. Widgets of other packages cannot be named yet, which keeps the generator from guessing which library to import; validation says to use `id` for them. A widget of another package that has the same name as a class of Flutter or the app cannot be told apart from it: validation takes the name for that class, and the step looks for that class instead, so such a widget also needs `id`. If they are needed, a list of libraries in `scenario_patrol.yaml` can be added later without changing how the rest is found.
 
 ### Native elements (OS UI)
 
@@ -944,7 +963,7 @@ We will settle the YAML spec by using it in real apps through v0.2, and publish 
 | --- | --- | --- |
 | v0.1 (MVP) | Basic steps (`launch`, `tap`, `enterText`, `scrollTo`, `see`, `notSee`, `waitUntilVisible`, `pumpAndSettle`, `permission` allow / deny, `step`), identifier catalog and Dart constants, launch function (`@ScenarioLaunch`) and the `init` template, custom step discovery with analyzer (unknown names, missing required arguments, wrong argument types), `generate` / `validate`, Japanese errors, snapshot tests | Login and one main flow of a real app run in CI |
 | v0.2 | Native steps imported through `platform:` and aliases for common ones, screenshots, more Flutter actions (long press, swipe, ...), JSON Schema and VS Code integration (including custom step completion), English errors | A non-engineer completes a scenario relying on completion |
-| v0.3 | Sub-flows (`include`), `examples`, control flow, presets (`given`) | Every step in the catalog has snapshot tests (the packages were first published during v0.2) |
+| v0.3 | Sub-flows (`include`), `examples`, control flow, presets (`given`), the `type` selector | Every step in the catalog has snapshot tests (the packages were first published during v0.2) |
 | v0.4 | build_runner integration, `--watch`, `doctor`, the `test` wrapper, JSON output | Device tests on Android and iOS run continuously in CI |
 | 1.0 | Frozen YAML spec, plugins, documentation site, Patrol compatibility table | No more breaking changes from 0.x; migration guides complete |
 

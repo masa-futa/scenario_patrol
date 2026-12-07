@@ -10,6 +10,7 @@ import '../resolver/dart_discovery.dart';
 import '../resolver/id_catalog.dart';
 import '../resolver/patrol_api.dart';
 import '../resolver/values.dart';
+import '../resolver/widget_types.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 
@@ -43,6 +44,7 @@ class StepContext {
     required this.config,
     required this.platforms,
     required this.patrol,
+    required this.widgetTypes,
     required this.resolveSteps,
   });
 
@@ -57,6 +59,9 @@ class StepContext {
   /// The native API of the project's patrol package, read on first use.
   final PatrolApiSource patrol;
 
+  /// The classes the `type` selector can name, read on first use.
+  final WidgetTypeSource widgetTypes;
+
   /// Resolves a list of steps nested in a step (`repeat`, `optional`, ...)
   /// with the same rules as the scenario's own steps.
   final List<StepCall> Function(YamlNode node, String what, StepContext ctx)
@@ -70,6 +75,7 @@ class StepContext {
     config: config,
     platforms: platforms,
     patrol: patrol,
+    widgetTypes: widgetTypes,
     resolveSteps: resolveSteps,
   );
 
@@ -170,7 +176,7 @@ class StepContext {
         final text = read.text(baseNode, 'textContains');
         if (text != null) base = TextContainsSelector(text);
       case 'type':
-        diags.error(msg.selectorTypeNotYet, span: spanOf(baseNode));
+        base = _type(baseNode);
     }
 
     FlutterSelector? within;
@@ -222,6 +228,77 @@ class StepContext {
       hint: hint,
     );
     return null;
+  }
+
+  /// A Dart class name: no type arguments, not private.
+  static final _className = RegExp(r'^[A-Za-z$][\w$]*$');
+
+  /// Resolves `type: ElevatedButton` to the class and the library that
+  /// generated code imports for it (#46). Flutter's material and cupertino
+  /// libraries and the app's `lib/` are searched, so a misspelled name is
+  /// an error; a class of another package cannot be imported and is
+  /// reported the same way.
+  TypeSelector? _type(YamlNode node) {
+    final name = read.string(node, 'type');
+    if (name == null) return null;
+    if (!_className.hasMatch(name)) {
+      diags.error(msg.invalidTypeName(name), span: spanOf(node));
+      return null;
+    }
+    final types = widgetTypes.types;
+    if (types == null) {
+      final error = widgetTypes.readError;
+      diags.error(
+        error == null
+            ? msg.flutterNotFound
+            : msg.flutterUnreadable(error.pathText, error.reasonText),
+        span: spanOf(node),
+      );
+      return null;
+    }
+    final found = types.named(name);
+    if (found.isEmpty) {
+      diags.error(
+        msg.unknownWidgetType(name),
+        span: spanOf(node),
+        suggestions: suggest(name, types.names),
+        hint: msg.unknownWidgetTypeHint,
+      );
+      return null;
+    }
+    if (found.length > 1) {
+      diags.error(
+        msg.ambiguousWidgetType(name, [for (final t in found) t.location]),
+        span: spanOf(node),
+        hint: msg.typeUseIdHint,
+      );
+      return null;
+    }
+    final type = found.single;
+    if (type.isAbstract) {
+      diags.error(
+        msg.abstractWidgetType(name, type.location),
+        span: spanOf(node),
+      );
+      return null;
+    }
+    if (type.isGeneric) {
+      diags.error(
+        msg.genericWidgetType(name, type.location),
+        span: spanOf(node),
+        hint: msg.typeUseIdHint,
+      );
+      return null;
+    }
+    final library = type.library;
+    if (library == null) {
+      diags.error(
+        msg.widgetTypeNoPackage(name, type.location),
+        span: spanOf(node),
+      );
+      return null;
+    }
+    return TypeSelector(name, library, fromFlutter: type.fromFlutter);
   }
 
   /// Reports a text field target given as visible text. Text selectors

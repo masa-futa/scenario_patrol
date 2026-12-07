@@ -216,11 +216,12 @@ So a button labelled `ok` or `next` (all lowercase, one word) has to be written 
 | `id` | The element with this identifier | `{ id: login_submit }` |
 | `text` | Text that is exactly this | `{ text: ok }` |
 | `textContains` | Text that contains this | `{ textContains: items in your cart }` |
+| `type` | The widget of exactly this class, not of a subclass (for engineers) | `{ type: ElevatedButton }` |
 | `within` | ... inside another element | `{ text: Delete, within: { id: cart_item } }` |
 | `containing` | The element that contains another element | `{ id: cart_item, containing: Limited set }` |
 | `index` | Which one, when several match (counting from 0) | `{ text: Delete, index: 1 }` is the second one |
 
-Start with exactly one of `id`, `text` and `textContains`, then add the others as needed:
+Start with exactly one of `id`, `text`, `textContains` and `type`, then add the others as needed:
 
 ```yaml
 # The "Delete" button in the card that shows "Limited set"
@@ -230,6 +231,8 @@ Start with exactly one of `id`, `text` and `textContains`, then add the others a
       id: cart_item
       containing: Limited set
 ```
+
+`type` names a widget class, such as `ElevatedButton` or a widget of the app, and is meant for engineers who know the app's code. It finds widgets of exactly that class: if `B` extends `A`, `type: A` does not find a `B`, so name the class the screen actually builds. If you do not, use identifiers and visible text: they describe what the user sees, and keep working when an engineer changes how a screen is built. Validation checks the name against Flutter's widgets and the classes in the app's `lib/` folder, and suggests the right spelling.
 
 ### OS screens
 
@@ -490,4 +493,3 @@ These appear in [the design document](design.md) but are not in this version. Va
 | Planned | What it will do |
 | --- | --- |
 | `include` | Reuse a group of steps from another file |
-| `type` in the detailed form | Find an element by its kind of widget |

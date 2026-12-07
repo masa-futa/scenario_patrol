@@ -31,6 +31,7 @@ void main() {
       'login',
       'launch_main',
       'launch_widget',
+      'type_selector',
     ])
       p.join('test', 'fixtures', name),
     p.join('..', '..', 'example'),
@@ -104,6 +105,7 @@ scenarios:
           'platform: { setMockLocation: { latitude: 1 } }',
       'an unknown native selector field':
           'nativeTap: { android: { resourceNam: x } }',
+      'type arguments in a type selector': 'see: { type: "List<int>" }',
       'repeat without times': 'repeat: { steps: [tap: checkout] }',
       'repeat zero times': 'repeat: { times: 0, steps: [tap: checkout] }',
       'ifVisible without then': 'ifVisible: { target: checkout }',

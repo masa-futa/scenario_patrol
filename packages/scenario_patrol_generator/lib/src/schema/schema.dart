@@ -423,6 +423,11 @@ class SchemaBuilder {
             'type': textTypes,
             'description': msg.schemaTextContains,
           },
+          'type': {
+            'type': 'string',
+            'pattern': r'^[A-Za-z$][\w$]*$',
+            'description': msg.schemaType,
+          },
           'within': ref('target'),
           'containing': ref('target'),
           'index': {'type': 'integer', 'minimum': 0},
