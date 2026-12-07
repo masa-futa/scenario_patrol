@@ -1,10 +1,11 @@
-## Unreleased
+## 0.3.0-dev.1
 
 - Ship an Agent Skill for AI coding agents that write and fix scenarios: `skills/scenario-patrol-write-scenarios/SKILL.md`. Install it with `dart run skills@ get scenario_patrol`. [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md) explains how to set it up with Patrol's skills and MCP server.
 - Add `expectEnabled` and `expectDisabled` for the `seeEnabled` / `seeDisabled` steps ([#47](https://github.com/masa-futa/scenario_patrol/issues/47)). They read the state from the semantics tree (the flags screen readers read), and from `CupertinoButton.enabled`, which semantics lacks.
 - Add `@ScenarioPreset` and `PresetContext` for presets (`given:`). `LaunchContext.expectWrapped()`, which generated tests call after the launch function, fails a scenario whose preset registered a wrapper that the launch function did not apply with `ctx.wrap(...)`.
 - `LaunchContext.args` now carries the scenario's launch arguments (`app.args`), and presets can read them as `PresetContext.args` ([#45](https://github.com/masa-futa/scenario_patrol/issues/45)).
 - Add the runtime helpers `onPlatform`, which runs the branch for the platform the test targets (built on Patrol's `patrolTargetPlatform`, like `platforms:`), and `runOptional`, which logs a failure of the steps it runs, naming the step that failed, instead of failing the scenario. Generated tests call them for the `onPlatform` and `optional` steps ([#44](https://github.com/masa-futa/scenario_patrol/issues/44)).
+- Depend on `scenario_patrol_generator` 0.3.0-dev.1, whose generated tests call these helpers.
 
 ## 0.2.0-dev.6
 

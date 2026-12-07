@@ -2,7 +2,7 @@
 
 Write E2E test scenarios in YAML, and generate [Patrol](https://patrol.leancode.co/) tests (Dart) from them. People who are not engineers write the scenarios; engineers add identifiers and custom steps, and review the generated code.
 
-> Status: v0.2 preview (`0.2.0-dev.6`). The YAML format may still change before 1.0.
+> Status: v0.3 preview (`0.3.0-dev.1`). The YAML format may still change before 1.0.
 
 ```yaml
 # e2e/scenarios/login.yaml
@@ -41,7 +41,7 @@ scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.2.0-dev.6
+  scenario_patrol: ^0.3.0-dev.1
 ```
 
 ```bash
@@ -56,7 +56,7 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 
-AI coding agents can write and fix scenarios too: install the [skill](packages/scenario_patrol/skills/scenario-patrol-write-scenarios/SKILL.md) that ships with the package with `dart run skills@ get scenario_patrol` (from the first release after 0.2.0-dev.6; until then, copy the skill folder from the `main` branch on GitHub). [Using scenario_patrol with AI agents and patrol_mcp](docs/patrol-mcp.md) explains how to set it up and how an agent runs and debugs the generated tests through Patrol's MCP server.
+AI coding agents can write and fix scenarios too: install the [skill](packages/scenario_patrol/skills/scenario-patrol-write-scenarios/SKILL.md) that ships with the package with `dart run skills@ get scenario_patrol` (from 0.3.0-dev.1). [Using scenario_patrol with AI agents and patrol_mcp](docs/patrol-mcp.md) explains how to set it up and how an agent runs and debugs the generated tests through Patrol's MCP server.
 
 ## Steps
 

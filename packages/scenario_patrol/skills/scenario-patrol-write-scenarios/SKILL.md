@@ -7,7 +7,7 @@ description: Write, fix and review scenario_patrol YAML scenarios (Patrol E2E te
 
 scenario_patrol turns YAML scenarios into Patrol tests. People who are not engineers write the YAML; engineers provide identifiers, custom steps, presets and the launch function. Your job here is the YAML. Generated Dart under the output directory (`patrol_test/generated/` by default) is never edited by hand: change the YAML and generate again.
 
-This skill describes the scenario_patrol version it ships with: the first release after 0.2.0-dev.6. Features marked *(after 0.2.0-dev.6)* are not in 0.2.0-dev.6 and earlier: check the `scenario_patrol` version in `pubspec.lock`, and do not use them with an older one (its `validate` reports them as errors). If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
+This skill describes the scenario_patrol version it ships with: 0.3.0-dev.1. Features marked *(0.3.0-dev.1+)* are not in 0.2.x: check the `scenario_patrol` version in `pubspec.lock`, and do not use them with an older one (its `validate` reports them as errors). If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
 
 ## Before you write
 
@@ -37,12 +37,12 @@ A scenario file's test is at the same relative path under `paths.output` (defaul
 feature: Cart                     # required: group name in reports
 platforms: [android, ios]         # optional: android, ios, web, macos
 tags: [smoke]                     # optional: patrol test --tags smoke
-given: signed_in                  # optional: presets for every scenario (after 0.2.0-dev.6)
+given: signed_in                  # optional: presets for every scenario (0.3.0-dev.1+)
 vars:                             # optional: ${product} below
   product: Limited set
 config:                           # optional: waiting times for this file
   visibleTimeout: 20s
-app:                              # optional: values for the launch function (after 0.2.0-dev.6)
+app:                              # optional: values for the launch function (0.3.0-dev.1+)
   args: { flavor: staging }
 background:                       # optional: steps before every scenario
   - launch
@@ -62,8 +62,8 @@ scenarios:                        # required
 ```
 
 - Every scenario must run `launch` once (usually in `background`) and must work on its own: never rely on another scenario's state. Use a preset for a starting state.
-- *(after 0.2.0-dev.6)* `app.args` passes values to the launch function, for example to start against another backend; a scenario's values replace the file's values of the same name. Which names mean something depends on the project's launch function (`patrol_test/launch.dart`): read it, and use only names it reads. `app.launch` and `app.locale` belong in `scenario_patrol.yaml`, not in scenario files.
-- *(after 0.2.0-dev.6)* When the same steps should run with different values (each kind of wrong input), add `examples` to the scenario instead of copying it: each row becomes its own test, and `${example.column}` inserts the row's value in `name`, `steps` and `app.args`. Put a column that differs per row in `name`; every row needs every column used; row values cannot contain `${...}`.
+- *(0.3.0-dev.1+)* `app.args` passes values to the launch function, for example to start against another backend; a scenario's values replace the file's values of the same name. Which names mean something depends on the project's launch function (`patrol_test/launch.dart`): read it, and use only names it reads. `app.launch` and `app.locale` belong in `scenario_patrol.yaml`, not in scenario files.
+- *(0.3.0-dev.1+)* When the same steps should run with different values (each kind of wrong input), add `examples` to the scenario instead of copying it: each row becomes its own test, and `${example.column}` inserts the row's value in `name`, `steps` and `app.args`. Put a column that differs per row in `name`; every row needs every column used; row values cannot contain `${...}`.
 
   ```yaml
   - name: "shows an error for ${example.case}"
@@ -93,7 +93,7 @@ Detailed form: start with exactly one of `id`, `text`, `textContains` (or `type`
     within: { id: cart_item, containing: Limited set }
 ```
 
-*(after 0.2.0-dev.6)* `type: ElevatedButton` finds widgets of exactly that class (not subclasses). It is for engineers who know the app's code: use it only when the user asked for it or the scenario file already does, and prefer identifiers and visible text, which keep working when a screen is rebuilt differently.
+*(0.3.0-dev.1+)* `type: ElevatedButton` finds widgets of exactly that class (not subclasses). It is for engineers who know the app's code: use it only when the user asked for it or the scenario file already does, and prefer identifiers and visible text, which keep working when a screen is rebuilt differently.
 
 Visible text is what the screen shows, never what was typed into a field. To type into or check a field, use its identifier. Prefer identifiers for text fields, icons, repeated elements and anything whose wording changes; prefer visible text for checking messages the user reads.
 
@@ -105,11 +105,11 @@ Visible text is what the screen shows, never what was typed into a field. To typ
 | --- | --- |
 | Start | `launch` |
 | Touch and type | `tap`, `longPress`, `enterText: { target, text, hideKeyboard? }`, `clear`, `scrollTo`, `swipe: { target, direction, distance? }`, `pullToRefresh` |
-| Check | `see` (waits; the usual check), `notSee` (now, no wait), `waitGone` (waits until gone), `seeText: { target, text }` (exact text of one element, e.g. a field), `seeCount: { target, count }` (now), `seeEnabled` / `seeDisabled` *(after 0.2.0-dev.6)* (waits until the element appears and is usable / greyed out) |
+| Check | `see` (waits; the usual check), `notSee` (now, no wait), `waitGone` (waits until gone), `seeText: { target, text }` (exact text of one element, e.g. a field), `seeCount: { target, count }` (now), `seeEnabled` / `seeDisabled` *(0.3.0-dev.1+)* (waits until the element appears and is usable / greyed out) |
 | Navigate | `goBack` (in-app back, iOS and Android), `pressHome`, `pressBack` (Android only), `openUrl` |
 | OS | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText: { target, text }`, `platform: <method>` or `platform: { <method>: { args } }` |
 | Record | `screenshot: <name>`, `log: <text>` |
-| Repeat and branch *(after 0.2.0-dev.6)* | `repeat: { times, steps }`, `ifVisible: { target, then, else? }` (checks now, no wait), `onPlatform: { android: [...], ios: [...] }`, `optional: [...]` (steps allowed to fail) |
+| Repeat and branch *(0.3.0-dev.1+)* | `repeat: { times, steps }`, `ifVisible: { target, then, else? }` (checks now, no wait), `onPlatform: { android: [...], ios: [...] }`, `optional: [...]` (steps allowed to fail) |
 | Custom | `step: <name>` or `step: { name, <arg>: <value> }` |
 | Engineer-only waits | `waitUntilVisible`, `waitUntilExists`, `pumpAndSettle`, `pump`: use `see` for checks |
 
@@ -123,7 +123,7 @@ Prefer plain steps to `repeat` / `ifVisible` / `optional`: a scenario that check
 - Durations: `500ms`, `2s`, `1.5s`, `1m`.
 - `${name}` uses `vars`; `${env.NAME}` uses a `--dart-define` value. Do not put `${env...}` in `log` or `screenshot`.
 
-## Presets (`given`) *(after 0.2.0-dev.6)*
+## Presets (`given`) *(0.3.0-dev.1+)*
 
 A preset is a Dart function an engineer wrote with `@ScenarioPreset` that prepares state (signed in, data present) before the app starts. Order: the file's `given`, the scenario's `given`, then `background`, then the steps. Use only presets listed by `steps`. Prefer a preset to logging in through the UI in every scenario.
 
