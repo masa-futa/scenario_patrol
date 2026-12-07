@@ -1,0 +1,10 @@
+e2e/scenarios/flows/sign_in.yaml:1:7 warning
+  No scenario includes the flow "sign_in", so its steps are not checked.
+
+  1 | flow: sign_in
+    |       ^^^^^^^
+
+0 errors, 1 warning
+e2e/scenarios/flows/sign_in.yaml error
+  e2e/scenarios/flows/sign_in.yaml is not a scenario file. Give a scenario file (.yaml) or folder. Arguments for patrol test go from the first one that starts with -, or after --.
+

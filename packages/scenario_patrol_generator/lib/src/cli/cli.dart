@@ -14,16 +14,20 @@ import '../validator/messages.dart';
 import 'init.dart';
 import 'output.dart';
 import 'report.dart';
+import 'test_command.dart';
 
-/// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage.
+/// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage;
+/// `test` ends with the exit code of `patrol test` once it runs.
 ///
-/// [messagesLocale] overrides `messages.locale` (for tests).
+/// [messagesLocale] overrides `messages.locale`, and [runProcess] starts
+/// `patrol test` (for tests).
 Future<int> runCli(
   List<String> args, {
   String? root,
   IOSink? out,
   IOSink? err,
   String? messagesLocale,
+  ProcessRunner runProcess = runInheritingStdio,
 }) async {
   // `scenario_patrol steps | head` closes the pipe before the output ends.
   // Writing on then fails with "Broken pipe", which would end the command
@@ -41,11 +45,27 @@ Future<int> runCli(
     err: err ?? stderr,
     messagesLocale: messagesLocale,
   );
+  // `test` prints text only: `patrol test` takes over the terminal after
+  // it, so it has no `--format`.
+  final testGenerate = _GenerateCommand(context)
+    ..report = Reporter(OutputFormat.text, context.out, context.err);
   runner
     ..addCommand(_GenerateCommand(context))
     ..addCommand(_ValidateCommand(context))
     ..addCommand(_SchemaCommand(context))
     ..addCommand(_StepsCommand(context))
+    ..addCommand(
+      TestCommand(
+        root: context.root,
+        out: context.out,
+        err: context.err,
+        messagesLocale: context.messagesLocale,
+        report: testGenerate.reportResult,
+        // Generates as `generate` does.
+        write: testGenerate._write,
+        runProcess: runProcess,
+      ),
+    )
     ..addCommand(InitCommand(context.root, context.out, context.err));
   try {
     return await runner.run(args) ?? 0;

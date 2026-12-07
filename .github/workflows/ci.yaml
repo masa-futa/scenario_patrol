@@ -100,7 +100,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: example
-          script: patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+          script: dart run scenario_patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 
   e2e-ios:
     # Runs the generated Patrol tests in example/ on an iOS simulator.
@@ -144,7 +144,7 @@ jobs:
       - name: Patrol tests
         working-directory: example
         run: >-
-          patrol test --verbose
+          dart run scenario_patrol test --verbose
           --device "${{ steps.simulator.outputs.udid }}"
           --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
       - name: Upload test results

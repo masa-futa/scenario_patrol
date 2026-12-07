@@ -20,12 +20,14 @@ This guide is for the people who write scenarios: what goes in a scenario file, 
    ```
 
    Every mistake is listed with its file, line and a suggested fix. Nothing is generated until there are none.
-3. Generate the tests and run them (or let CI do it when you open a pull request):
+3. Generate the tests and run them on a device or emulator (or let CI do it when you open a pull request):
 
    ```bash
-   dart run scenario_patrol generate
-   patrol test
+   dart run scenario_patrol test                           # every scenario
+   dart run scenario_patrol test e2e/scenarios/login.yaml  # only this file (or a folder)
    ```
+
+   `test` checks the files first and runs nothing while there are mistakes. It needs Patrol's command-line tool (`patrol`); ask an engineer to set it up if it says `patrol` was not found. Options for Patrol, such as `--dart-define=EMAIL=...` or `--tags smoke`, go after the file names. `dart run scenario_patrol generate` only writes the tests, without running them.
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), the editor suggests steps, identifiers and custom steps as you type, and underlines mistakes. Each suggestion shows a short description. `dart run scenario_patrol steps` prints the same list in the terminal.
 
@@ -76,7 +78,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `given` | | Presets to start every scenario from (see [Start from a prepared state](#start-from-a-prepared-state)) |
 | `teardown` | | Steps that run at the end of every scenario, also when it fails. Use it to undo device settings (see [Device settings](../README.md#device-settings)) |
 | `platforms` | | `android`, `ios`, `web`, `macos`. The scenarios run only there and are skipped elsewhere. Without it, they run everywhere |
-| `tags` | | Labels such as `[smoke]`. Run only some tests with `patrol test --tags smoke` |
+| `tags` | | Labels such as `[smoke]`. Run only some tests with `dart run scenario_patrol test --tags smoke` |
 | `vars` | | Names for values you use several times in the file (see [Variables](#variables)) |
 | `config` | | Waiting times for this file, such as `visibleTimeout: 20s` (see [Waiting](#waiting)) |
 | `app` | | Values passed to the launch function for every scenario in the file (see [Start the app differently](#start-the-app-differently)) |
