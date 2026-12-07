@@ -48,6 +48,6 @@ Future<void> addToCart(
 }
 ```
 
-For AI coding agents, this package ships a skill for writing scenarios (`skills/scenario-patrol-write-scenarios/SKILL.md`); install it with `dart run skills@ get scenario_patrol` (from 0.3.0-dev.1). See [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md).
+For AI coding agents, this package ships a skill for writing scenarios (`skills/scenario-patrol-write-scenarios/SKILL.md`); install it with `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios` (from 0.3.0-dev.1). See [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md).
 
 [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) is a guide to writing scenario files, and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md) has the full YAML format.
