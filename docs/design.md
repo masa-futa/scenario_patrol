@@ -1,6 +1,6 @@
 # scenario_patrol design
 
-Last updated: 2026-12-02. Update this document in the same PR whenever the behavior it describes changes. The main design decisions, with their rationale and the alternatives we rejected, are recorded in [docs/adr/](adr/).
+Last updated: 2026-12-07. Update this document in the same PR whenever the behavior it describes changes. The main design decisions, with their rationale and the alternatives we rejected, are recorded in [docs/adr/](adr/).
 
 ## Overview
 
@@ -53,6 +53,8 @@ As far as we could find, there is no established package that generates Patrol t
 - Generate routine scenarios from YAML; let an AI agent with the official skills write custom steps (Dart) that YAML cannot express
 - Ship a SKILL.md with this package so AI agents can write and fix scenario YAML and resolve validation errors
 - Document how to run generated tests and investigate failures through patrol_mcp
+
+Both are in [Using scenario_patrol with AI agents and patrol_mcp](patrol-mcp.md); the skill is `packages/scenario_patrol/skills/scenario-patrol-write-scenarios/SKILL.md`, installed with the Dart `skills` command.
 
 ## Alignment with Patrol
 

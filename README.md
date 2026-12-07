@@ -56,6 +56,8 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 
+AI coding agents can write and fix scenarios too: install the [skill](packages/scenario_patrol/skills/scenario-patrol-write-scenarios/SKILL.md) that ships with the package with `dart run skills@ get scenario_patrol`. [Using scenario_patrol with AI agents and patrol_mcp](docs/patrol-mcp.md) explains how to set it up and how an agent runs and debugs the generated tests through Patrol's MCP server.
+
 ## Steps
 
 | Kind | Steps |
@@ -118,6 +120,7 @@ Failure messages hide the value by leaving out the whole message; rerun with a v
 ## Documentation
 
 - [Writing scenarios](docs/writing-scenarios.md): a guide for the people who write scenarios
+- [AI agents and patrol_mcp](docs/patrol-mcp.md): the skill for AI agents that write scenarios, and running generated tests through Patrol's MCP server
 - [Design](docs/design.md): the YAML format, generated code and roadmap
 - [Architecture decision records](docs/adr/)
 
