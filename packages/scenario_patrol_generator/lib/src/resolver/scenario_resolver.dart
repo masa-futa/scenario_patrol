@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 import '../config/config.dart';
 import '../emitter/test_emitter.dart';
 import '../model/model.dart';
+import '../model/values.dart';
 import '../parser/yaml_source.dart';
 import '../steps/platform_step.dart';
 import '../steps/registry.dart';
@@ -57,6 +58,7 @@ class ScenarioResolver {
     'teardown',
     'config',
     'given',
+    'app',
   ];
   static const _scenarioKeys = [
     'name',
@@ -65,8 +67,9 @@ class ScenarioResolver {
     'platforms',
     'skip',
     'given',
+    'app',
   ];
-  static const _planned = {'examples': 'v0.3', 'app': 'v0.3'};
+  static const _planned = {'examples': 'v0.3'};
 
   ScenarioFile? resolve(YamlSource source) {
     final root = source.root;
@@ -122,6 +125,9 @@ class ScenarioResolver {
     final fileGiven = top.nodes['given'] == null
         ? const <PresetFunction>[]
         : _given(top.nodes['given']!);
+    final fileArgs = top.nodes['app'] == null
+        ? const <String, DartValue>{}
+        : _appArgs(top.nodes['app']!, read);
 
     final scenarios = <Scenario>[];
     final names = <String>{};
@@ -135,6 +141,7 @@ class ScenarioResolver {
           filePlatforms,
           source,
           fileGiven ?? const [],
+          fileArgs ?? const {},
         );
         if (scenario == null) continue;
         final nameNode = (item as YamlMap).nodes['name']!;
@@ -304,6 +311,7 @@ class ScenarioResolver {
     Set<Platform>? filePlatforms,
     YamlSource source,
     List<PresetFunction> fileGiven,
+    Map<String, DartValue> fileArgs,
   ) {
     final map = read.map(node, msg.scenarioWhere);
     if (map == null) return null;
@@ -354,7 +362,10 @@ class ScenarioResolver {
     final given = map.nodes['given'] == null
         ? const <PresetFunction>[]
         : _given(map.nodes['given']!);
-    if (!keysOk || name == null || given == null) return null;
+    final args = map.nodes['app'] == null
+        ? const <String, DartValue>{}
+        : _appArgs(map.nodes['app']!, read);
+    if (!keysOk || name == null || given == null || args == null) return null;
     return Scenario(
       name: name,
       tags: tags,
@@ -363,7 +374,81 @@ class ScenarioResolver {
       skipReason: skipReason,
       steps: steps,
       presets: [...fileGiven, ...given],
+      args: {...fileArgs, ...args},
     );
+  }
+
+  /// Keys of the project's `app` that a scenario file cannot change: the
+  /// launch method and the locale are the same for every test.
+  static const _projectAppKeys = ['launch', 'locale', 'import', 'widget'];
+
+  /// Reads `app:` of a file or scenario and returns its `args`, the values
+  /// passed to the launch function as `LaunchContext.args`. Returns null on
+  /// error.
+  Map<String, DartValue>? _appArgs(YamlNode node, ValueReader read) {
+    final map = read.map(node, 'app');
+    if (map == null) return null;
+    var ok = true;
+    for (final keyNode in map.nodes.keys) {
+      final key = (keyNode as YamlNode).value?.toString() ?? '';
+      if (key == 'args') continue;
+      ok = false;
+      if (_projectAppKeys.contains(key)) {
+        diags.error(msg.appProjectKey(key), span: spanOf(keyNode));
+      } else {
+        diags.error(
+          msg.unknownKey(key, 'app'),
+          span: spanOf(keyNode),
+          suggestions: suggest(key, const ['args']),
+        );
+      }
+    }
+    final argsNode = map.nodes['args'];
+    if (argsNode == null) return ok ? const {} : null;
+    // `widget` and `main` call no launch function, so nothing would read
+    // the arguments. The values are still checked, to report every mistake.
+    if (config.launch != LaunchMode.function) {
+      final keyNode =
+          map.nodes.keys.firstWhere((k) => (k as YamlNode).value == 'args')
+              as YamlNode;
+      diags.error(
+        msg.appArgsNeedFunction(config.launch.name),
+        span: spanOf(keyNode),
+      );
+      ok = false;
+    }
+    final argsMap = read.map(argsNode, 'app.args');
+    if (argsMap == null) return null;
+    final args = <String, DartValue>{};
+    for (final MapEntry(:key, :value) in argsMap.nodes.entries) {
+      final keyNode = key as YamlNode;
+      final name = keyNode.value;
+      if (name is! String || name.isEmpty) {
+        diags.error(msg.appArgName, span: spanOf(keyNode));
+        ok = false;
+        continue;
+      }
+      final what = 'app.args.$name';
+      final v = value is YamlScalar ? value.value : null;
+      final DartValue? arg = switch (v) {
+        bool() => DartLiteral('$v'),
+        num() => switch (read.number(value, what)) {
+          final n? => DartLiteral('$n'),
+          null => null,
+        },
+        String() => read.text(value, what),
+        _ => null,
+      };
+      if (arg == null) {
+        if (v is! num && v is! String) {
+          diags.error(msg.appArgValue(name), span: spanOf(value));
+        }
+        ok = false;
+        continue;
+      }
+      args[name] = arg;
+    }
+    return ok ? args : null;
   }
 
   /// Every platform in [each]; null (all platforms) if any entry is null.

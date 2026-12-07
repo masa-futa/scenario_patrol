@@ -25,12 +25,16 @@ class EmitContext {
   /// Null otherwise, and `launch` creates its own.
   String? launchContextVar;
 
-  /// A new `LaunchContext` with the configured locale.
-  String newLaunchContext() {
+  /// A new `LaunchContext` with the configured locale and [args]
+  /// (`app.args`).
+  String newLaunchContext([Map<String, DartValue> args = const {}]) {
     final locale = config.locale;
-    return locale == null
-        ? 'LaunchContext()'
-        : 'LaunchContext(locale: ${dartString(locale)})';
+    final named = [
+      if (locale != null) 'locale: ${dartString(locale)}',
+      if (args.isNotEmpty)
+        'args: {${[for (final MapEntry(:key, :value) in args.entries) '${dartString(key)}: ${value.toDart(this)}'].join(', ')}}',
+    ];
+    return 'LaunchContext(${named.join(', ')})';
   }
 
   /// Imports as (URI, prefix) pairs, the prefix null for none. One URI can
