@@ -81,6 +81,9 @@ scenarios:
           text: "Pay ${env.PRODUCT}"
       - seeText: { target: checkout, text: Pay, timeout: 5s }
       - seeText: { target: "${env.PRODUCT}", text: In stock }
+      - seeDisabled: checkout
+      - seeEnabled: { target: checkout, timeout: 5s }
+      - seeEnabled: "${env.PRODUCT}"
       - waitUntilExists: product_list
       - waitUntilExists: { target: product_list, timeout: 2s }
       - waitGone: Loading
@@ -170,11 +173,14 @@ scenarios:
       - ifVisible:
           target: { textContains: Sale }
           then:
+            - seeEnabled: checkout
             - tap: checkout
           else:
+            - seeDisabled: checkout
             - log: No sale today
       - ifVisible: { target: "${env.PRODUCT}", then: [tap: checkout] }
       - optional:
+          - seeEnabled: "${env.PRODUCT}"
           - tap: Close
           - waitGone: { target: Close, timeout: 2s }
       - onPlatform:
