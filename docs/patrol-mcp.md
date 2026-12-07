@@ -24,14 +24,14 @@ As listed in the [patrol_mcp README](https://pub.dev/packages/patrol_mcp) (0.2.2
 
 | Tool | What it does |
 | --- | --- |
-| `run` | Runs a test file and waits for it to finish. Picks a device on its own (Android device, then Android emulator, then iOS device, then iOS simulator) or takes `device` |
+| `run` | Runs a test file and waits for it to finish. Picks a device on its own (Android device, then Android emulator, then iOS device, then iOS simulator) or takes `device`. If `PATROL_FLAGS` contains `--device`, that device is always used and `device` is ignored |
 | `devices` | Lists attached Android and iOS devices |
 | `status` | Returns the session's state and recent output |
 | `screenshot` | Takes a screenshot of the device in the active session |
 | `native-tree` | Fetches the native UI tree of the device in the active session |
 | `quit` | Stops the active session |
 
-The session is a `patrol develop` session, kept alive between runs. Flavors, a fixed device and other `patrol develop` flags are passed through the `PATROL_FLAGS` environment variable of the server, not per call.
+The session is a `patrol develop` session, kept alive between runs. Flavors, a fixed device and other `patrol develop` flags are passed through the `PATROL_FLAGS` environment variable of the server, not per call: to use another device while `PATROL_FLAGS` pins one with `--device`, change that flag and restart the server.
 
 ## When to use which
 
@@ -50,7 +50,7 @@ Generated tests come out the same for the same YAML, can be regenerated in CI, a
 
 ### The scenario_patrol skill
 
-The skill ships inside the `scenario_patrol` package (from the first release after 0.2.0-dev.6; until then, copy it from the `main` branch on GitHub as described below) at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. The skill describes the scenario_patrol version it ships with. The copy on `main` targets the next release after 0.2.0-dev.6 and uses features that 0.2.0-dev.6 does not have: presets (`given`), `app.args`, `examples`, `seeEnabled` / `seeDisabled` and the `type` selector. If your project uses 0.2.0-dev.6, upgrade scenario_patrol before using the skill from `main`, or tell the agent not to use these features; 0.2.0-dev.6's `validate` reports each of them as an error.
+The skill ships inside the `scenario_patrol` package (from the first release after 0.2.0-dev.6; until then, copy it from the `main` branch on GitHub as described below) at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. The skill describes the scenario_patrol version it ships with. The copy on `main` targets the next release after 0.2.0-dev.6 and uses features that 0.2.0-dev.6 does not have: presets (`given`), `app.args`, `examples`, `seeEnabled` / `seeDisabled`, the `type` selector and the control-flow steps (`repeat`, `ifVisible`, `onPlatform`, `optional`). If your project uses 0.2.0-dev.6, upgrade scenario_patrol before using the skill from `main`, or tell the agent not to use these features; 0.2.0-dev.6's `validate` reports each of them as an error.
 
 Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
 
@@ -123,7 +123,7 @@ An agent with all three asked to "add a scenario: removing the last item empties
 3. **Validate.** `dart run scenario_patrol validate`, then fix what it reports until it passes. No device is needed, so this loop takes seconds.
 4. **Fill the gaps in Dart, if needed.** If no identifier, custom step or preset fits, the agent says what is missing. When the task allows changing the app or test code, it adds a `Key` and the catalog entry, or writes the custom step or preset with Patrol's `patrol-write-test` skill, and validates again.
 5. **Generate.** `dart run scenario_patrol generate` writes `cart_test.dart` in the output folder (`paths.output`, `patrol_test/generated/` by default).
-6. **Run it.** The agent calls patrol_mcp's `run` with the generated file. Use `devices` first to pick one when several are attached.
+6. **Run it.** The agent calls patrol_mcp's `run` with the generated file. Use `devices` first to pick one when several are attached. While a session is running, `run` with the same file hot-restarts it on the same device and ignores a new `device`, and `run` with a different file is refused: call `quit` first to switch devices or files.
 7. **Investigate a failure.** `status` shows the output. Each step in the generated test has a comment with its YAML line (`// cart.yaml:14  tap: remove_button`), so the agent maps the failing line back to the scenario. `screenshot` and `native-tree` show the device as it is when they are called, not necessarily at the moment of the failure: the scenario's `teardown` runs after a failed step and may have changed the screen. They are most useful to see what is on the screen now, for example an OS screen such as a permission dialog that the test left open.
 8. **Fix the YAML, not the generated test.** The agent changes the scenario (a selector that matched two elements, `notSee` where `waitGone` was needed, a missing `scrollTo`), validates, generates and runs again. If the app itself behaves differently from the scenario, it reports that instead of changing the scenario to match.
 9. **Finish.** `quit` ends the session. If generated files are committed in the project (`commit.tests: true`), the agent commits them with the YAML.

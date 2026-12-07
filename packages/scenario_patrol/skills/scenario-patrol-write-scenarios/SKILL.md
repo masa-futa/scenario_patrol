@@ -11,7 +11,7 @@ This skill describes the scenario_patrol version it ships with. If the project's
 
 ## Before you write
 
-1. Read `scenario_patrol.yaml` at the project root. `paths.scenarios` (default `e2e/scenarios`) is the only folder that is read, `paths.ids` (default `e2e/test_ids.yaml`) is the identifier catalog, and `app.locale` is the app's language during tests: visible text in scenarios must be in that language.
+1. Read `scenario_patrol.yaml` at the project root. `paths.scenarios` (default `e2e/scenarios`) is the only folder that is read, `paths.ids` (default `e2e/test_ids.yaml`) is the identifier catalog, and `app.locale` is the language the tests are meant to run in. It is only passed on: with `app.launch: function` (the default) the launch function applies it only if it passes `ctx.locale` to the app, and with `app.launch: widget` or `main` it is not applied. Check the language the app actually shows in tests (the launch function in `patrol_test/launch.dart`, the app's localization setup, existing scenarios) before writing visible text; when unsure, prefer identifiers.
 2. Run `dart run scenario_patrol steps`. It lists the built-in steps, the project's custom steps (`step:`) with their arguments, its presets (`given:`) and the `platform:` methods of the installed patrol version. Use only what it lists.
 3. Read the identifier catalog and one or two existing scenario files, and follow their style (language of names, use of `background`, tags).
 4. Look at the app's screens in `lib/` to find the texts and the `Key`s the identifiers belong to, when the task names a screen.
@@ -109,10 +109,13 @@ Visible text is what the screen shows, never what was typed into a field. To typ
 | Navigate | `goBack` (in-app back, iOS and Android), `pressHome`, `pressBack` (Android only), `openUrl` |
 | OS | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText: { target, text }`, `platform: <method>` or `platform: { <method>: { args } }` |
 | Record | `screenshot: <name>`, `log: <text>` |
+| Repeat and branch | `repeat: { times, steps }`, `ifVisible: { target, then, else? }` (checks now, no wait), `onPlatform: { android: [...], ios: [...] }`, `optional: [...]` (steps allowed to fail) |
 | Custom | `step: <name>` or `step: { name, <arg>: <value> }` |
 | Engineer-only waits | `waitUntilVisible`, `waitUntilExists`, `pumpAndSettle`, `pump`: use `see` for checks |
 
 Waiting: steps wait for their element (10 s by default). Give one step more time with `timeout: 30s` (`see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitGone`, `nativeTap`, `nativeEnterText`) or `visibleTimeout: 30s` (`tap`, `longPress`, `enterText`, `clear`), or a whole file with `config`. There is no fixed-time sleep; wait for what should happen.
+
+Prefer plain steps to `repeat` / `ifVisible` / `optional`: a scenario that checks a fixed result is easier to trust. Use `ifVisible` and `optional` only for what the test cannot control (a one-time tutorial, a promotion banner), and wait for the screen first, since `ifVisible` does not wait. Under an `onPlatform` key, steps are checked as if `platforms` were that platform alone, so Android-only steps can go under `android`.
 
 ## Values
 
@@ -144,14 +147,14 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 - `notSee` for something that disappears after loading or saving: use `waitGone`.
 - `tap: Delete` when several match: narrow with `within`, `containing`, `index`, or ask for an identifier.
 - Tapping an element below the fold: `scrollTo` it first; steps do not scroll.
-- `pressBack` or an Android-only `platform:` method in a scenario that also runs on iOS: set `platforms: [android]` or use `goBack`.
+- `pressBack` or an Android-only `platform:` method in a scenario that also runs on iOS: set `platforms: [android]`, put it under `onPlatform: { android: ... }`, or use `goBack`.
 - A `platform:` step that changes a device setting (`disableWifi`, `enableDarkMode`, `setMockLocation`) without undoing it in `teardown`.
 - `seeEnabled` / `seeDisabled` failing with "has no enabled or disabled state": the widget does not report it to screen readers. Ask an engineer for `Semantics(enabled: ...)` in the app; do not replace the check with `see`.
 - Editing a generated `_test.dart` file instead of the YAML.
 
 ## Not available in this version
 
-`include`, `repeat`, `ifVisible`, `onPlatform` and `optional` are planned but not in this version, and validation reports them. Write the steps out, or ask an engineer for a custom step.
+`include` (reusing steps from another file) is planned but not in this version, and validation reports it. Write the steps out, or ask an engineer for a custom step.
 
 ## Running and debugging on a device
 
