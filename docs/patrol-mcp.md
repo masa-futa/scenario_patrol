@@ -55,10 +55,12 @@ The skill ships inside the `scenario_patrol` package from 0.3.0-dev.1 at `skills
 Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
 
 ```bash
-dart run skills@ get scenario_patrol --agent claude
+dart run skills@ get scenario_patrol --agent claude --skill scenario-patrol-write-scenarios
 ```
 
-`--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README. Without it, the agent is detected from the project, except GitHub Copilot, which is never detected (its `.github/` folder is used for other things): pass `--agent copilot` for it. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later. On Dart 3.10 and 3.11, run `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol --agent claude`. The `skills` command does not support older SDKs.
+Name the skill with `--skill` (or pass `--all`, which also installs the skills of your other dependencies): without either, the command only lists the skills it found.
+
+`--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README. Without it, the agent is detected from the project, except GitHub Copilot, which is never detected (its `.github/` folder is used for other things): pass `--agent copilot` for it. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later. On Dart 3.10 and 3.11, run `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol --agent claude --skill scenario-patrol-write-scenarios`. The `skills` command does not support older SDKs.
 
 If you cannot use the `skills` command, copy the `skills/scenario-patrol-write-scenarios` folder into your agent's skills folder (for Claude Code, `.claude/skills/`): from the package, whose location is the `rootUri` of `scenario_patrol` in `.dart_tool/package_config.json`, or from [GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills), choosing the tag of the version you use (`v0.3.0-dev.1` or later).
 
