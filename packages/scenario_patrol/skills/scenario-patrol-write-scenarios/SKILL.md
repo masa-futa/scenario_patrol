@@ -24,7 +24,7 @@ dart run scenario_patrol generate   # validate, then write the tests, test_ids.g
 patrol test --target patrol_test/generated/<file>_test.dart   # run one generated file on a device
 ```
 
-- Run `validate` after every edit and fix everything it reports, warnings included, before generating. Do not work around a message: it names the fix.
+- Run `validate` after every edit. Fix every error; errors stop generation. Read every warning and decide: fix it, or keep the scenario as it is when the warning describes something intended (for example a step that does nothing on one of the scenario's platforms), and say so. Do not work around a message: it names the fix.
 - If generated files are committed (`commit.tests: true`), run `generate` and commit them with the YAML; `generate --check` in CI fails otherwise.
 - Secrets come from `--dart-define` (`patrol test --dart-define=EMAIL=...`). Never write their values in YAML.
 - A failing test's generated code has a comment `// <file>.yaml:<line>  <step>` above each step: map the failure back to that YAML line and fix the YAML (or report what the app does differently).
@@ -115,7 +115,7 @@ Stop and ask (or say clearly what is needed) when the scenario needs:
 | A secret value | An `${env...}` name and the value in CI |
 | A different app start (flavor, backend) | A change to the launch function (`patrol_test/launch.dart`) |
 
-Do not invent identifiers, custom steps or presets that `steps` does not list, and do not add a `Key` or edit `test_ids.yaml` unless you were asked to change the app too. If you do add an identifier, add it to both the catalog and the widget, and run `generate` so `test_ids.g.dart` is updated.
+Use identifiers from the catalog freely. Use only the custom steps and presets that `steps` lists, and do not create new identifiers, custom steps or presets on your own. Do not add a `Key` or edit `test_ids.yaml` unless you were asked to change the app too. If you do add an identifier, add it to both the catalog and the widget, and run `generate` so `test_ids.g.dart` is updated.
 
 ## Common mistakes
 

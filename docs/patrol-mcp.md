@@ -50,22 +50,38 @@ Generated tests come out the same for the same YAML, can be regenerated in CI, a
 
 ### The scenario_patrol skill
 
-The skill ships inside the `scenario_patrol` package at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
+The skill ships inside the `scenario_patrol` package (from the first release after 0.2.0-dev.6; until then, copy it from GitHub as described below) at `skills/scenario-patrol-write-scenarios/SKILL.md`, in the [Agent Skills](https://agentskills.io/) format. Install it with the Dart [`skills`](https://pub.dev/packages/skills) command, which copies the skills of your dependencies into your agent's folder:
 
 ```bash
 dart run skills@ get scenario_patrol --agent claude
 ```
 
-`--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README; without it, the agent is detected from the project. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later; on older SDKs, `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol`.
+`--agent` is `claude` (`.claude/skills/`), `cursor` (`.cursor/skills/`), `copilot` (`.github/skills/`), `generic` (`.agents/skills/`) and others listed in the `skills` README; without it, the agent is detected from the project. Run it again after upgrading scenario_patrol, so the skill matches the version you use. `dart run skills@` needs Dart 3.12 or later. On Dart 3.10 and 3.11, run `dart pub global activate skills` and then `dart pub global run skills get scenario_patrol --agent claude`. The `skills` command does not support older SDKs.
 
-If you cannot use the `skills` command, copy the folder from the package (`dart pub deps` shows where it is) or from [GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills) into your agent's skills folder.
+If you cannot use the `skills` command, copy the `skills/scenario-patrol-write-scenarios` folder into your agent's skills folder (for Claude Code, `.claude/skills/`): from the package, whose location is the `rootUri` of `scenario_patrol` in `.dart_tool/package_config.json`, or from [GitHub](https://github.com/masa-futa/scenario_patrol/tree/main/packages/scenario_patrol/skills), choosing the tag of the version you use.
 
 ### Patrol's skills
 
-From [Patrol's Agent Skills docs](https://patrol.leancode.co/documentation/other/agent-skills):
+Patrol bundles its skills from patrol 4.11.0 ([changelog](https://pub.dev/packages/patrol/changelog)). scenario_patrol supports patrol 4.10.0 and later, so with 4.10.x, upgrade patrol or install the skills from GitHub. From [Patrol's Agent Skills docs](https://patrol.leancode.co/documentation/other/agent-skills):
 
 ```bash
 dart run skills@ get --agent claude -p patrol -s patrol-setup -s patrol-write-test
+```
+
+On Dart 3.10 and 3.11:
+
+```bash
+dart pub global activate skills
+```
+
+```bash
+dart pub global run skills get --agent claude -p patrol -s patrol-setup -s patrol-write-test
+```
+
+On older SDKs or with patrol 4.10.x, install them from GitHub with Node.js (this follows Patrol's `master` branch, not your patrol version):
+
+```bash
+npx skills add leancodepl/patrol/skills -s '*' -a claude-code -y
 ```
 
 ### patrol_mcp
@@ -106,7 +122,7 @@ An agent with all three asked to "add a scenario: removing the last item empties
 4. **Fill the gaps in Dart, if needed.** If no identifier, custom step or preset fits, the agent says what is missing. When the task allows changing the app or test code, it adds a `Key` and the catalog entry, or writes the custom step or preset with Patrol's `patrol-write-test` skill, and validates again.
 5. **Generate.** `dart run scenario_patrol generate` writes `patrol_test/generated/cart_test.dart`.
 6. **Run it.** The agent calls patrol_mcp's `run` with the generated file. Use `devices` first to pick one when several are attached.
-7. **Investigate a failure.** `status` shows the output. Each step in the generated test has a comment with its YAML line (`// cart.yaml:14  tap: remove_button`), so the agent maps the failing line back to the scenario. `screenshot` shows the screen at that point, and `native-tree` shows OS screens such as permission dialogs.
+7. **Investigate a failure.** `status` shows the output. Each step in the generated test has a comment with its YAML line (`// cart.yaml:14  tap: remove_button`), so the agent maps the failing line back to the scenario. `screenshot` and `native-tree` show the device as it is when they are called, not necessarily at the moment of the failure: the scenario's `teardown` runs after a failed step and may have changed the screen. They are most useful to see what is on the screen now, for example an OS screen such as a permission dialog that the test left open.
 8. **Fix the YAML, not the generated test.** The agent changes the scenario (a selector that matched two elements, `notSee` where `waitGone` was needed, a missing `scrollTo`), validates, generates and runs again. If the app itself behaves differently from the scenario, it reports that instead of changing the scenario to match.
 9. **Finish.** `quit` ends the session. If generated files are committed in the project (`commit.tests: true`), the agent commits them with the YAML.
 
