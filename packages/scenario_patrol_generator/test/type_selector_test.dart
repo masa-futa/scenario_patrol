@@ -77,6 +77,12 @@ library material;
 
 export 'widgets.dart';
 export 'src/material/buttons.dart';
+export 'src/material/chips.dart' show Chip, FilterChip hide FilterChip;
+''');
+    write('sdk/flutter/lib/src/material/chips.dart', '''
+class Chip extends StatelessWidget {}
+class FilterChip extends StatelessWidget {}
+class InputChip extends StatelessWidget {}
 ''');
     write('sdk/flutter/lib/src/material/buttons.dart', '''
 part 'buttons_extra.dart';
@@ -234,6 +240,35 @@ class SaleBadge extends StatelessWidget {}
       );
       expect(code, contains(r'$(text.Banner)'));
     });
+
+    test('declarations are read from the syntax tree', () {
+      packages();
+      write('pubspec.yaml', "name: 'shop' # the app\n");
+      // An annotation on the same line, a directory named build, and a
+      // part that names its library rather than a file.
+      write('lib/tagged.dart', '@immutable class Tagged {}\n');
+      write('lib/build/built.dart', 'class Built {}\n');
+      write('lib/cards.dart', "library shop.cards;\n\npart 'badge.dart';\n");
+      write('lib/badge.dart', 'part of shop.cards;\n\nclass Badge {}\n');
+      // A class written in a string is not declared.
+      write('lib/templates.dart', "const t = '''\nclass Tagged {}\n''';\n");
+      final code = generated(
+        run('''
+      - see: { type: Tagged }
+      - see: { type: Built }
+      - see: { type: Badge }
+      - see: { type: Chip }
+'''),
+      );
+      expect(code, contains("import 'package:shop/tagged.dart' as tagged;"));
+      expect(
+        code,
+        contains("import 'package:shop/build/built.dart' as built;"),
+      );
+      expect(code, contains("import 'package:shop/cards.dart' as cards;"));
+      expect(code, contains(r'$(cards.Badge)'));
+      expect(code, contains(r'$(Chip)'));
+    });
   });
 
   group('validation', () {
@@ -327,6 +362,15 @@ class SaleBadge extends StatelessWidget {}
       expect(errors(run('      - see: { type: Text, text: Hello }')), [
         en.selectorConflict(['text', 'type']),
       ]);
+    });
+
+    test('a name an export leaves out with show and hide together', () {
+      packages();
+      for (final name in ['FilterChip', 'InputChip']) {
+        expect(errors(run('      - see: { type: $name }')), [
+          en.unknownWidgetType(name),
+        ], reason: name);
+      }
     });
   });
 }

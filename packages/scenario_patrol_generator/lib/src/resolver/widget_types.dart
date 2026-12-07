@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 /// A class the `type` selector can name.
 class WidgetType {
@@ -186,45 +189,16 @@ Map<String, String> _packages(File config) {
 String? _packageName(String root) {
   final pubspec = File(p.join(root, 'pubspec.yaml'));
   if (!pubspec.existsSync()) return null;
-  final m = RegExp(
-    r'^name:\s*([A-Za-z_]\w*)\s*$',
-    multiLine: true,
-  ).firstMatch(pubspec.readAsStringSync());
-  return m?.group(1);
+  try {
+    final yaml = loadYaml(pubspec.readAsStringSync());
+    final name = yaml is YamlMap ? yaml['name'] : null;
+    return name is String && RegExp(r'^[A-Za-z_]\w*$').hasMatch(name)
+        ? name
+        : null;
+  } on YamlException {
+    return null;
+  }
 }
-
-/// A top-level class declaration: its modifiers, name and whether type
-/// parameters follow. Matched on text without comments.
-final _classPattern = RegExp(
-  r'^[ \t]*((?:(?:abstract|base|final|interface|sealed|mixin)\s+)*)class\s+([A-Za-z$][\w$]*)\s*(<)?',
-  multiLine: true,
-);
-
-final _exportPattern = RegExp(
-  r'''^[ \t]*(export|part)\s+(?:'([^']*)'|"([^"]*)")([^;]*);''',
-  multiLine: true,
-);
-
-/// The package of an `import 'package:name/...'` directive.
-final _importPattern = RegExp(
-  r'''^[ \t]*import\s+['"]package:(\w+)/''',
-  multiLine: true,
-);
-
-final _partOfPattern = RegExp(
-  r'''^[ \t]*part\s+of\s+(?:'([^']*)'|"([^"]*)"|[\w.]+)\s*;''',
-  multiLine: true,
-);
-
-/// [source] without comments, with line breaks kept so lines still count.
-/// Strings are not parsed: a comment marker inside one is rare enough in
-/// declaration files.
-String _stripComments(String source) => source
-    .replaceAllMapped(
-      RegExp(r'/\*[\s\S]*?\*/'),
-      (m) => m[0]!.replaceAll(RegExp(r'[^\n]'), ''),
-    )
-    .replaceAll(RegExp(r'^[ \t]*//.*$', multiLine: true), '');
 
 class _Class {
   _Class(
@@ -239,24 +213,107 @@ class _Class {
   final bool isGeneric;
 }
 
-List<_Class> _classes(String text) {
-  final result = <_Class>[];
-  var line = 1;
-  var counted = 0;
-  for (final m in _classPattern.allMatches(text)) {
-    line += '\n'.allMatches(text.substring(counted, m.start)).length;
-    counted = m.start;
-    if (m[2]!.startsWith('_')) continue;
-    result.add(
-      _Class(
-        m[2]!,
-        line,
-        isAbstract: RegExp(r'\b(abstract|sealed)\b').hasMatch(m[1]!),
-        isGeneric: m[3] != null,
-      ),
+/// An `export` or `part` directive: the URI and, for an export, the names
+/// its `show` / `hide` combinators pass on.
+class _Link {
+  _Link(this.uri, this.filter);
+  final String uri;
+  final _Filter filter;
+}
+
+/// What one Dart file declares and refers to, read from its syntax tree
+/// (no type resolution), so text in comments and strings is never taken
+/// for a declaration.
+class _DartFile {
+  _DartFile({
+    required this.classes,
+    required this.exports,
+    required this.parts,
+    required this.imports,
+    required this.partOf,
+    required this.isPart,
+  });
+
+  /// Public classes.
+  final List<_Class> classes;
+  final List<_Link> exports;
+
+  /// URIs of the `part` directives.
+  final List<String> parts;
+
+  /// URIs of the `import` directives.
+  final List<String> imports;
+
+  /// The URI of `part of '...'`; null for `part of name;` or no part.
+  final String? partOf;
+  final bool isPart;
+
+  /// A class header up to its body: modifiers, name, type parameters.
+  static final _header = RegExp(
+    r'^((?:\w+\s+)*?)class\s+([A-Za-z$][\w$]*)\s*(<)?',
+  );
+
+  static _DartFile parse(String source) {
+    final unit = parseString(content: source, throwIfDiagnostics: false).unit;
+    final classes = <_Class>[];
+    for (final decl in unit.declarations.whereType<ClassDeclaration>()) {
+      // Read from the source text, which every analyzer version gives the
+      // same way; annotations and the doc comment are skipped.
+      final start = decl.firstTokenAfterCommentAndMetadata.offset;
+      final brace = source.indexOf('{', start);
+      final header = source.substring(
+        start,
+        brace < 0 || brace > decl.end ? decl.end : brace,
+      );
+      final m = _header.firstMatch(header.trim());
+      if (m == null || m[2]!.startsWith('_')) continue;
+      final modifiers = m[1]!.split(RegExp(r'\s+'));
+      classes.add(
+        _Class(
+          m[2]!,
+          unit.lineInfo.getLocation(start).lineNumber,
+          isAbstract:
+              modifiers.contains('abstract') || modifiers.contains('sealed'),
+          isGeneric: m[3] != null,
+        ),
+      );
+    }
+    final exports = <_Link>[];
+    final parts = <String>[];
+    final imports = <String>[];
+    String? partOf;
+    var isPart = false;
+    for (final d in unit.directives) {
+      switch (d) {
+        case ExportDirective(:final uri, :final combinators):
+          final value = uri.stringValue;
+          if (value != null) {
+            exports.add(
+              _Link(
+                value,
+                _Filter.parse([for (final c in combinators) c.toSource()]),
+              ),
+            );
+          }
+        case PartDirective(:final uri):
+          if (uri.stringValue case final value?) parts.add(value);
+        case ImportDirective(:final uri):
+          if (uri.stringValue case final value?) imports.add(value);
+        case PartOfDirective(:final uri):
+          isPart = true;
+          partOf = uri?.stringValue;
+        default:
+      }
+    }
+    return _DartFile(
+      classes: classes,
+      exports: exports,
+      parts: parts,
+      imports: imports,
+      partOf: partOf,
+      isPart: isPart,
     );
   }
-  return result;
 }
 
 /// Follows the exports of Flutter's libraries, honoring `show` and `hide`,
@@ -264,7 +321,7 @@ List<_Class> _classes(String text) {
 class _FlutterReader {
   _FlutterReader(this.packages);
   final Map<String, String> packages;
-  final _parsed = <String, (List<_Class>, List<RegExpMatch>)?>{};
+  final _parsed = <String, _DartFile?>{};
 
   /// The public classes [libraries] export, each from the first library
   /// that exports it.
@@ -314,21 +371,20 @@ class _FlutterReader {
     if (!visiting.add(key)) return;
     final parsed = _parsed.putIfAbsent(file, () {
       final f = File(file);
-      if (!f.existsSync()) return null;
-      final text = _stripComments(f.readAsStringSync());
-      return (_classes(text), _exportPattern.allMatches(text).toList());
+      return f.existsSync() ? _DartFile.parse(f.readAsStringSync()) : null;
     });
     if (parsed == null) return;
-    final (classes, exports) = parsed;
-    for (final c in classes) {
+    for (final c in parsed.classes) {
       if (filter.allows(c.name)) out.putIfAbsent(c.name, () => (file, c));
     }
-    for (final m in exports) {
-      final uri = m[2] ?? m[3]!;
-      final target = _resolve(uri, file);
+    final links = [
+      for (final part in parsed.parts) _Link(part, _Filter.all),
+      ...parsed.exports,
+    ];
+    for (final link in links) {
+      final target = _resolve(link.uri, file);
       if (target == null) continue;
-      final child = m[1] == 'part' ? filter : filter.then(_Filter.parse(m[4]!));
-      _collect(target, child, out, visiting);
+      _collect(target, filter.then(link.filter), out, visiting);
     }
   }
 
@@ -363,16 +419,15 @@ class _Filter {
   bool allows(String name) =>
       (show == null || show!.contains(name)) && !hide.contains(name);
 
-  static _Filter parse(String combinators) {
+  /// The filter of an export's combinators, each given as its source
+  /// (`show A, B`, `hide C`).
+  static _Filter parse(List<String> combinators) {
     Set<String>? show;
     final hide = <String>{};
-    for (final m in RegExp(
-      r'\b(show|hide)\s+([\w$\s,]+)',
-    ).allMatches(combinators)) {
-      final names = {for (final n in m[2]!.split(',')) n.trim()}..remove('');
-      // `show` and `hide` keep their own words out of the names.
-      names.removeWhere((n) => n.contains(RegExp(r'\s')));
-      if (m[1] == 'show') {
+    for (final combinator in combinators) {
+      final words = combinator.trim().split(RegExp(r'[\s,]+'));
+      final names = {...words.skip(1)}..remove('');
+      if (words.first == 'show') {
         show = show == null ? names : show.intersection(names);
       } else {
         hide.addAll(names);
@@ -410,29 +465,51 @@ class _Filter {
           .whereType<File>()
           .where((f) => f.path.endsWith('.dart'))
           .map((f) => p.relative(f.path, from: lib.path).replaceAll(r'\', '/'))
-          .where(
-            (path) => !p.posix
-                .split(path)
-                .any((s) => s.startsWith('.') || s == 'build'),
-          )
+          .where((path) => !p.posix.split(path).any((s) => s.startsWith('.')))
           .toList()
         ..sort();
-  for (final path in files) {
-    final text = _stripComments(
-      File(p.join(lib.path, p.joinAll(path.split('/')))).readAsStringSync(),
-    );
-    for (final m in _importPattern.allMatches(text)) {
-      imports.add(m[1]!);
+  final parsed = {
+    for (final path in files)
+      path: _DartFile.parse(
+        File(p.join(lib.path, p.joinAll(path.split('/')))).readAsStringSync(),
+      ),
+  };
+  // A part belongs to the library that names it in a `part` directive,
+  // which also covers `part of my.library;`, written without a file.
+  String? inLib(String uri, String from) {
+    if (uri.startsWith('package:')) {
+      final prefix = 'package:$package/';
+      return package != null && uri.startsWith(prefix)
+          ? uri.substring(prefix.length)
+          : null;
+    }
+    if (uri.contains(':')) return null;
+    return p.posix.normalize(p.posix.join(p.posix.dirname(from), uri));
+  }
+
+  final owners = <String, String>{};
+  for (final MapEntry(key: path, value: file) in parsed.entries) {
+    if (file.isPart) continue;
+    for (final part in file.parts) {
+      if (inLib(part, path) case final partPath?) owners[partPath] = path;
+    }
+  }
+  for (final MapEntry(key: path, value: file) in parsed.entries) {
+    for (final uri in file.imports) {
+      if (RegExp(r'^package:(\w+)/').firstMatch(uri) case final m?) {
+        imports.add(m[1]!);
+      }
     }
     var library = path;
-    if (_partOfPattern.firstMatch(text) case final m?) {
-      final owner = m[1] ?? m[2];
-      // `part of my.library;` names a library, not a file: it cannot be
-      // told which file to import.
+    if (file.isPart) {
+      final owner =
+          owners[path] ??
+          (file.partOf == null ? null : inLib(file.partOf!, path));
+      // A part no library in lib/ names cannot be imported.
       if (owner == null) continue;
-      library = p.posix.normalize(p.posix.join(p.posix.dirname(path), owner));
+      library = owner;
     }
-    for (final c in _classes(text)) {
+    for (final c in file.classes) {
       (result[c.name] ??= []).add(
         WidgetType(
           name: c.name,
