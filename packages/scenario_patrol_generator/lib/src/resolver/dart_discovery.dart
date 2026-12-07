@@ -495,9 +495,10 @@ PresetFunction? _readPreset(
   );
 }
 
-/// Whether [body] uses `wrapApp` in code: a call (`ctx.wrapApp(...)`),
-/// `ctx.wrapApp.call(...)`, or a tear-off passed on. The text in a string
-/// or comment does not count.
+/// Whether [body] uses `wrapApp` as a member, as `PresetContext.wrapApp` is
+/// used: a call (`ctx.wrapApp(...)`), `ctx.wrapApp.call(...)`, or a
+/// tear-off passed on (`register(ctx.wrapApp)`). A local of the same name,
+/// and text in a string or comment, do not count.
 bool _callsWrapApp(FunctionBody body) {
   final finder = _WrapAppFinder();
   body.accept(finder);
@@ -509,7 +510,16 @@ class _WrapAppFinder extends RecursiveAstVisitor<void> {
 
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (node.name == 'wrapApp') found = true;
+    // Only as a member (`ctx.wrapApp`), not a local of the same name.
+    final parent = node.parent;
+    final member = switch (parent) {
+      MethodInvocation(:final methodName, :final target) =>
+        methodName == node && target != null,
+      PrefixedIdentifier(:final identifier) => identifier == node,
+      PropertyAccess(:final propertyName) => propertyName == node,
+      _ => false,
+    };
+    if (node.name == 'wrapApp' && member) found = true;
     super.visitSimpleIdentifier(node);
   }
 }

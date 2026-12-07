@@ -1163,6 +1163,8 @@ app:
 @ScenarioPreset('quiet')
 Future<void> quiet(PresetContext ctx) async {
   print('wrapApp is not used');
+  const wrapApp = 'a local of the same name';
+  print(wrapApp);
 }
 ''');
       final result = run(
