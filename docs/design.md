@@ -807,7 +807,7 @@ A diagnostic's `severity` is `error` or `warning`. `message`, `hint` and `sugges
 | `generate` | `written` (created or changed), `unchanged` (already up to date) and `deleted` (stale tests) files |
 | `generate --check` | `outdated`, `missing`, `stale` (a generated test with no YAML) and `unreadable` files; all empty when the check passes |
 | `schema` | `written` and `unchanged`, like `generate`, with `.scenario_patrol/schema.json` in one of them; `deleted` is always empty |
-| `steps` | `builtIn`, `custom` (with `parameters`: `name`, `type`, `required`), `presets` and `flows` (with `parameters`: names), each item with `name` and `description`, and `platform`: `patrolVersion` and `methods` (`platforms` is `null` for a method on both Android and iOS, else the one it is limited to), or `null` when patrol was not found |
+| `steps` | `builtIn`, `custom` (with `parameters`: `name`, `type`, `required`), `presets` and `flows` (with `parameters`: names), each item with `name` and `description`, and `platform`: `patrolVersion` and `methods` (`platforms` is `null` for a method of Patrol's shared mobile API, else the platforms that declare it: `["android"]`, `["ios"]`, or `["android", "ios"]` when each declares its own), or `null` when patrol was not found |
 
 File lists are sorted. The same inputs give the same document.
 

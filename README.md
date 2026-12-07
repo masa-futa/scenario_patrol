@@ -52,9 +52,6 @@ dart run scenario_patrol steps      # list the steps a scenario can use
 dart run scenario_patrol test       # validate and generate, then run the generated tests with patrol test
 ```
 
-<<<<<<< HEAD
-For CI, `validate`, `generate` (and `generate --check`), `schema` and `steps` take `--format json` and then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
-=======
 `test` needs `patrol` (patrol_cli) on `PATH`. Give it scenario files or folders to run only their tests, and put arguments for `patrol test` after them; they are passed on unchanged:
 
 ```bash
@@ -63,7 +60,8 @@ dart run scenario_patrol test --tags smoke --dart-define=EMAIL=user@example.com
 ```
 
 Each scenario file runs as its generated test, at the same relative path under `paths.output` as the YAML under `paths.scenarios`: `e2e/scenarios/cart/add.yaml` runs `patrol_test/generated/cart/add_test.dart`. Without files, every generated test runs (hand-written tests next to them do not, unless you pass `--target` yourself). The command ends with the exit code of `patrol test`.
->>>>>>> origin/main
+
+For CI, `validate`, `generate` (and `generate --check`), `schema` and `steps` take `--format json` and then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
