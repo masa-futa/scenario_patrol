@@ -85,6 +85,28 @@ class TextContainsSelector extends SelectorBase {
       : '\$(secretText(${text.toDart(ctx)}, contains: true))';
 }
 
+/// `$(ElevatedButton)`: a widget type, for engineers.
+///
+/// Flutter's widgets are imported from [library] without a prefix, as
+/// Flutter code is written. A class of the app is imported from the file
+/// that declares it with a prefix (`$(product_card.ProductCard)`), so that
+/// its other names cannot clash with the generated code's.
+class TypeSelector extends SelectorBase {
+  TypeSelector(this.name, this.library, {required this.fromFlutter});
+  final String name;
+  final String library;
+  final bool fromFlutter;
+
+  @override
+  String toDart(EmitContext ctx) {
+    if (fromFlutter) {
+      ctx.addImport(library);
+      return '\$($name)';
+    }
+    return '\$(${ctx.importLibrary(library)}.$name)';
+  }
+}
+
 /// A selector with its modifiers: `within`, `containing` and `index`.
 class FlutterSelector {
   FlutterSelector(this.base, {this.within, this.containing, this.index});

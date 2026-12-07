@@ -1,0 +1,11 @@
+feature: Cart
+scenarios:
+  - name: finds elements by widget type
+    steps:
+      - launch
+      - tap: { type: ElevatedButon }
+      - see: { type: BaseCard }
+      - see: { type: ItemList }
+      - see: { type: "ItemList<String>" }
+      - see: { type: PriceTag, within: { id: cart_list } }
+      - tap: { type: ElevatedButton, text: Buy }

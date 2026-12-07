@@ -89,6 +89,7 @@ abstract class Messages {
   String get schemaVisibleText;
   String get schemaText;
   String get schemaTextContains;
+  String get schemaType;
   String get schemaNativeText;
   String get schemaNativeId;
   String schemaPlatformOnly(String platform);
@@ -104,7 +105,16 @@ abstract class Messages {
   String textLooksLikeIdentifier(String id);
   String get selectorNeedsOne;
   String selectorConflict(List<String> keys);
-  String get selectorTypeNotYet;
+  String invalidTypeName(String name);
+  String get flutterNotFound;
+  String flutterUnreadable(String path, String reason);
+  String unknownWidgetType(String name);
+  String get unknownWidgetTypeHint;
+  String ambiguousWidgetType(String name, List<String> locations);
+  String abstractWidgetType(String name, String location);
+  String genericWidgetType(String name, String location);
+  String widgetTypeNoPackage(String name, String location);
+  String get typeUseIdHint;
   String undefinedVariable(String name);
   String get unclosedVariable;
   String invalidVariable(String expression);
@@ -429,6 +439,9 @@ class JaMessages implements Messages {
   @override
   String get schemaTextContains => '表示テキスト（部分一致）';
   @override
+  String get schemaType =>
+      'ウィジェットのクラス名（エンジニア向け。Flutter の widgets / material / cupertino か、アプリの lib/ のクラス）';
+  @override
   String get schemaNativeText => 'OS の画面の表示テキスト（短い書き方は常に表示テキスト）';
   @override
   String get schemaNativeId => 'Android の resource ID / iOS の identifier';
@@ -458,13 +471,39 @@ class JaMessages implements Messages {
       '小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "$id" を指定する場合は { text: $id } と書いてください。';
   @override
   String get selectorNeedsOne =>
-      '要素の指定には id / text / textContains のどれか 1 つを書いてください。';
+      '要素の指定には id / text / textContains / type のどれか 1 つを書いてください。';
   @override
   String selectorConflict(List<String> keys) =>
       '${keys.join(' と ')} は同時に書けません。どれか 1 つにしてください。';
   @override
-  String get selectorTypeNotYet =>
-      'type（ウィジェットの型）による指定は今後のバージョンで対応予定です。id か text を使ってください。';
+  String invalidTypeName(String name) =>
+      '"$name" はクラス名として使えません。ElevatedButton のようにウィジェットのクラス名を書いてください（型引数と _ で始まる非公開のクラスは使えません）。';
+  @override
+  String get flutterNotFound =>
+      'flutter パッケージが見つからないため、type のクラスを確かめられません。プロジェクトで flutter pub get を実行してから、もう一度試してください。';
+  @override
+  String flutterUnreadable(String path, String reason) =>
+      'type のクラスを探すためのファイル $path を読めませんでした（$reason）。flutter pub get をやり直してから、もう一度試してください。';
+  @override
+  String unknownWidgetType(String name) =>
+      'クラス "$name" は、Flutter の widgets / material / cupertino にも、アプリの lib/ にもありません。';
+  @override
+  String get unknownWidgetTypeHint =>
+      'type で指定できるのは、Flutter の widgets / material / cupertino のウィジェットと、アプリの lib/ で宣言したクラスです。ほかのパッケージのウィジェットは id で指定してください。';
+  @override
+  String ambiguousWidgetType(String name, List<String> locations) =>
+      'クラス "$name" は複数の場所で宣言されていて、どれか決められません: ${locations.join(', ')}';
+  @override
+  String abstractWidgetType(String name, String location) =>
+      '"$name" は抽象クラスです（$location）。型による指定はウィジェットの実際のクラスと完全に一致するものだけを探すので、具体的なクラス（たとえば ButtonStyleButton ではなく ElevatedButton）を書いてください。';
+  @override
+  String genericWidgetType(String name, String location) =>
+      '"$name" は型引数を持つクラスです（$location）。型による指定は型引数まで一致するものだけを探しますが、type には型引数を書けません。';
+  @override
+  String widgetTypeNoPackage(String name, String location) =>
+      '"$name" はアプリで宣言されています（$location）が、pubspec.yaml からパッケージ名を読めないため、生成するコードで import できません。';
+  @override
+  String get typeUseIdHint => 'この要素は id で指定してください。';
   @override
   String undefinedVariable(String name) =>
       '変数 "$name" は定義されていません。vars に追加するか、名前を確認してください。';

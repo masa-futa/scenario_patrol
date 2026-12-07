@@ -5,6 +5,7 @@ A small login app whose Patrol tests are generated from YAML.
 | File | What it is |
 | --- | --- |
 | [e2e/scenarios/login.yaml](e2e/scenarios/login.yaml) | Scenarios |
+| [e2e/scenarios/widget_types.yaml](e2e/scenarios/widget_types.yaml) | Elements found by widget class (`type`, for engineers) |
 | [e2e/test_ids.yaml](e2e/test_ids.yaml) | Identifier catalog |
 | [lib/test_ids.g.dart](lib/test_ids.g.dart) | Generated keys, used in [lib/main.dart](lib/main.dart) |
 | [patrol_test/launch.dart](patrol_test/launch.dart) | Launch function (`@ScenarioLaunch`) |
