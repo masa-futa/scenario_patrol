@@ -108,10 +108,46 @@ jobs:
           working-directory: example
           script: dart run scenario_patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 
+  ios-changes:
+    # Decides whether e2e-ios runs. It always runs on main. On a pull request
+    # it runs only when something that can change the app on iOS changed:
+    # the runtime, the example app and its generated tests (a generator change
+    # that alters the output shows up there, as `generate --check` enforces),
+    # the command the job runs, the dependencies, or the workflows.
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE...$HEAD")
+          echo "$changed"
+          pattern='^(packages/scenario_patrol/|example/|\.github/workflows/|pubspec\.(yaml|lock)$|packages/scenario_patrol_generator/lib/src/cli/test_command\.dart$)'
+          if echo "$changed" | grep -qE "$pattern"; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          fi
+
   e2e-ios:
     # Runs the generated Patrol tests in example/ on an iOS simulator.
     # The Xcode version and the simulator must exist on the runner image:
     # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
+    needs: ios-changes
+    if: needs.ios-changes.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -138,9 +174,10 @@ jobs:
           xcrun simctl boot "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
+        # No cache here: the cached SDK is about 2 GB and took around four
+        # minutes to restore on macOS, longer than downloading the release.
         with:
           channel: stable
-          cache: true
       - run: flutter pub get
       - name: Install patrol_cli
         run: |
