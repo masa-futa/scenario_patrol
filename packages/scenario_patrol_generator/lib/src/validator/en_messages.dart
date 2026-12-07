@@ -285,7 +285,7 @@ class EnMessages implements Messages {
   String get varValue => 'Write the values of vars as strings or numbers.';
   @override
   String exampleOutsideExamples(String column) =>
-      '"\${example.$column}" can only be used in the name and steps of a scenario with examples. Add examples to the scenario, or use \${name} (vars).';
+      '"\${example.$column}" can only be used in the name, steps and app.args of a scenario with examples. Add examples to the scenario, or use \${name} (vars).';
   @override
   String exampleColumnMissing(String column, int row, int line) =>
       'Row $row of examples (line $line) has no column "$column". Add $column to that row, or check the column name.';
@@ -455,7 +455,25 @@ class EnMessages implements Messages {
   String get stepsPresets => 'Presets (given:)';
   @override
   String get schemaExamples =>
-      r'Rows of values; each row runs as its own test. A row maps columns to values, used as ${example.column} in name and steps';
+      r'Rows of values; each row runs as its own test. A row maps columns to values, used as ${example.column} in name, steps and app.args';
+  @override
+  String appProjectKey(String key) =>
+      'app.$key applies to the whole project; set it under app in scenario_patrol.yaml. To start the app differently in one scenario, pass values to the launch function with app.args.';
+  @override
+  String get appArgName =>
+      'Write each name in app.args as text (for example flavor).';
+  @override
+  String appArgValue(String name) =>
+      'Write app.args.$name as text, a number or true / false.';
+  @override
+  String appArgsNeedFunction(String mode) =>
+      'app.args are values for the launch function, but app.launch: $mode calls none. Set app.launch: function in scenario_patrol.yaml.';
+  @override
+  String get schemaApp =>
+      'Changes how the app starts, for this file or scenario only';
+  @override
+  String get schemaAppArgs =>
+      r"Values passed to the launch function as LaunchContext.args (text, numbers or true / false; ${env.NAME} works too). A scenario's values win over the file's";
 
   @override
   String noScenarios(String dir) => 'There are no scenarios (.yaml) in $dir.';

@@ -269,6 +269,7 @@ class SchemaBuilder {
         },
         'config': described(config, msg.schemaConfig),
         'given': described(ref('given'), msg.schemaGiven),
+        'app': described(ref('app'), msg.schemaApp),
         'background': described(ref('steps'), msg.schemaBackground),
         'teardown': described(ref('steps'), msg.schemaTeardown),
         'scenarios': {
@@ -303,11 +304,26 @@ class SchemaBuilder {
               },
               'description': msg.schemaExamples,
             },
+            'app': described(ref('app'), msg.schemaApp),
           },
           'required': const ['name', 'steps'],
           'additionalProperties': false,
         },
         'given': _given(),
+        'app': {
+          'type': 'object',
+          'properties': {
+            'args': {
+              'type': 'object',
+              'propertyNames': {'minLength': 1},
+              'additionalProperties': {
+                'type': ['string', 'number', 'boolean'],
+              },
+              'description': msg.schemaAppArgs,
+            },
+          },
+          'additionalProperties': false,
+        },
         'steps': {'type': 'array', 'items': ref('step')},
         // A string is a step without a value, anything else a one-key map.
         // if/then/else (not anyOf) keeps editors from reporting a misspelled

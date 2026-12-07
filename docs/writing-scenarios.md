@@ -78,6 +78,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `tags` | | Labels such as `[smoke]`. Run only some tests with `patrol test --tags smoke` |
 | `vars` | | Names for values you use several times in the file (see [Variables](#variables)) |
 | `config` | | Waiting times for this file, such as `visibleTimeout: 20s` (see [Waiting](#waiting)) |
+| `app` | | Values passed to the launch function for every scenario in the file (see [Start the app differently](#start-the-app-differently)) |
 
 ### Scenario keys
 
@@ -90,6 +91,7 @@ A file is a `feature` with a list of `scenarios`. Each scenario becomes one test
 | `skip` | | `true`, or the reason as text (`skip: waiting for the new login screen`). The scenario is not run |
 | `given` | | Presets for this scenario, applied after the file's |
 | `examples` | | Rows of values; the scenario runs once per row (see [Run one scenario with several sets of values](#run-one-scenario-with-several-sets-of-values)) |
+| `app` | | Values passed to the launch function for this scenario; they replace the file's values of the same name |
 
 ### Start from a prepared state
 
@@ -133,7 +135,34 @@ This makes two tests, "shows an error for an empty email" and "shows an error fo
 - Each row's test needs its own name, so put a column that differs per row in `name`, as `${example.case}` does here. Validation reports rows that give the same name.
 - Every row needs every column the scenario uses. A row that is missing one is reported at the place that uses it.
 - Values are text or numbers, used as written: they cannot contain `${...}`, so write `${env.NAME}` in the steps, not in a row. Write an empty value as `""`.
-- `${example.column}` works in `name` and `steps` of a scenario with `examples`, not in `background`, `teardown` or other scenarios.
+- `${example.column}` works in `name`, `steps` and `app.args` of a scenario with `examples`, not in `background`, `teardown` or other scenarios.
+
+### Start the app differently
+
+`launch` starts the app the same way in every scenario. When one scenario needs it started differently, such as against another backend, with a feature switched on, or without network, an engineer can make the launch function (`patrol_test/launch.dart`) read values that the scenario passes with `app.args`:
+
+```yaml
+feature: Checkout
+app:
+  args: { flavor: staging }   # every scenario in this file
+
+background:
+  - launch
+
+scenarios:
+  - name: pays with a saved card
+    steps:
+      - tap: checkout
+
+  - name: shows an error when offline
+    app:
+      args: { offline: true } # this one also starts offline
+    steps:
+      - tap: checkout
+      - see: You are offline
+```
+
+A scenario's values are added to the file's, and replace the file's values of the same name. Values can be text, numbers or `true` / `false`, and can use variables and `${env.NAME}`. Which names mean something is up to the launch function: ask an engineer which ones your project reads. How the app is launched (`app.launch`) and its language (`app.locale`) are set for the whole project in `scenario_patrol.yaml` and cannot be changed in a scenario file.
 
 ## Pointing at an element
 
@@ -405,7 +434,7 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 | Something the steps cannot do, or a long sequence repeated in many scenarios (logging in, adding test data) | A custom step, called with `step` |
 | A scenario that needs a particular starting state, such as a signed-in user or data already in the app | A preset, named with `given` |
 | A secret value in a scenario | An `${env...}` name, and the value passed in CI |
-| A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`) |
+| A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`). For one scenario only, a value it reads from `app.args` |
 
 ## Not available yet
 
@@ -413,7 +442,6 @@ These appear in [the design document](design.md) but are not in this version. Va
 
 | Planned | What it will do |
 | --- | --- |
-| `app` | Change how the app starts for one scenario |
 | `include` | Reuse a group of steps from another file |
 | `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |
 | `type` in the detailed form | Find an element by its kind of widget |

@@ -174,6 +174,29 @@ scenarios:
         expect(code, contains('// example: rows.yaml:5  { word: hello }'));
       });
 
+      test('app.args of the scenario can use the row', () {
+        final result = run(r'''
+feature: Rows
+scenarios:
+  - name: "starts on ${example.flavor}"
+    examples:
+      - { flavor: dev }
+      - { flavor: staging }
+    app:
+      args: { flavor: "${example.flavor}" }
+    steps:
+      - launch
+''');
+        expect(
+          result.ok,
+          isTrue,
+          reason: '${result.diags.all.map((d) => d.message)}',
+        );
+        final code = result.tests['patrol_test/generated/rows_test.dart']!;
+        expect(code, contains("'flavor': 'dev'"));
+        expect(code, contains("'flavor': 'staging'"));
+      });
+
       test('reports a mistake in the steps once, not once per row', () {
         final result = run(r'''
 feature: Rows
@@ -1437,6 +1460,157 @@ scenarios:
 ''', config: config);
       expect(errors(plain), isEmpty);
     });
+  });
+
+  group('launch arguments (app.args, #45)', () {
+    late Directory dir;
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(
+        ['init'],
+        root: dir.path,
+        out: IOSink(_Discard()),
+        err: IOSink(_Discard()),
+      );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    GenerationResult run(String yaml, {String? config}) {
+      if (config != null) {
+        File(
+          p.join(dir.path, 'scenario_patrol.yaml'),
+        ).writeAsStringSync(config);
+      }
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync(yaml);
+      return runPipeline(dir.path);
+    }
+
+    List<String> errors(GenerationResult r) => [
+      for (final d in r.diags.all)
+        if (d.severity == Severity.error) d.message,
+    ];
+
+    test('a scenario\'s arguments win over the file\'s, key by key', () {
+      final result = run('''
+feature: Sample
+app:
+  args: { flavor: staging, retries: 3 }
+scenarios:
+  - name: one
+    app:
+      args: { retries: 0, offline: true }
+    steps:
+      - launch
+''');
+      expect(errors(result), isEmpty);
+      expect(
+        result.tests.values.single,
+        contains("args: {'flavor': 'staging', 'retries': 0, 'offline': true}"),
+      );
+    });
+
+    test('presets register on the context that carries the arguments', () {
+      File(
+        p.join(dir.path, 'patrol_test', 'steps', 'presets.dart'),
+      ).writeAsStringSync('''
+import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/runtime.dart';
+
+@ScenarioPreset('seeded')
+Future<void> seeded(PresetContext ctx) async {}
+''');
+      final result = run('''
+feature: Sample
+scenarios:
+  - name: one
+    given: seeded
+    app: { args: { flavor: staging } }
+    steps:
+      - launch
+''');
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(code, contains("args: {'flavor': 'staging'}"));
+      expect(code, contains('PresetContext(presetContext)'));
+    });
+
+    test('a file without arguments or presets is generated as before', () {
+      final code = run('''
+feature: Sample
+app: {}
+scenarios:
+  - name: one
+    steps:
+      - launch
+''').tests.values.single;
+      expect(code, isNot(contains('launchContext')));
+      expect(code, contains('launch.launchApp(\$, LaunchContext());'));
+    });
+
+    test('env values in arguments are required at run time', () {
+      final code = run('''
+feature: Sample
+scenarios:
+  - name: one
+    app: { args: { token: "\${env.API_TOKEN}" } }
+    steps:
+      - launch
+''').tests.values.single;
+      expect(
+        code,
+        contains("const _env_API_TOKEN = String.fromEnvironment('API_TOKEN');"),
+      );
+      expect(code, contains("requireEnv({'API_TOKEN': _env_API_TOKEN});"));
+      expect(code, contains("args: {'token': _env_API_TOKEN}"));
+    });
+
+    for (final (mode, extra) in [
+      ('main', ''),
+      ('widget', '  widget: const App()\n'),
+    ]) {
+      test('arguments cannot be used with app.launch: $mode', () {
+        final result = run(
+          '''
+feature: Sample
+app:
+  args: { flavor: staging }
+scenarios:
+  - name: one
+    steps:
+      - launch
+''',
+          config:
+              'app:\n  launch: $mode\n  import: package:shop/main.dart\n$extra',
+        );
+        expect(errors(result), [ja.appArgsNeedFunction(mode)]);
+      });
+
+      test('values are still checked with app.launch: $mode', () {
+        final result = run(
+          '''
+feature: Sample
+app:
+  args: { retries: [1], token: }
+scenarios:
+  - name: one
+    steps:
+      - launch
+''',
+          config:
+              'app:\n  launch: $mode\n  import: package:shop/main.dart\n$extra',
+        );
+        expect(errors(result), [
+          ja.appArgsNeedFunction(mode),
+          ja.appArgValue('retries'),
+          ja.appArgValue('token'),
+        ]);
+      });
+    }
   });
 
   group('file writes (#13)', () {

@@ -183,6 +183,12 @@ abstract class Messages {
   String get givenValue;
   String get schemaGiven;
   String get stepsPresets;
+  String appProjectKey(String key);
+  String get appArgName;
+  String appArgValue(String name);
+  String appArgsNeedFunction(String mode);
+  String get schemaApp;
+  String get schemaAppArgs;
 
   // Commands
   String noScenarios(String dir);
@@ -468,7 +474,7 @@ class JaMessages implements Messages {
   String get varValue => 'vars の値は文字列か数値で書いてください。';
   @override
   String exampleOutsideExamples(String column) =>
-      '"\${example.$column}" は examples のあるシナリオの name と steps でだけ使えます。シナリオに examples を書くか、\${名前}（vars）を使ってください。';
+      '"\${example.$column}" は examples のあるシナリオの name・steps・app.args でだけ使えます。シナリオに examples を書くか、\${名前}（vars）を使ってください。';
   @override
   String exampleColumnMissing(String column, int row, int line) =>
       'examples の $row 行目（$line 行）に列 "$column" がありません。その行に $column を書くか、列の名前を確認してください。';
@@ -626,7 +632,23 @@ class JaMessages implements Messages {
   String get stepsPresets => 'プリセット（given:）';
   @override
   String get schemaExamples =>
-      r'行ごとに別のテストとして実行する値の一覧。各行は「列: 値」の形で、name と steps で ${example.列} として使う';
+      r'行ごとに別のテストとして実行する値の一覧。各行は「列: 値」の形で、name・steps・app.args で ${example.列} として使う';
+  @override
+  String appProjectKey(String key) =>
+      'app.$key はプロジェクト全体の設定なので、scenario_patrol.yaml の app に書いてください。シナリオごとに起動を変えるには、app.args で起動関数に値を渡してください。';
+  @override
+  String get appArgName => 'app.args の名前は文字列（例: flavor）で書いてください。';
+  @override
+  String appArgValue(String name) =>
+      'app.args.$name は文字列・数値・true / false のどれかで書いてください。';
+  @override
+  String appArgsNeedFunction(String mode) =>
+      'app.args は起動関数に渡す値ですが、app.launch: $mode では起動関数を呼びません。scenario_patrol.yaml で app.launch: function にしてください。';
+  @override
+  String get schemaApp => 'アプリの起動のしかたをこのファイル・シナリオだけ変える';
+  @override
+  String get schemaAppArgs =>
+      r'起動関数に LaunchContext.args として渡す値（文字列・数値・true / false。${env.名前} も使える）。シナリオの値がファイルの値より優先される';
 
   @override
   String noScenarios(String dir) => '$dir にシナリオ（.yaml）がありません。';
