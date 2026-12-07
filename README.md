@@ -98,7 +98,7 @@ patrol test
 
 The output is the same as `generate`'s. Some differences:
 
-- The paths in `scenario_patrol.yaml` are read when build_runner starts: restart `build_runner watch` after changing them.
+- The paths in `scenario_patrol.yaml` are read when build_runner starts. After changing them, add any new folder to `sources` in `build.yaml` (a file outside `sources` is still read, but changing it starts no build), then restart `build_runner watch`.
 - A scenario with errors fails the build and loses its generated test until it is fixed; the other scenarios' tests are kept. Errors elsewhere (the configuration, the catalog, flows, custom steps) give no output.
 - The JSON Schema for editor completion is not written: run `dart run scenario_patrol schema` for it.
 - If `generate` wrote the files before, the first build may ask to replace them: run `dart run build_runner build --delete-conflicting-outputs`.

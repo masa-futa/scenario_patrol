@@ -223,6 +223,32 @@ void main() {
     expect(result.tests, isEmpty);
   });
 
+  test(
+    'runs the pipeline again after it failed, on the same contents',
+    () async {
+      final builder = ScenarioPatrolBuilder(root: dir.path);
+      final assets = sources();
+      final scenario = file('e2e/scenarios/sample.yaml');
+      // Unreadable for a moment: the pipeline throws.
+      await Process.run('chmod', ['000', scenario.path]);
+      final logs = <LogRecord>[];
+      await testBuilder(builder, assets, rootPackage: 'shop', onLog: logs.add);
+      expect(logs.where((l) => l.level >= Level.SEVERE), isNotEmpty);
+      await Process.run('chmod', ['644', scenario.path]);
+      await testBuilder(
+        builder,
+        assets,
+        rootPackage: 'shop',
+        outputs: {
+          'shop|patrol_test/generated/sample_test.dart': isNotEmpty,
+          'shop|patrol_test/generated/checkout/pay_test.dart': isNotEmpty,
+          'shop|lib/test_ids.g.dart': isNotEmpty,
+        },
+      );
+    },
+    testOn: '!windows',
+  );
+
   test('a file name with a space is still a scenario file', () async {
     file('e2e/scenarios/bad name.yaml').writeAsStringSync('scenarios: [\n');
     final result = runPipeline(dir.path, partial: true);

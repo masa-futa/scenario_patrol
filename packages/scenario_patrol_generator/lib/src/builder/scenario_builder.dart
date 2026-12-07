@@ -64,8 +64,9 @@ class ScenarioPatrolBuilder implements Builder {
   String? _key;
   Future<GenerationResult>? _result;
 
-  /// The step that reports the problems of a result, by its key.
-  final _reporters = <String, AssetId>{};
+  /// The step that reports the problems of [_result]. Kept with it, so
+  /// that nothing of an older result stays.
+  AssetId? _reporter;
 
   @override
   Future<void> build(BuildStep buildStep) async {
@@ -73,9 +74,22 @@ class ScenarioPatrolBuilder implements Builder {
     final key = read.key;
     if (_key != key || _result == null) {
       _key = key;
+      _reporter = null;
       _result = Future.sync(() => runPipeline(root, partial: true));
     }
-    final result = await _result!;
+    final pending = _result!;
+    final GenerationResult result;
+    try {
+      result = await pending;
+    } catch (_) {
+      // A file that could not be read for a moment, say: the next build
+      // runs the pipeline again, even on the same contents.
+      if (identical(_result, pending)) {
+        _key = null;
+        _result = null;
+      }
+      rethrow;
+    }
     final msg = result.messages;
     final input = buildStep.inputId;
 
@@ -85,7 +99,7 @@ class ScenarioPatrolBuilder implements Builder {
     // step depends on the same files, so they all run again when one
     // changes; a step that runs again on the same contents (build_runner
     // retries a failed one) reports again.
-    if (_reporters.putIfAbsent(key, () => input) == input) {
+    if (_key == key && (_reporter ??= input) == input) {
       for (final d in result.diags.sorted) {
         _log(d, result);
       }
