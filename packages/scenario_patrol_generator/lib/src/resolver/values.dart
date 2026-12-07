@@ -10,7 +10,14 @@ import '../validator/messages.dart';
 /// Every method returns null after reporting an error, so callers can keep
 /// going and report the next mistake too.
 class ValueReader {
-  ValueReader(this.diags, this.msg, {this.vars = const {}, this.example});
+  ValueReader(
+    this.diags,
+    this.msg, {
+    this.vars = const {},
+    this.params = const {},
+    this.flow,
+    this.example,
+  });
 
   final Diagnostics diags;
   final Messages msg;
@@ -18,13 +25,27 @@ class ValueReader {
   /// File variables (`vars`), expanded at generation time.
   final Map<String, String> vars;
 
+  /// Inside a flow, its parameters, each with whether some caller passes it
+  /// a `--dart-define` value. They are run-time values, and a parameter
+  /// wins over a file variable of the same name.
+  final Map<String, bool> params;
+
+  /// The flow being read, if any.
+  final String? flow;
+
   /// The `examples` row being read, for `${example.column}`; null outside a
   /// scenario with examples.
   final ExampleRow? example;
 
   /// This reader, reading `${example.column}` from [row].
-  ValueReader withExample(ExampleRow? row) =>
-      ValueReader(diags, msg, vars: vars, example: row);
+  ValueReader withExample(ExampleRow? row) => ValueReader(
+    diags,
+    msg,
+    vars: vars,
+    params: params,
+    flow: flow,
+    example: row,
+  );
 
   YamlMap? map(YamlNode node, String what) {
     if (node is YamlMap) return node;
@@ -216,14 +237,18 @@ class ValueReader {
         } else {
           literal(value);
         }
+      } else if (params[expression] case final secret?) {
+        parts.add(ParamPart(expression, secret: secret));
       } else if (_varName.hasMatch(expression)) {
         final value = vars[expression];
         if (value == null) {
           ok = false;
           diags.error(
-            msg.undefinedVariable(expression),
+            flow == null
+                ? msg.undefinedVariable(expression)
+                : msg.undefinedInFlow(expression, flow!),
             span: _subSpan(node, m.group(0)!),
-            suggestions: suggest(expression, vars.keys),
+            suggestions: suggest(expression, {...params.keys, ...vars.keys}),
           );
         } else {
           literal(value);

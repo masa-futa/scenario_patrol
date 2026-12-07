@@ -19,13 +19,10 @@ scenarios:
 
   - name: 正しいパスワードでログインできる
     steps:
-      - enterText:
-          target: login_email
-          text: "${env.EMAIL}"
-      - enterText:
-          target: login_password
-          text: "${env.PASSWORD}"
-      - tap: login_submit
+      - include:
+          flow: sign_in
+          email: "${env.EMAIL}"
+          password: "${env.PASSWORD}"
       - see: home_greeting
       - notSee: "${wrong_password}"
 

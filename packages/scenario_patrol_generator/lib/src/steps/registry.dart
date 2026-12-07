@@ -3,6 +3,7 @@ import 'custom_step.dart';
 import 'enter_text.dart';
 import 'if_visible.dart';
 import 'go_back.dart';
+import 'include.dart';
 import 'launch.dart';
 import 'log.dart';
 import 'long_press.dart';
@@ -70,13 +71,14 @@ final Map<String, StepDefinition> builtInSteps = {
     OnPlatformDefinition(),
     OptionalDefinition(),
     CustomStepDefinition(),
+    IncludeDefinition(),
   ])
     step.name: step,
 };
 
 /// Steps in the catalog that arrive in a later version, with that version,
 /// so validation can say "not yet" instead of "unknown".
-const Map<String, String> plannedSteps = {'include': 'v0.3'};
+const Map<String, String> plannedSteps = {};
 
 /// Names custom steps must not use.
 Set<String> get reservedStepNames => {

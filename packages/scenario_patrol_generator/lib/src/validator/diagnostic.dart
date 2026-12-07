@@ -85,6 +85,11 @@ class Diagnostics {
 
   void addAll(Diagnostics other) => all.addAll(other.all);
 
+  /// Adds the diagnostics in [other] that are not here yet. A flow is
+  /// checked once for each file that includes it, and its problems are
+  /// reported once.
+  void addAllNew(Diagnostics other) => other.all.forEach(_add);
+
   void _add(Diagnostic d) {
     final repeated = all.any(
       (o) =>

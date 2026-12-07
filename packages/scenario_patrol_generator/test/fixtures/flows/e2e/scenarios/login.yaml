@@ -1,0 +1,26 @@
+feature: Login
+platforms: [android, ios]
+
+vars:
+  greeting: Welcome
+
+background:
+  - launch
+
+scenarios:
+  - name: signs in with the test account
+    steps:
+      - include: { flow: sign_in, email: "${env.EMAIL}", password: "${env.PASSWORD}" }
+
+  - name: signs in and buys
+    steps:
+      - include:
+          flow: sign_in_and_buy
+          user: user@example.com
+
+  - name: "signs in as ${example.who}"
+    examples:
+      - { who: a member, email: member@example.com }
+      - { who: a guest, email: guest@example.com }
+    steps:
+      - include: { flow: sign_in, email: "${example.email}", password: secret }

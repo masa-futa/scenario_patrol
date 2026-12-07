@@ -196,6 +196,7 @@ const _config = '''
 # scenario_patrol の設定
 paths:
   scenarios: e2e/scenarios          # シナリオ（YAML）の置き場所
+  flows: e2e/flows                  # include で使う共通のステップ（フロー）の置き場所
   ids: e2e/test_ids.yaml            # 識別子カタログ
   steps: patrol_test/steps          # カスタムステップ（Dart）の置き場所
   output: patrol_test/generated     # 生成されるテストコード
@@ -272,6 +273,7 @@ const _configEn = '''
 # scenario_patrol configuration
 paths:
   scenarios: e2e/scenarios          # scenarios (YAML)
+  flows: e2e/flows                  # shared steps for include (flows)
   ids: e2e/test_ids.yaml            # identifier catalog
   steps: patrol_test/steps          # custom steps (Dart)
   output: patrol_test/generated     # generated test code

@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
 import 'package:scenario_patrol_generator/src/cli/output.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
 import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
 import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
+import 'package:scenario_patrol_generator/src/generator.dart'
+    show loadProjectSteps;
 import 'package:scenario_patrol_generator/src/model/values.dart';
 import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
 import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
@@ -670,6 +673,8 @@ scenarios:
             '.scenario_patrol/schema.json': [
               'e2e/scenarios/**/*.yaml',
               'e2e/scenarios/**/*.yml',
+              'e2e/flows/**/*.yaml',
+              'e2e/flows/**/*.yml',
             ],
           },
         });
@@ -2027,6 +2032,639 @@ scenarios:
         ]);
       });
     }
+  });
+
+  group('flows (include, #41)', () {
+    late Directory dir;
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(
+        ['init'],
+        root: dir.path,
+        out: IOSink(_Discard()),
+        err: IOSink(_Discard()),
+      );
+      File(p.join(dir.path, 'e2e', 'test_ids.yaml')).writeAsStringSync('''
+auth:
+  login_email: Email
+  login_password: Password
+  login_submit: Log in
+''');
+      File(p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml')).deleteSync();
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    void write(String path, String content) {
+      final file = File(p.join(dir.path, path));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(content);
+    }
+
+    void flow(String name, String content) =>
+        write('e2e/flows/$name.yaml', content);
+
+    GenerationResult run(Map<String, String> scenarios) {
+      for (final MapEntry(:key, :value) in scenarios.entries) {
+        write('e2e/scenarios/$key.yaml', value);
+      }
+      return runPipeline(dir.path);
+    }
+
+    List<String> errors(GenerationResult r) => [
+      for (final d in r.diags.all)
+        if (d.severity == Severity.error) d.message,
+    ];
+    List<String> warnings(GenerationResult r) => [
+      for (final d in r.diags.all)
+        if (d.severity == Severity.warning) d.message,
+    ];
+
+    const signIn = r'''
+flow: sign_in
+params: [email, password]
+steps:
+  - enterText: { target: login_email, text: "${email}" }
+  - enterText: { target: login_password, text: "${password}" }
+  - tap: "${email}"
+''';
+
+    test('generates each flow once per file and calls it', () {
+      flow('sign_in', signIn);
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: one
+    steps:
+      - include: { flow: sign_in, email: a@example.com, password: x }
+  - name: two
+    steps:
+      - include: { flow: sign_in, email: b@example.com, password: y }
+''',
+        'b': '''
+feature: B
+scenarios:
+  - name: one
+    steps:
+      - include: { flow: sign_in, email: c@example.com, password: z }
+''',
+      });
+      expect(errors(result), isEmpty);
+      expect(result.tests, hasLength(2));
+      for (final code in result.tests.values) {
+        expect('Future<void> _flow_sign_in('.allMatches(code), hasLength(1));
+      }
+      final a = result.tests['patrol_test/generated/a_test.dart']!;
+      expect(a, contains(r"await _flow_sign_in($, 'a@example.com', 'x');"));
+      expect(a, contains(r"await _flow_sign_in($, 'b@example.com', 'y');"));
+      // No caller passes an env value, so the text is not treated as one.
+      expect(a, contains(r'await $(shownText(_p_email)).tap();'));
+    });
+
+    test('a parameter that carries an env value is kept out of logs', () {
+      flow('sign_in', signIn);
+      flow('wrapper', r'''
+flow: wrapper
+params: [user]
+steps:
+  - include: { flow: sign_in, email: "${user}", password: x }
+''');
+      final result = run({
+        'a': r'''
+feature: A
+scenarios:
+  - name: one
+    steps:
+      - include: { flow: wrapper, user: "${env.EMAIL}" }
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(code, contains(r'$(secretText(_p_email)).tap()'));
+      expect(code, contains('await hideSecrets('));
+      expect(code, contains("requireEnv({'EMAIL': _env_EMAIL});"));
+      expect(code, contains(r'await _flow_wrapper($, _env_EMAIL);'));
+      expect(code, contains(r"await _flow_sign_in($, _p_user, 'x');"));
+    });
+
+    test('env values read inside a flow are required by its callers', () {
+      flow('home', r'''
+flow: home
+steps:
+  - see: "${env.GREETING}"
+''');
+      final code = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: uses it
+    steps:
+      - include: home
+  - name: does not
+    steps:
+      - tap: login_submit
+''',
+      }).tests.values.single;
+      expect(
+        code,
+        contains("const _env_GREETING = String.fromEnvironment('GREETING');"),
+      );
+      expect(
+        "requireEnv({'GREETING': _env_GREETING});".allMatches(code),
+        hasLength(1),
+      );
+    });
+
+    test('a flow in a file with presets passes the launch context on', () {
+      write('patrol_test/steps/presets.dart', '''
+import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/runtime.dart';
+
+@ScenarioPreset('seeded')
+Future<void> seeded(PresetContext ctx) async {}
+''');
+      flow('start', 'flow: start\nsteps:\n  - launch\n');
+      final result = run({
+        'a': '''
+feature: A
+given: seeded
+scenarios:
+  - name: one
+    steps:
+      - include: start
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(
+        code,
+        contains(
+          'Future<void> _flow_start(\n'
+          '  PatrolIntegrationTester \$,\n'
+          '  LaunchContext Function() launchContext,\n',
+        ),
+      );
+      expect(code, contains(r'await _flow_start($, launchContext);'));
+    });
+
+    test('a flow in a file with launch arguments passes the context on', () {
+      flow('start', 'flow: start\nsteps:\n  - launch\n');
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: one
+    app:
+      args: { flavor: staging }
+    steps:
+      - include: start
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(code, contains('LaunchContext Function() launchContext,'));
+      expect(code, contains(r'await _flow_start($, launchContext);'));
+    });
+
+    test('steps in a flow are checked against the including scenarios', () {
+      flow('back', 'flow: back\nsteps:\n  - pressBack\n');
+      final android = run({
+        'a': '''
+feature: A
+platforms: [android]
+scenarios:
+  - name: one
+    steps:
+      - include: back
+''',
+      });
+      expect(errors(android), isEmpty);
+      File(p.join(dir.path, 'e2e', 'scenarios', 'a.yaml')).deleteSync();
+      final both = run({
+        'b': '''
+feature: B
+scenarios:
+  - name: android
+    platforms: [android]
+    steps:
+      - include: back
+  - name: ios
+    platforms: [ios]
+    steps:
+      - include: back
+''',
+      });
+      expect(errors(both), [ja.platformOnlyStep('pressBack', 'android')]);
+    });
+
+    test('nested flows reach the platforms of the scenario', () {
+      flow('back', 'flow: back\nsteps:\n  - pressBack\n');
+      flow('outer', 'flow: outer\nsteps:\n  - include: back\n');
+      final result = run({
+        'a': '''
+feature: A
+platforms: [ios]
+scenarios:
+  - name: one
+    steps:
+      - include: outer
+''',
+      });
+      expect(errors(result), [ja.platformOnlyStep('pressBack', 'android')]);
+    });
+
+    test('a problem in a flow is reported once for all its callers', () {
+      flow('broken', 'flow: broken\nsteps:\n  - tap: login_sumbit\n');
+      final result = run({
+        for (final name in ['a', 'b'])
+          name:
+              'feature: $name\nscenarios:\n  - name: s\n    steps:\n'
+              '      - include: broken\n',
+      });
+      expect(errors(result), [
+        ja.unknownIdentifier('login_sumbit', 'e2e/test_ids.yaml'),
+      ]);
+      expect(result.tests, isEmpty);
+    });
+
+    test('a parameter named like a file variable wins, with a warning', () {
+      flow('greet', r'''
+flow: greet
+params: [name]
+steps:
+  - see: "Hello ${name}"
+''');
+      final result = run({
+        'a': '''
+feature: A
+vars:
+  name: Var
+scenarios:
+  - name: one
+    steps:
+      - include: { flow: greet, name: Param }
+''',
+      });
+      expect(errors(result), isEmpty);
+      expect(warnings(result), [
+        ja.flowParamShadowsVar('name', 'greet', 'e2e/flows/greet.yaml'),
+      ]);
+      expect(
+        result.tests.values.single,
+        contains(r"$(shownText('Hello ${_p_name}'))"),
+      );
+    });
+
+    test('a flow reads the variables of the file that includes it', () {
+      flow('greet', 'flow: greet\nsteps:\n  - see: "\${greeting}"\n');
+      final result = run({
+        'a': '''
+feature: A
+vars:
+  greeting: Welcome
+scenarios:
+  - name: one
+    steps:
+      - include: greet
+''',
+      });
+      expect(errors(result), isEmpty);
+      expect(result.tests.values.single, contains(r"$(shownText('Welcome'))"));
+    });
+
+    test('a scenario for some platforms is checked even if another is not', () {
+      flow('native', 'flow: native\nsteps:\n  - nativeTap: Allow\n');
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: everywhere
+    steps:
+      - include: native
+  - name: web
+    platforms: [web]
+    steps:
+      - include: native
+''',
+      });
+      expect(errors(result), [ja.nativeNotOnPlatform('nativeTap', 'web')]);
+    });
+
+    test('flow is not a parameter name', () {
+      flow('odd', 'flow: odd\nparams: [flow]\nsteps:\n  - launch\n');
+      final result = run({
+        'a':
+            'feature: A\nscenarios:\n  - name: s\n    steps:\n'
+            '      - include: { flow: odd }\n',
+      });
+      expect(errors(result), [ja.flowParamReserved('flow')]);
+    });
+
+    test('scenarios under the flows directory are still scenarios', () {
+      write('scenario_patrol.yaml', '''
+paths:
+  scenarios: e2e/flows/cases
+  flows: e2e/flows
+''');
+      flow('start', 'flow: start\nsteps:\n  - launch\n');
+      write(
+        'e2e/flows/cases/a.yaml',
+        'feature: A\nscenarios:\n  - name: s\n    steps:\n'
+            '      - include: start\n',
+      );
+      final result = runPipeline(dir.path);
+      expect(errors(result), isEmpty);
+      expect(warnings(result), isEmpty);
+      expect(result.tests.keys, ['patrol_test/generated/a_test.dart']);
+    });
+
+    test('examples pass their values to a flow, row by row', () {
+      flow('sign_in', signIn);
+      final result = run({
+        'a': r'''
+feature: A
+scenarios:
+  - name: "signs in as ${example.who}"
+    examples:
+      - { who: a member, email: member@example.com }
+      - { who: a guest, email: guest@example.com }
+    steps:
+      - include: { flow: sign_in, email: "${example.email}", password: x }
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect('Future<void> _flow_sign_in('.allMatches(code), hasLength(1));
+      expect(
+        code,
+        contains(r"await _flow_sign_in($, 'member@example.com', 'x');"),
+      );
+      expect(
+        code,
+        contains(r"await _flow_sign_in($, 'guest@example.com', 'x');"),
+      );
+    });
+
+    test('a flow cannot read example values itself', () {
+      flow('greet', 'flow: greet\nsteps:\n  - see: "\${example.name}"\n');
+      final result = run({
+        'a': r'''
+feature: A
+scenarios:
+  - name: "greets ${example.name}"
+    examples:
+      - { name: Ann }
+    steps:
+      - include: greet
+''',
+      });
+      expect(errors(result), [ja.exampleOutsideExamples('name')]);
+    });
+
+    test('an env value with whitespace that trim removes is still secret', () {
+      flow('sign_in', signIn);
+      // \N is U+0085 (next line), which String.trim removes but \s does not
+      // match.
+      final result = run({
+        'a': r'''
+feature: A
+scenarios:
+  - name: one
+    steps:
+      - include: { flow: sign_in, email: "${\Nenv.EMAIL\N}", password: x }
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(code, contains(r'$(secretText(_p_email)).tap()'));
+      expect(code, contains(r"await _flow_sign_in($, _env_EMAIL, 'x');"));
+    });
+
+    test('include works inside control-flow steps, and flows can use them', () {
+      flow('home', r'''
+flow: home
+steps:
+  - repeat:
+      times: 2
+      steps:
+        - see: "${env.GREETING}"
+''');
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: one
+    steps:
+      - optional:
+          - include: home
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      expect(code, contains(r'await _flow_home($, optionalAt);'));
+      expect(code, contains('for (var repeatIndex = 0;'));
+      // The env value read in the flow is required by the scenario.
+      expect(code, contains("requireEnv({'GREETING': _env_GREETING});"));
+    });
+
+    test('a flow under onPlatform is checked for that platform alone', () {
+      flow('back', 'flow: back\nsteps:\n  - pressBack\n');
+      final ok = run({
+        'a': '''
+feature: A
+platforms: [android, ios]
+scenarios:
+  - name: one
+    steps:
+      - onPlatform:
+          android:
+            - include: back
+          ios:
+            - goBack
+''',
+      });
+      expect(errors(ok), isEmpty);
+      File(p.join(dir.path, 'e2e', 'scenarios', 'a.yaml')).deleteSync();
+      final wrong = run({
+        'b': '''
+feature: B
+platforms: [android, ios]
+scenarios:
+  - name: one
+    steps:
+      - onPlatform:
+          ios:
+            - include: back
+''',
+      });
+      expect(errors(wrong), [ja.platformOnlyStep('pressBack', 'android')]);
+    });
+
+    test('inside optional, a failure in a flow names the flow\'s step', () {
+      flow('inner', 'flow: inner\nsteps:\n  - tap: login_submit\n');
+      flow('outer', '''
+flow: outer
+steps:
+  - include: inner
+  - optional:
+      - tap: login_email
+''');
+      flow('plain', 'flow: plain\nsteps:\n  - tap: login_password\n');
+      final result = run({
+        'a': '''
+feature: A
+scenarios:
+  - name: one
+    steps:
+      - optional:
+          - include: outer
+      - include: plain
+''',
+      });
+      expect(errors(result), isEmpty);
+      final code = result.tests.values.single;
+      // The optional step passes its function on, through `outer`, to
+      // `inner`, whose step reports its own location.
+      expect(code, contains(r'await _flow_outer($, optionalAt);'));
+      expect(
+        code,
+        contains(
+          'Future<void> _flow_outer(\n'
+          '  PatrolIntegrationTester \$, [\n'
+          '  void Function(String step)? optionalAt,\n'
+          ']) async {',
+        ),
+      );
+      expect(code, contains(r'await _flow_inner($, optionalAt);'));
+      expect(code, contains("optionalAt?.call('inner.yaml:3');"));
+      // A flow's own optional reports to its own function.
+      expect(code, contains("    optionalAt('outer.yaml:5');"));
+      // A flow never run inside optional is unchanged.
+      expect(
+        code,
+        contains('Future<void> _flow_plain(PatrolIntegrationTester \$) async'),
+      );
+      expect(code, contains(r'await _flow_plain($);'));
+    });
+
+    test('circular includes are an error', () {
+      flow('a', 'flow: a\nsteps:\n  - include: a\n');
+      final result = run({
+        'x':
+            'feature: X\nscenarios:\n  - name: s\n    steps:\n'
+            '      - include: a\n',
+      });
+      expect(errors(result), [ja.circularInclude('a → a')]);
+    });
+
+    test('a flow nothing includes is reported, but not checked', () {
+      flow('spare', 'flow: spare\nsteps:\n  - tap: login_sumbit\n');
+      final result = run({
+        'a':
+            'feature: A\nscenarios:\n  - name: s\n    steps:\n      - launch\n',
+      });
+      expect(errors(result), isEmpty);
+      expect(warnings(result), [ja.flowNotIncluded('spare')]);
+    });
+
+    test('flow files under the scenarios directory are not scenarios', () {
+      write('scenario_patrol.yaml', '''
+paths:
+  scenarios: e2e/scenarios
+  flows: e2e/scenarios/flows
+''');
+      write(
+        'e2e/scenarios/flows/start.yaml',
+        'flow: start\nsteps:\n  - launch\n',
+      );
+      final result = run({
+        'a':
+            'feature: A\nscenarios:\n  - name: s\n    steps:\n'
+            '      - include: start\n',
+      });
+      expect(errors(result), isEmpty);
+      expect(result.tests.keys, ['patrol_test/generated/a_test.dart']);
+    });
+
+    test('flows cannot share the scenarios directory', () {
+      write('scenario_patrol.yaml', '''
+paths:
+  scenarios: e2e/scenarios
+  flows: e2e/scenarios
+''');
+      final result = run({
+        'a':
+            'feature: A\nscenarios:\n  - name: s\n    steps:\n      - launch\n',
+      });
+      expect(errors(result), [ja.flowsDirIsScenarios('e2e/scenarios')]);
+    });
+
+    test('schema and steps offer flows and their parameters', () async {
+      flow('sign_in', 'description: Signs in\n$signIn');
+      flow('home', 'flow: home\nsteps:\n  - launch\n');
+      final project = loadProjectSteps(dir.path);
+      final schema = JsonSchema.create(project.schema!);
+      Object? json(String yaml) => jsonDecode(jsonEncode(loadYaml(yaml)));
+      List<Object?> check(String step) => schema
+          .validate(
+            json(
+              'feature: F\nscenarios:\n  - name: s\n    steps:\n'
+              '      - $step\n',
+            ),
+          )
+          .errors;
+      expect(check('include: home'), isEmpty);
+      expect(
+        check('include: { flow: sign_in, email: a, password: b }'),
+        isEmpty,
+      );
+      expect(check('include: sign_in'), isNotEmpty);
+      expect(check('include: { flow: sign_in, email: a }'), isNotEmpty);
+      expect(check('include: { flow: nope }'), isNotEmpty);
+      // Flow files use the same schema.
+      expect(schema.validate(json(signIn)).errors, isEmpty);
+      expect(
+        schema.validate(json('flow: x\nfeature: F\nsteps: []\n')).errors,
+        isNotEmpty,
+      );
+      expect(
+        schema.validate(json('feature: F\nsteps: []\nscenarios: []\n')).errors,
+        isNotEmpty,
+      );
+
+      final collect = _Collect();
+      final sink = IOSink(collect);
+      await runCli(['steps'], root: dir.path, out: sink, err: sink);
+      await sink.flush();
+      expect(collect.text, contains(ja.stepsFlows));
+      expect(collect.text, contains('sign_in (email, password)'));
+      expect(collect.text, contains('Signs in'));
+    });
+
+    test('the same flows always yield the same code', () {
+      flow('sign_in', signIn);
+      flow('home', 'flow: home\nsteps:\n  - launch\n');
+      final scenarios = {
+        'a': '''
+feature: A
+scenarios:
+  - name: s
+    steps:
+      - include: { flow: sign_in, email: a, password: b }
+      - include: home
+''',
+      };
+      final first = run(scenarios).tests;
+      expect(run(scenarios).tests, first);
+      final code = first.values.single;
+      expect(
+        code.indexOf('Future<void> _flow_home('),
+        lessThan(code.indexOf('Future<void> _flow_sign_in(')),
+      );
+    });
   });
 
   group('file writes (#13)', () {

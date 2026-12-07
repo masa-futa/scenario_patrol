@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import 'cli/output.dart' show isInsideProject;
 import 'config/config.dart';
@@ -8,9 +9,11 @@ import 'emitter/test_emitter.dart';
 import 'model/model.dart';
 import 'parser/yaml_source.dart';
 import 'resolver/dart_discovery.dart';
+import 'resolver/flows.dart';
 import 'resolver/id_catalog.dart';
 import 'resolver/patrol_api.dart';
 import 'resolver/scenario_resolver.dart';
+import 'resolver/values.dart' show spanOf;
 import 'resolver/test_names.dart';
 import 'schema/schema.dart';
 import 'steps/registry.dart';
@@ -81,6 +84,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
     needLaunch: config.launch == LaunchMode.function,
   );
 
+  final flows = _loadFlows(config, diags, msg);
   final patrol = PatrolApiSource.forProject(root);
   final resolver = ScenarioResolver(
     config: config,
@@ -90,6 +94,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
     msg: msg,
     patrol: patrol,
     testNames: AndroidTestNames.forProject(root),
+    flows: flows,
   );
   // A mistyped directory must not look like "no scenarios", which would let
   // `generate` delete every generated test.
@@ -154,6 +159,15 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
     final file = resolver.resolve(source);
     if (file != null) files.add(file);
   }
+  // A flow's steps are checked against the scenarios that include it, so a
+  // flow nothing includes is not checked at all.
+  for (final flow in flows.flows.values) {
+    if (resolver.includedFlows.contains(flow.name)) continue;
+    diags.warning(
+      msg.flowNotIncluded(flow.name),
+      span: spanOf((flow.source.root! as YamlMap).nodes['flow']!),
+    );
+  }
 
   if (diags.hasErrors) {
     return GenerationResult(config, diags, const {}, null, paths.length);
@@ -176,6 +190,7 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
         dart: dart,
         patrol: patrol.api,
         msg: msg,
+        flows: flows,
       ).build(),
     ),
     patrol: patrol,
@@ -192,12 +207,16 @@ class ProjectSteps {
     this.dart,
     this.patrol, {
     this.patrolReadError,
-  });
+    FlowLibrary? flows,
+  }) : flows = flows ?? FlowLibrary.empty();
   final ScenarioPatrolConfig config;
   final Diagnostics diags;
   final IdCatalog? catalog;
   final DartDiscovery? dart;
   final PatrolApi? patrol;
+
+  /// The project's flows, for `include`.
+  final FlowLibrary flows;
 
   /// Why [patrol] is null although the package was found.
   final FileSystemException? patrolReadError;
@@ -212,6 +231,7 @@ class ProjectSteps {
           dart: dart!,
           patrol: patrol,
           msg: messages,
+          flows: flows,
         ).build();
 }
 
@@ -234,6 +254,7 @@ ProjectSteps loadProjectSteps(String root, {String? messagesLocale}) {
     builtInSteps: reservedStepNames,
     needLaunch: config.launch == LaunchMode.function,
   );
+  final flows = _loadFlows(config, diags, msg);
   final patrol = PatrolApiSource.forProject(root);
   return ProjectSteps(
     config,
@@ -242,16 +263,40 @@ ProjectSteps loadProjectSteps(String root, {String? messagesLocale}) {
     dart,
     patrol.api,
     patrolReadError: patrol.readError,
+    flows: flows,
   );
 }
 
+/// Reads the flows. They cannot share the scenarios' directory: every file
+/// there is read as a scenario.
+FlowLibrary _loadFlows(
+  ScenarioPatrolConfig config,
+  Diagnostics diags,
+  Messages msg,
+) {
+  if (config.flows == config.scenarios) {
+    diags.error(msg.flowsDirIsScenarios(config.flows), path: configFileName);
+  }
+  return FlowLibrary.load(config, diags, msg);
+}
+
+/// Scenario files: YAML files under `paths.scenarios`, except flow files
+/// when `paths.flows` is inside it. (When `paths.scenarios` is inside
+/// `paths.flows` instead, the flows leave the scenarios out; see
+/// flowFiles.)
 List<String> _scenarioFiles(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.scenarios));
   if (!dir.existsSync()) return const [];
+  final flows = p.posix.isWithin(config.scenarios, config.flows)
+      ? config.flows
+      : null;
   return [
     for (final entity in dir.listSync(recursive: true))
       if (entity is File && RegExp(r'\.ya?ml$').hasMatch(entity.path))
-        p.relative(entity.path, from: config.root).replaceAll(r'\', '/'),
+        if (p.relative(entity.path, from: config.root).replaceAll(r'\', '/')
+            case final path
+            when flows == null || !p.posix.isWithin(flows, path))
+          path,
   ]..sort();
 }
 

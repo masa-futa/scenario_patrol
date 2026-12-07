@@ -1,0 +1,9 @@
+flow: sign_in
+description: Signs in from the login screen
+params: [email, password]
+steps:
+  - enterText: { target: login_email, text: "${email}" }
+  - enterText: { target: login_password, text: "${password}" }
+  - tap: login_submit
+  - see: { textContains: "${email}" }
+  - log: "${greeting}, signed in"

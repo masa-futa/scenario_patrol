@@ -1,0 +1,97 @@
+e2e/flows/bad.yaml:1:7 error
+  フロー名 "Bad-Name" は小文字の snake_case（例: login）にしてください。
+
+  1 | flow: Bad-Name
+    |       ^^^^^^^^
+
+e2e/flows/bad.yaml:2:17 error
+  パラメーター "email" が 2 回書かれています。
+
+  1 | flow: Bad-Name
+  2 | params: [email, email, 1st]
+    |                 ^^^^^
+
+e2e/flows/bad.yaml:2:24 error
+  パラメーター名 "1st" は英字・数字・_ で、数字以外から始めてください（例: email）。
+
+  1 | flow: Bad-Name
+  2 | params: [email, email, 1st]
+    |                        ^^^
+
+e2e/flows/loop_b.yaml:3:5 error
+  フローが自分自身を include しています（loop_a → loop_b → loop_a）。このままでは終わらないので、どこかの include を外してください。
+
+  2 | steps:
+  3 |   - include: loop_a
+    |     ^^^^^^^^^^^^^^^
+
+e2e/flows/sign_in.yaml:5:49 error
+  変数 "pasword" は、フロー "sign_in" のパラメーターにも、このフローを include するファイルの vars にもありません。params に追加するか、名前を確認してください。
+  もしかして: password
+
+  4 |   - enterText: { target: login_email, text: "${email}" }
+  5 |   - enterText: { target: login_password, text: "${pasword}" }
+    |                                                 ^^^^^^^^^^
+
+e2e/flows/sign_in.yaml:7:5 error
+  "pressBack" は android でだけ使えます。シナリオ（またはファイル）の platforms を [android] にしてください。
+  アプリの中で前の画面に戻るだけなら、iOS でも使える goBack を使えます。
+
+  6 |   - tap: login_submit
+  7 |   - pressBack
+    |     ^^^^^^^^^
+
+e2e/flows/unused.yaml:1:7 warning
+  フロー "unused" はどのシナリオからも include されていないので、ステップを確かめていません。
+
+  1 | flow: unused
+    |       ^^^^^^
+
+e2e/scenarios/login.yaml:4:3 warning
+  変数 "email" はフロー "sign_in"（e2e/flows/sign_in.yaml）のパラメーターと同じ名前です。フローの中の ${email} はパラメーターの値になり、この変数は使われません。
+  フローにこの変数の値を渡すなら include に email: ... と書いてください。別の値なら、どちらかの名前を変えてください。
+
+  3 | vars:
+  4 |   email: fixed@example.com
+    |   ^^^^^
+
+e2e/scenarios/login.yaml:9:18 error
+  フロー "sign_im" がありません。e2e/flows に flow: sign_im と書いたファイルを作るか、名前を確認してください。
+  もしかして: sign_in
+
+  8 |     steps:
+  9 |       - include: sign_im
+    |                  ^^^^^^^
+
+e2e/scenarios/login.yaml:12:18 error
+  フロー "sign_in" のパラメーター email, password の値を書いてください。
+  例: include: { flow: sign_in, email: ..., password: ... }
+
+  11 |     steps:
+  12 |       - include: { flow: sign_in, emial: a@example.com }
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:12:35 error
+  フロー "sign_in" には "emial" というパラメーターがありません。
+  もしかして: email
+  フロー "sign_in" のパラメーター: email, password
+
+  11 |     steps:
+  12 |       - include: { flow: sign_in, emial: a@example.com }
+     |                                   ^^^^^
+
+e2e/scenarios/login.yaml:21:18 error
+  include にはフロー名か、{ flow: フロー名, パラメーター: 値 } を書いてください。
+  例: include: { flow: login, email: "${env.EMAIL}" }
+
+  20 |     steps:
+  21 |       - include: [sign_in]
+     |                  ^^^^^^^^^
+
+e2e/scenarios/misplaced.yaml:1:7 error
+  これはフローファイルです。e2e/scenarios の中のファイルはシナリオとして読まれるので、e2e/flows に移してください。
+
+  1 | flow: misplaced
+    |       ^^^^^^^^^
+
+エラー 11 件、警告 2 件

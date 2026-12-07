@@ -1,0 +1,97 @@
+e2e/flows/bad.yaml:1:7 error
+  The flow name "Bad-Name" must be lowercase snake_case (for example login).
+
+  1 | flow: Bad-Name
+    |       ^^^^^^^^
+
+e2e/flows/bad.yaml:2:17 error
+  The parameter "email" is written twice.
+
+  1 | flow: Bad-Name
+  2 | params: [email, email, 1st]
+    |                 ^^^^^
+
+e2e/flows/bad.yaml:2:24 error
+  The parameter name "1st" must be letters, digits and _, not starting with a digit (for example email).
+
+  1 | flow: Bad-Name
+  2 | params: [email, email, 1st]
+    |                        ^^^
+
+e2e/flows/loop_b.yaml:3:5 error
+  The flow includes itself (loop_a → loop_b → loop_a), so it would never end. Remove one of these includes.
+
+  2 | steps:
+  3 |   - include: loop_a
+    |     ^^^^^^^^^^^^^^^
+
+e2e/flows/sign_in.yaml:5:49 error
+  The variable "pasword" is neither a parameter of the flow "sign_in" nor in vars of the file that includes it. Add it to params, or check its name.
+  Did you mean: password
+
+  4 |   - enterText: { target: login_email, text: "${email}" }
+  5 |   - enterText: { target: login_password, text: "${pasword}" }
+    |                                                 ^^^^^^^^^^
+
+e2e/flows/sign_in.yaml:7:5 error
+  "pressBack" is only available on android. Set the scenario's (or file's) platforms to [android].
+  To go back a screen inside the app, use goBack, which also works on iOS.
+
+  6 |   - tap: login_submit
+  7 |   - pressBack
+    |     ^^^^^^^^^
+
+e2e/flows/unused.yaml:1:7 warning
+  No scenario includes the flow "unused", so its steps are not checked.
+
+  1 | flow: unused
+    |       ^^^^^^
+
+e2e/scenarios/login.yaml:4:3 warning
+  The variable "email" has the same name as a parameter of the flow "sign_in" (e2e/flows/sign_in.yaml). Inside the flow, ${email} is the parameter, and this variable is not used.
+  To pass this variable to the flow, write email: ... in the include. If they are different values, rename one of them.
+
+  3 | vars:
+  4 |   email: fixed@example.com
+    |   ^^^^^
+
+e2e/scenarios/login.yaml:9:18 error
+  There is no flow "sign_im". Create a file in e2e/flows with flow: sign_im, or check the name.
+  Did you mean: sign_in
+
+  8 |     steps:
+  9 |       - include: sign_im
+    |                  ^^^^^^^
+
+e2e/scenarios/login.yaml:12:18 error
+  Give a value for the parameters email, password of the flow "sign_in".
+  Example: include: { flow: sign_in, email: ..., password: ... }
+
+  11 |     steps:
+  12 |       - include: { flow: sign_in, emial: a@example.com }
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/login.yaml:12:35 error
+  The flow "sign_in" has no parameter "emial".
+  Did you mean: email
+  Parameters of the flow "sign_in": email, password
+
+  11 |     steps:
+  12 |       - include: { flow: sign_in, emial: a@example.com }
+     |                                   ^^^^^
+
+e2e/scenarios/login.yaml:21:18 error
+  Write include as a flow name, or as { flow: name, parameter: value }.
+  Example: include: { flow: login, email: "${env.EMAIL}" }
+
+  20 |     steps:
+  21 |       - include: [sign_in]
+     |                  ^^^^^^^^^
+
+e2e/scenarios/misplaced.yaml:1:7 error
+  This is a flow file. Files in e2e/scenarios are read as scenarios, so move it to e2e/flows.
+
+  1 | flow: misplaced
+    |       ^^^^^^^^^
+
+11 errors, 2 warnings

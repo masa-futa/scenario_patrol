@@ -117,3 +117,7 @@ class EmitContext {
     'await', 'yield',
   };
 }
+
+/// The function an `optional` step passes to the steps in it, and a flow
+/// run inside one takes, for the location of the step about to run.
+const optionalAtParam = 'optionalAt';

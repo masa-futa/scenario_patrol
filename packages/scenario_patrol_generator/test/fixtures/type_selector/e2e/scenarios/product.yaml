@@ -1,0 +1,7 @@
+feature: Product
+background:
+  - launch
+scenarios:
+  - name: opens a product through a flow
+    steps:
+      - include: { flow: open_product, name: Apples }

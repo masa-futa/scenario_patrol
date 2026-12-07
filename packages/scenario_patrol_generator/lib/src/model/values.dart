@@ -41,23 +41,38 @@ class DartList implements DartValue {
       '[${items.map((i) => i.toDart(ctx)).join(', ')}]';
 }
 
-/// A piece of text: literal parts and `--dart-define` values.
+/// A piece of text: literal parts, `--dart-define` values and, inside a
+/// flow, the flow's parameters.
 ///
 /// File variables (`${name}`) are expanded at generation time, so only
-/// `${env.NAME}` remains as a run-time value.
+/// `${env.NAME}` and flow parameters remain as run-time values.
 class DartText implements DartValue {
   DartText(this.parts);
   final List<TextPart> parts;
 
+  /// Where run-time values that may be secret come from: `NAME` for each
+  /// `${env.NAME}`, and [secretParamMarker] for each flow parameter that a
+  /// caller passes such a value to. Steps decide from it whether to keep
+  /// the value out of logs and failure messages; [dartDefines] keeps only
+  /// the `--dart-define` names.
   Set<String> get env => {
     for (final p in parts)
-      if (p is EnvPart) p.name,
+      if (p is EnvPart)
+        p.name
+      else if (p is ParamPart && p.secret)
+        secretParamMarker(p.name),
   };
 
   @override
   String toDart(EmitContext ctx) {
-    if (parts.length == 1 && parts.single is EnvPart) {
-      return envConstName((parts.single as EnvPart).name);
+    if (parts.length == 1) {
+      switch (parts.single) {
+        case EnvPart(:final name):
+          return envConstName(name);
+        case ParamPart(:final name):
+          return flowParamName(name);
+        case LiteralPart():
+      }
     }
     final buffer = StringBuffer("'");
     for (final p in parts) {
@@ -66,6 +81,8 @@ class DartText implements DartValue {
           buffer.write(escapeDartString(text));
         case EnvPart(:final name):
           buffer.write('\${${envConstName(name)}}');
+        case ParamPart(:final name):
+          buffer.write('\${${flowParamName(name)}}');
       }
     }
     buffer.write("'");
@@ -84,6 +101,33 @@ class EnvPart extends TextPart {
   EnvPart(this.name);
   final String name;
 }
+
+/// `${name}` inside a flow, where `name` is one of the flow's parameters.
+class ParamPart extends TextPart {
+  ParamPart(this.name, {required this.secret});
+  final String name;
+
+  /// Whether some caller passes a `--dart-define` value to it.
+  final bool secret;
+}
+
+/// How a secret flow parameter appears in [DartText.env]. It cannot be
+/// mistaken for a `--dart-define` name, which has no `$`.
+String secretParamMarker(String param) => '\${$param}';
+
+/// The `--dart-define` names in [env], without [secretParamMarker]s.
+Set<String> dartDefines(Iterable<String> env) => {
+  for (final name in env)
+    if (!name.startsWith(r'${')) name,
+};
+
+/// The Dart parameter that holds the flow parameter [name]. The prefix
+/// keeps it from hiding anything the flow's code uses (import prefixes,
+/// `$`, the `_env_` constants).
+String flowParamName(String name) => '_p_$name';
+
+/// The generated function for the flow [name].
+String flowFunctionName(String name) => '_flow_$name';
 
 /// The name of the generated constant that holds `--dart-define=NAME`.
 String envConstName(String name) => '_env_$name';

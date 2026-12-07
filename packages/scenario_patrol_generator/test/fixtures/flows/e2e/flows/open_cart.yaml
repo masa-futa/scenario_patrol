@@ -1,0 +1,4 @@
+flow: open_cart
+steps:
+  - tap: add_to_cart
+  - see: cart_list

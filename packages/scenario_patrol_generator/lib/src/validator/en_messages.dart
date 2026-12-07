@@ -216,6 +216,7 @@ class EnMessages implements Messages {
         'Press the OS back button (Android only; set platforms to [android]; to go back inside the app, use goBack)',
     'platform': "Call a method of Patrol's \$.platform (enableWifi, ...)",
     'step': 'Call a custom step that an engineer wrote in Dart',
+    'include': 'Run the steps of a flow file. { flow: name, parameter: value }',
   };
   @override
   String? stepDescription(String step) => _stepDescriptions[step];
@@ -528,6 +529,82 @@ class EnMessages implements Messages {
   @override
   String get schemaAppArgs =>
       r"Values passed to the launch function as LaunchContext.args (text, numbers or true / false; ${env.NAME} works too). A scenario's values win over the file's";
+
+  @override
+  String get flowWhere => 'The top of the flow file';
+  @override
+  String flowNameFormat(String name) =>
+      'The flow name "$name" must be lowercase snake_case (for example login).';
+  @override
+  String duplicateFlow(String name, String other) =>
+      'The flow name "$name" is also used in $other. Give one of them another name.';
+  @override
+  String get flowParamsValue =>
+      'Write params as a list of parameter names ([email, password]).';
+  @override
+  String flowParamFormat(String name) =>
+      'The parameter name "$name" must be letters, digits and _, not starting with a digit (for example email).';
+  @override
+  String duplicateFlowParam(String name) =>
+      'The parameter "$name" is written twice.';
+  @override
+  String flowParamReserved(String name) =>
+      '"$name" is the key that names the flow in include, so it cannot be a parameter name. Choose another name.';
+  @override
+  String flowUnreadable(String path, String reason) =>
+      'Cannot read the flow file $path ($reason).';
+  @override
+  String circularInclude(String chain) =>
+      'The flow includes itself ($chain), so it would never end. Remove one of these includes.';
+  @override
+  String unknownFlow(String name, String dir) =>
+      'There is no flow "$name". Create a file in $dir with flow: $name, or check the name.';
+  @override
+  String get includeValue =>
+      'Write include as a flow name, or as { flow: name, parameter: value }.';
+  @override
+  String unknownFlowArg(String arg, String flow) =>
+      'The flow "$flow" has no parameter "$arg".';
+  @override
+  String flowTakesNoArgs(String flow) =>
+      'The flow "$flow" takes no parameters.';
+  @override
+  String flowParamsHint(String flow, String params) =>
+      'Parameters of the flow "$flow": $params';
+  @override
+  String missingFlowArgs(String flow, String params) =>
+      'Give a value for the parameters $params of the flow "$flow".';
+  @override
+  String flowParamShadowsVar(String param, String flow, String path) =>
+      'The variable "$param" has the same name as a parameter of the flow "$flow" ($path). Inside the flow, \${$param} is the parameter, and this variable is not used.';
+  @override
+  String flowParamShadowsVarHint(String param) =>
+      'To pass this variable to the flow, write $param: ... in the include. If they are different values, rename one of them.';
+  @override
+  String undefinedInFlow(String name, String flow) =>
+      'The variable "$name" is neither a parameter of the flow "$flow" nor in vars of the file that includes it. Add it to params, or check its name.';
+  @override
+  String flowInScenarios(String scenarios, String flows) =>
+      'This is a flow file. Files in $scenarios are read as scenarios, so move it to $flows.';
+  @override
+  String flowsDirIsScenarios(String dir) =>
+      'paths.flows and paths.scenarios are the same directory, $dir. Put flows in a directory of their own (for example e2e/flows).';
+  @override
+  String flowNotIncluded(String name) =>
+      'No scenario includes the flow "$name", so its steps are not checked.';
+  @override
+  String get stepsFlows => 'Flows (include:)';
+  @override
+  String get schemaFlowName =>
+      'The flow\'s name. Scenarios run it with include: { flow: name }';
+  @override
+  String get schemaFlowDescription =>
+      'What the flow does, shown in completion and by the steps command';
+  @override
+  String get schemaFlowParams =>
+      'Parameter names. Inside the flow, \${name} is the value the include passes';
+  @override
+  String get schemaFlowSteps => 'The steps the flow runs';
 
   @override
   String noScenarios(String dir) => 'There are no scenarios (.yaml) in $dir.';

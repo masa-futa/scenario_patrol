@@ -1,0 +1,3 @@
+flow: loop_b
+steps:
+  - include: loop_a

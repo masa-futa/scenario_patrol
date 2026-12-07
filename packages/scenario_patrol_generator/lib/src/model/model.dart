@@ -31,6 +31,7 @@ class ScenarioFile {
     required this.background,
     required this.teardown,
     required this.scenarios,
+    this.flows = const [],
   });
 
   /// Path relative to the project root, with `/` separators.
@@ -47,6 +48,27 @@ class ScenarioFile {
   final List<StepCall> background;
   final List<StepCall> teardown;
   final List<Scenario> scenarios;
+
+  /// The flows its steps include, directly or through other flows, sorted
+  /// by name. Each becomes one function in the test file.
+  final List<FlowFunction> flows;
+}
+
+/// A flow as one test file uses it; becomes one Dart function there.
+class FlowFunction {
+  FlowFunction({
+    required this.name,
+    required this.path,
+    required this.params,
+    required this.steps,
+  });
+
+  final String name;
+
+  /// The flow file, relative to the project root.
+  final String path;
+  final List<String> params;
+  final List<StepCall> steps;
 }
 
 /// One scenario, or one row of a scenario's `examples`; becomes one

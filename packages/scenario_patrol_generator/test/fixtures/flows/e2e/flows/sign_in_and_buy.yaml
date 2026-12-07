@@ -1,0 +1,5 @@
+flow: sign_in_and_buy
+params: [user]
+steps:
+  - include: { flow: sign_in, email: "${user}", password: secret }
+  - include: open_cart

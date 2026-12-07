@@ -1,0 +1,4 @@
+flow: Bad-Name
+params: [email, email, 1st]
+steps:
+  - tap: login_submit

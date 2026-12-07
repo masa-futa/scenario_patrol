@@ -1,0 +1,5 @@
+flow: open_product
+params: [name]
+steps:
+  - tap: { type: ProductCard, containing: { text: "${name}" } }
+  - tap: { type: CupertinoButton, index: 0 }

@@ -416,6 +416,18 @@ class _StepsCommand extends Command<int> {
         row(p.name, p.description);
       }
     }
+    final flows = project.flows.flows.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    if (flows.isNotEmpty) {
+      out.writeln();
+      out.writeln(msg.stepsFlows);
+      for (final f in flows) {
+        row(
+          f.params.isEmpty ? f.name : '${f.name} (${f.params.join(', ')})',
+          f.description,
+        );
+      }
+    }
     final api = project.patrol;
     if (api != null) {
       out.writeln();
