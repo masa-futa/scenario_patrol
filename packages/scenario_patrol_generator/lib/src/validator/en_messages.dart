@@ -712,7 +712,7 @@ class EnMessages implements Messages {
   String get doctorFix => 'fix';
   @override
   String doctorSummary(int errors, int warnings) =>
-      '$errors error(s), $warnings warning(s). With no errors, the project is ready to run tests.';
+      '$errors error(s), $warnings warning(s) in the checked items. doctor checks the setup only; the launch function and scenarios still have to work when the tests run.';
   @override
   String get doctorSectionConfig => 'Configuration';
   @override
@@ -851,6 +851,18 @@ class EnMessages implements Messages {
   @override
   String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
   @override
+  String doctorPackageVersionUnknown(String package) =>
+      'Could not read the version of $package.';
+  @override
+  String doctorTestSuffixOk(String suffix) =>
+      'test_file_suffix: $suffix (matches the generated test names)';
+  @override
+  String doctorTestSuffixMismatch(String suffix) =>
+      'test_file_suffix under patrol: ($suffix) does not match the generated test names (..._test.dart). patrol test will not find them.';
+  @override
+  String get doctorTestSuffixHint =>
+      'Remove test_file_suffix from patrol: in pubspec.yaml, or set it to _test.dart.';
+  @override
   String get doctorTestDirInvalid =>
       'Write test_directory under patrol: as a string.';
   @override
@@ -906,7 +918,7 @@ class EnMessages implements Messages {
       'There is no MainActivityTest.java. It is the entry point that runs the Dart tests on Android.';
   @override
   String doctorMainActivityTestNotPatrol(String path) =>
-      '$path does not use PatrolJUnitRunner.';
+      '$path does not hand the Dart tests to PatrolJUnitRunner (listDartTests and runDartTest).';
   @override
   String get doctorMainActivityTestHint =>
       'Copy MainActivityTest.java from Patrol\'s setup guide into android/app/src/androidTest/java/<package path>/: https://patrol.leancode.co/documentation';
@@ -956,7 +968,7 @@ class EnMessages implements Messages {
       '$path maps scenarios to the JSON Schema';
   @override
   String get doctorVscodeMissing =>
-      'There are no VS Code settings (.vscode/settings.json). Completion will not work while writing scenarios in VS Code.';
+      'There are no VS Code settings (.vscode/settings.json). Completion will not work while writing scenarios in VS Code. If the project does not use VS Code, this can be ignored.';
   @override
   String get doctorVscodeNoSchema =>
       '.vscode/settings.json does not map scenarios to the JSON Schema. Completion will not work.';

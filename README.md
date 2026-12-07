@@ -46,7 +46,6 @@ dev_dependencies:
 
 ```bash
 dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
-dart run scenario_patrol doctor     # check the setup: versions, patrol_cli, Android and iOS configuration, launch function (from 0.4)
 dart run scenario_patrol validate   # check the YAML (for PR CI)
 dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart, lib/test_ids.g.dart and the JSON Schema
 dart run scenario_patrol steps      # list the steps a scenario can use
@@ -55,7 +54,7 @@ patrol test
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
-`doctor` lists every check with ✓ or what is wrong, in which file, and how to fix it. It exits 1 only on errors, so it can run in CI before `patrol test`.
+From the next release (0.4, not yet on pub.dev), `dart run scenario_patrol doctor` checks the setup before tests run: package versions, patrol_cli, Patrol's Android and iOS configuration, the launch function, the VS Code settings and `.gitignore`. It lists every check with ✓ or what is wrong, in which file, and how to fix it, and exits 1 only on errors, so it can run in CI before `patrol test`.
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 

@@ -321,6 +321,10 @@ abstract class Messages {
   String doctorBundleIdHint(String bundleId);
   String doctorBundleIdDiffers(String pubspec, String found);
   String doctorBundleIdOk(String id);
+  String doctorPackageVersionUnknown(String package);
+  String doctorTestSuffixOk(String suffix);
+  String doctorTestSuffixMismatch(String suffix);
+  String get doctorTestSuffixHint;
   String get doctorTestDirInvalid;
   String doctorTestDirOk(String testDir, String output);
   String doctorTestDirMismatch(String testDir, String output);
@@ -1033,7 +1037,7 @@ class JaMessages implements Messages {
   String get doctorFix => '直し方';
   @override
   String doctorSummary(int errors, int warnings) =>
-      'エラー $errors 件、警告 $warnings 件。エラーがなければテストを動かす準備はできています。';
+      '確認した項目でエラー $errors 件、警告 $warnings 件。doctor が見るのは準備だけです。起動関数やシナリオが実際に動くかは、テストを動かして確かめてください。';
   @override
   String get doctorSectionConfig => '設定ファイル';
   @override
@@ -1170,6 +1174,17 @@ class JaMessages implements Messages {
   @override
   String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
   @override
+  String doctorPackageVersionUnknown(String package) => '$package の版を読めませんでした。';
+  @override
+  String doctorTestSuffixOk(String suffix) =>
+      'test_file_suffix: $suffix（生成されたテストの名前に合います）';
+  @override
+  String doctorTestSuffixMismatch(String suffix) =>
+      'patrol: の test_file_suffix（$suffix）が、生成されたテストの名前（…_test.dart）に合いません。patrol test はこれらのテストを見つけません。';
+  @override
+  String get doctorTestSuffixHint =>
+      'pubspec.yaml の patrol: から test_file_suffix を消すか、_test.dart にしてください。';
+  @override
   String get doctorTestDirInvalid => 'patrol: の test_directory は文字列で書いてください。';
   @override
   String doctorTestDirOk(String testDir, String output) =>
@@ -1222,7 +1237,7 @@ class JaMessages implements Messages {
       'MainActivityTest.java がありません。Android で Dart のテストを動かす入口です。';
   @override
   String doctorMainActivityTestNotPatrol(String path) =>
-      '$path は PatrolJUnitRunner を使っていません。';
+      '$path が PatrolJUnitRunner に Dart のテストを渡していません（listDartTests と runDartTest）。';
   @override
   String get doctorMainActivityTestHint =>
       'Patrol のセットアップ手順の MainActivityTest.java を、android/app/src/androidTest/java/<パッケージのパス>/ に置いてください: https://patrol.leancode.co/documentation';
@@ -1269,7 +1284,7 @@ class JaMessages implements Messages {
   String doctorVscodeOk(String path) => '$path に JSON Schema の設定がある';
   @override
   String get doctorVscodeMissing =>
-      'VS Code の設定（.vscode/settings.json）がありません。VS Code でシナリオを書くときの入力補完が効きません。';
+      'VS Code の設定（.vscode/settings.json）がありません。VS Code でシナリオを書くときの入力補完が効きません。VS Code を使わないなら気にしなくてかまいません。';
   @override
   String get doctorVscodeNoSchema =>
       '.vscode/settings.json にシナリオ用の JSON Schema の設定がありません。入力補完が効きません。';

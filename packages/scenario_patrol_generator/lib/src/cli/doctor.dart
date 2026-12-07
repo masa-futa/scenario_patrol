@@ -88,28 +88,69 @@ class PatrolCliInfo {
 typedef PatrolCliProbe = Future<PatrolCliInfo> Function();
 
 /// Runs `patrol --version`, which prints a line like `patrol_cli v4.10.0`.
-Future<PatrolCliInfo> probePatrolCli() async {
+///
+/// [executable] and [timeout] are for tests.
+Future<PatrolCliInfo> probePatrolCli({
+  String executable = 'patrol',
+  Duration timeout = const Duration(seconds: 60),
+}) async {
   try {
-    final result = await Process.run('patrol', [
-      '--version',
-    ], runInShell: Platform.isWindows).timeout(const Duration(seconds: 60));
-    final output = '${result.stdout}\n${result.stderr}';
-    final version = parsePatrolCliVersion(output);
-    if (version != null) return PatrolCliInfo.found(version);
-    // Windows reports a missing command through the shell.
-    if (Platform.isWindows && result.exitCode == 1 && output.trim().isEmpty) {
+    final result = await runWithTimeout(
+      executable,
+      ['--version'],
+      timeout,
+      runInShell: Platform.isWindows,
+    );
+    // cmd.exe exits with 9009 when it cannot find the command.
+    if (Platform.isWindows && result.exitCode == 9009) {
       return const PatrolCliInfo.notFound();
     }
+    final output = '${result.stdout}\n${result.stderr}';
+    final version = parsePatrolCliVersion(output);
+    // A version printed by a run that failed does not show a working CLI.
+    if (result.exitCode == 0 && version != null) {
+      return PatrolCliInfo.found(version);
+    }
     final text = output.trim();
+    final exit = 'exit code ${result.exitCode}';
     return PatrolCliInfo.failed(
-      text.isEmpty
-          ? 'exit code ${result.exitCode}'
-          : text.split('\n').take(3).join(' / '),
+      text.isEmpty ? exit : '$exit: ${text.split('\n').take(3).join(' / ')}',
     );
-  } on ProcessException {
-    return const PatrolCliInfo.notFound();
+  } on ProcessException catch (e) {
+    // ENOENT (ERROR_FILE_NOT_FOUND on Windows); anything else, such as a
+    // file that is not executable, is a CLI that is there but fails.
+    if (e.errorCode == 2) return const PatrolCliInfo.notFound();
+    return PatrolCliInfo.failed(e.message.isEmpty ? '$e' : e.message);
   } on TimeoutException {
-    return const PatrolCliInfo.failed('timed out after 60 seconds');
+    return PatrolCliInfo.failed('timed out after ${timeout.inSeconds} seconds');
+  }
+}
+
+/// Runs [executable] and waits up to [timeout] for it to exit. On timeout
+/// the process is killed and [TimeoutException] is thrown, so a hanging
+/// check does not leave processes behind.
+Future<ProcessResult> runWithTimeout(
+  String executable,
+  List<String> arguments,
+  Duration timeout, {
+  bool runInShell = false,
+}) async {
+  final process = await Process.start(
+    executable,
+    arguments,
+    runInShell: runInShell,
+  );
+  final stdoutText = process.stdout.transform(systemEncoding.decoder).join();
+  final stderrText = process.stderr.transform(systemEncoding.decoder).join();
+  try {
+    final code = await process.exitCode.timeout(timeout);
+    return ProcessResult(process.pid, code, await stdoutText, await stderrText);
+  } on TimeoutException {
+    process.kill(ProcessSignal.sigkill);
+    // The output is no longer read; ignore errors from the closed pipes.
+    unawaited(stdoutText.then((_) {}, onError: (_) {}));
+    unawaited(stderrText.then((_) {}, onError: (_) {}));
+    rethrow;
   }
 }
 
@@ -333,14 +374,25 @@ class _Doctor {
         path: 'pubspec.yaml',
         hint: msg.doctorAddPackageHint('scenario_patrol'),
       );
+    } else if (generator == null) {
+      // scenario_patrol depends on it, so the resolution is out of date.
+      section.error(
+        msg.doctorPackageMissing('scenario_patrol_generator'),
+        hint: msg.doctorPubGetHint,
+      );
     } else {
       final runtimeVersion = _packageVersion(runtime);
-      final generatorVersionResolved = generator == null
-          ? null
-          : _packageVersion(generator);
-      if (runtimeVersion != null &&
-          generatorVersionResolved != null &&
-          runtimeVersion != generatorVersionResolved) {
+      final generatorVersionResolved = _packageVersion(generator);
+      if (runtimeVersion == null || generatorVersionResolved == null) {
+        section.warning(
+          msg.doctorPackageVersionUnknown(
+            runtimeVersion == null
+                ? 'scenario_patrol'
+                : 'scenario_patrol_generator',
+          ),
+          hint: msg.doctorPubGetHint,
+        );
+      } else if (runtimeVersion != generatorVersionResolved) {
         section.error(
           msg.doctorVersionsDiffer(runtimeVersion, generatorVersionResolved),
           path: 'pubspec.yaml',
@@ -348,10 +400,7 @@ class _Doctor {
         );
       } else {
         section.ok(
-          msg.doctorVersionsOk(
-            runtimeVersion ?? '?',
-            generatorVersionResolved ?? '?',
-          ),
+          msg.doctorVersionsOk(runtimeVersion, generatorVersionResolved),
         );
       }
       // `dart run scenario_patrol` runs the resolved generator, but a
@@ -441,7 +490,8 @@ class _Doctor {
         path: shown,
         hint: msg.doctorPubGetHint,
       );
-    } on TypeError {
+    } on Error {
+      // A value of the wrong type, or a rootUri that is not a file path.
       section.error(
         msg.doctorFileUnreadable(shown, 'unexpected format'),
         path: shown,
@@ -627,6 +677,23 @@ class _Doctor {
         );
       }
     }
+
+    // patrol_cli only runs files whose names end with test_file_suffix
+    // (default _test.dart); generated tests end with _test.dart.
+    final suffix = patrol['test_file_suffix'];
+    if (suffix != null) {
+      if (suffix is String &&
+          suffix.isNotEmpty &&
+          '_test.dart'.endsWith(suffix)) {
+        section.ok(msg.doctorTestSuffixOk(suffix));
+      } else {
+        section.error(
+          msg.doctorTestSuffixMismatch('$suffix'),
+          path: path,
+          hint: msg.doctorTestSuffixHint,
+        );
+      }
+    }
     return section;
   }
 
@@ -795,9 +862,12 @@ class _Doctor {
     }
     found.sort();
     for (final path in found) {
-      final text = _read(path, section);
-      if (text == null) continue;
-      if (text.contains('PatrolJUnitRunner')) {
+      final raw = _read(path, section);
+      if (raw == null) continue;
+      // The class must hand the Dart tests to Patrol, not only import it.
+      final text = _withoutComments(raw);
+      if (RegExp(r'\.listDartTests\s*\(').hasMatch(text) &&
+          RegExp(r'\.runDartTest\s*\(').hasMatch(text)) {
         section.ok(msg.doctorMainActivityTestOk(path));
         return;
       }
@@ -840,7 +910,10 @@ class _Doctor {
     const runner = 'ios/RunnerUITests/RunnerUITests.m';
     final runnerText = _read(runner, section);
     if (runnerText != null &&
-        runnerText.contains('PATROL_INTEGRATION_TEST_IOS_RUNNER')) {
+        RegExp(
+          r'^\s*PATROL_INTEGRATION_TEST_IOS_RUNNER\s*\(\s*RunnerUITests\s*\)',
+          multiLine: true,
+        ).hasMatch(_withoutComments(runnerText))) {
       section.ok(msg.doctorUiTestRunnerOk(runner));
     } else if (runnerText != null || !File(_abs(runner)).existsSync()) {
       section.error(
@@ -931,7 +1004,7 @@ class _Doctor {
     final text = _read(settings, section);
     if (text == null) {
       if (!File(_abs(settings)).existsSync()) {
-        section.info(
+        section.warning(
           msg.doctorVscodeMissing,
           path: settings,
           hint: msg.doctorVscodeHint(snippet),
@@ -961,7 +1034,7 @@ class _Doctor {
   /// or the project is not in a repository.
   Future<bool?> _gitIgnored(String path, {required bool isDir}) async {
     try {
-      final result = await Process.run('git', [
+      final result = await runWithTimeout('git', [
         '-C',
         root,
         'check-ignore',
@@ -971,7 +1044,7 @@ class _Doctor {
         '--no-index',
         '--',
         isDir ? '$path/' : path,
-      ]).timeout(const Duration(seconds: 20));
+      ], const Duration(seconds: 20));
       return switch (result.exitCode) {
         0 => true,
         1 => false,
@@ -1007,8 +1080,9 @@ class _Doctor {
       bool shouldIgnore,
       String entry, {
       required bool isDir,
+      String? query,
     }) async {
-      final isIgnored = await ignored(target, isDir: isDir);
+      final isIgnored = await ignored(query ?? target, isDir: isDir);
       if (isIgnored == shouldIgnore) {
         section.ok(
           shouldIgnore
@@ -1031,7 +1105,15 @@ class _Doctor {
     }
 
     final output = p.posix.normalize(config.output);
-    await expectIgnored(output, !config.commitTests, '/$output/', isDir: true);
+    // Asked for a test file in it, not the directory: a rule such as
+    // `*.dart` ignores the files but not the directory.
+    await expectIgnored(
+      output,
+      !config.commitTests,
+      '/$output/',
+      isDir: false,
+      query: '$output/scenario_test.dart',
+    );
     await expectIgnored(
       config.idsDart,
       !config.commitIds,
@@ -1092,10 +1174,40 @@ bool _ignored(List<String> patterns, String target, {required bool isDir}) {
   return false;
 }
 
-/// [text] without `/* */` comments and lines that are `//` comments, so
-/// that a commented-out setting does not count.
-String _withoutComments(String text) => text
-    .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
-    .split('\n')
-    .where((l) => !l.trimLeft().startsWith('//'))
-    .join('\n');
+/// [text] without `//` and `/* */` comments (Gradle, Java, Kotlin and
+/// Objective-C), so that a commented-out setting does not count. Text in
+/// string literals is kept, so `"https://..."` stays whole.
+String _withoutComments(String text) {
+  final out = StringBuffer();
+  String? quote;
+  var i = 0;
+  while (i < text.length) {
+    final c = text[i];
+    final next = i + 1 < text.length ? text[i + 1] : '';
+    if (quote != null) {
+      out.write(c);
+      if (c == r'\' && next.isNotEmpty) {
+        out.write(next);
+        i += 2;
+        continue;
+      }
+      if (c == quote || c == '\n') quote = null;
+      i++;
+    } else if (c == '/' && next == '/') {
+      final end = text.indexOf('\n', i);
+      if (end < 0) break;
+      i = end;
+    } else if (c == '/' && next == '*') {
+      final end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      // Keep line breaks, so that line-based matches still work.
+      out.write('\n' * '\n'.allMatches(text.substring(i, end)).length);
+      i = end + 2;
+    } else {
+      if (c == '"' || c == "'") quote = c;
+      out.write(c);
+      i++;
+    }
+  }
+  return out.toString();
+}

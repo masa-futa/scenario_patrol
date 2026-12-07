@@ -5,3 +5,4 @@ paths:
   - test/patrol_api_test.dart
   - test/schema_test.dart
   - test/type_selector_test.dart
+  - test/doctor_test.dart

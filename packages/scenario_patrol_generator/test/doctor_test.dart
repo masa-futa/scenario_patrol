@@ -116,9 +116,35 @@ dependencies {
 const _mainActivityTest = '''
 package com.example.shop;
 
+import androidx.test.platform.app.InstrumentationRegistry;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+import org.junit.runners.Parameterized.Parameters;
 import pl.leancode.patrol.PatrolJUnitRunner;
 
-public class MainActivityTest {}
+@RunWith(Parameterized.class)
+public class MainActivityTest {
+    @Parameters(name = "{0}")
+    public static Object[] testCases() {
+        PatrolJUnitRunner instrumentation = (PatrolJUnitRunner) InstrumentationRegistry.getInstrumentation();
+        instrumentation.setUp(MainActivity.class);
+        instrumentation.waitForPatrolAppService();
+        return instrumentation.listDartTests();
+    }
+
+    public MainActivityTest(String dartTestName) {
+        this.dartTestName = dartTestName;
+    }
+
+    private final String dartTestName;
+
+    @Test
+    public void runDartTest() {
+        PatrolJUnitRunner instrumentation = (PatrolJUnitRunner) InstrumentationRegistry.getInstrumentation();
+        instrumentation.runDartTest(dartTestName);
+    }
+}
 ''';
 
 const _pbxproj = '''
@@ -229,6 +255,14 @@ void main() {
       final gradle = p.join(project.root, 'android/app/build.gradle.kts');
       await Process.run('chmod', ['000', gradle]);
       addTearDown(() => Process.runSync('chmod', ['644', gradle]));
+      try {
+        File(gradle).readAsStringSync();
+        // root (or a user with CAP_DAC_OVERRIDE) still reads it.
+        markTestSkipped('the file is still readable for this user');
+        return;
+      } on FileSystemException {
+        // Expected.
+      }
       final report = await project.run();
       expect(report, has(DoctorLevel.error, 'Could not read'));
     });
@@ -289,6 +323,30 @@ void main() {
       expect(report, has(DoctorLevel.error, 'patrol is not'));
     });
 
+    test('a missing generator is an error', () async {
+      project.removePackage('scenario_patrol_generator');
+      final report = await project.run();
+      expect(
+        report,
+        has(DoctorLevel.error, 'scenario_patrol_generator is not'),
+      );
+      expect(report.findings.where((f) => f.message.contains('?')), isEmpty);
+    });
+
+    test('a rootUri that is not a file is an error, not a crash', () async {
+      project.write(
+        '.dart_tool/package_config.json',
+        jsonEncode({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'patrol', 'rootUri': 'https://example.com/patrol'},
+          ],
+        }),
+      );
+      final report = await project.run();
+      expect(report, has(DoctorLevel.error, 'package_config.json'));
+    });
+
     test('different runtime and generator versions are an error', () async {
       project.package('scenario_patrol', '0.2.0');
       final report = await project.run();
@@ -343,6 +401,69 @@ void main() {
       expect(report, has(DoctorLevel.info, 'compatibility table'));
     });
 
+    group('running patrol --version', () {
+      late Directory bin;
+      setUp(() => bin = Directory.systemTemp.createTempSync('sp_bin_'));
+      tearDown(() => bin.deleteSync(recursive: true));
+
+      String script(String name, String body, {bool executable = true}) {
+        final path = p.join(bin.path, name);
+        File(path).writeAsStringSync('#!/bin/sh\n$body\n');
+        if (executable) Process.runSync('chmod', ['755', path]);
+        return path;
+      }
+
+      final posixOnly = Platform.isWindows ? 'shell scripts' : null;
+
+      test('a missing command is not found', () async {
+        final info = await probePatrolCli(
+          executable: p.join(bin.path, 'no_such_patrol'),
+        );
+        expect(info.notFound, isTrue);
+      }, skip: posixOnly);
+
+      test('a version is used only when the command succeeds', () async {
+        final ok = await probePatrolCli(
+          executable: script('ok', 'echo "patrol_cli v4.10.0"'),
+        );
+        expect(ok.version, '4.10.0');
+        final failed = await probePatrolCli(
+          executable: script('bad', 'echo "patrol_cli v4.10.0"; exit 1'),
+        );
+        expect(failed.version, isNull);
+        expect(failed.failure, contains('exit code 1'));
+      }, skip: posixOnly);
+
+      test('a file that cannot be run is a failure, not missing', () async {
+        final info = await probePatrolCli(
+          executable: script('noexec', 'echo hi', executable: false),
+        );
+        expect(info.notFound, isFalse);
+        expect(info.failure, isNotNull);
+      }, skip: posixOnly);
+
+      test('a hanging command is killed after the timeout', () async {
+        final pidFile = p.join(bin.path, 'pid');
+        final watch = Stopwatch()..start();
+        final info = await probePatrolCli(
+          executable: script('hang', 'echo \$\$ > "$pidFile"; exec sleep 30'),
+          timeout: const Duration(seconds: 1),
+        );
+        expect(info.failure, contains('timed out'));
+        expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+        final pid = File(pidFile).readAsStringSync().trim();
+        // The process is gone once the kill has been delivered.
+        var alive = true;
+        for (var i = 0; i < 50 && alive; i++) {
+          alive = Process.runSync('kill', ['-0', pid]).exitCode == 0;
+          if (alive) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+        }
+        expect(alive, isFalse);
+      }, skip: posixOnly);
+    });
+
     test('reads the version from patrol --version output', () {
       expect(
         parsePatrolCliVersion('Some warning\npatrol_cli v4.10.0\n'),
@@ -391,6 +512,19 @@ void main() {
       );
       final report = await project.run();
       expect(report, has(DoctorLevel.error, 'outside'));
+    });
+
+    test('a test_file_suffix the generated tests do not match', () async {
+      project.write(
+        'pubspec.yaml',
+        '$_pubspec  test_file_suffix: _patrol.dart\n',
+      );
+      expect(await project.run(), has(DoctorLevel.error, 'test_file_suffix'));
+      project.write(
+        'pubspec.yaml',
+        '$_pubspec  test_file_suffix: _test.dart\n',
+      );
+      expect(problems(await project.run()), isEmpty);
     });
 
     test('a project without android/ or ios/ skips their ids', () async {
@@ -496,17 +630,66 @@ dependencies {
       );
     });
 
-    test('a MainActivityTest without Patrol is an error', () async {
+    test('a MainActivityTest that only imports Patrol is an error', () async {
       project.write(
         'android/app/src/androidTest/java/com/example/shop/MainActivityTest.java',
-        'public class MainActivityTest {}\n',
+        'import pl.leancode.patrol.PatrolJUnitRunner;\n'
+            'public class MainActivityTest {\n'
+            '  // instrumentation.runDartTest(name); listDartTests();\n'
+            '}\n',
       );
       final report = await project.run();
-      expect(report, has(DoctorLevel.error, 'does not use PatrolJUnitRunner'));
+      expect(report, has(DoctorLevel.error, 'does not hand the Dart tests'));
+    });
+
+    test(
+      'a setting commented out at the end of a line is not counted',
+      () async {
+        project.write(
+          'android/app/build.gradle.kts',
+          _gradle.replaceFirst(
+            '        testInstrumentationRunner =',
+            '        maven { url = uri("https://example.com/repo") } '
+                '// testInstrumentationRunner =',
+          ),
+        );
+        final report = await project.run();
+        expect(
+          report,
+          has(DoctorLevel.error, 'testInstrumentationRunner is not set'),
+        );
+      },
+    );
+
+    test('// inside a string is not a comment', () async {
+      project.write(
+        'android/app/build.gradle.kts',
+        _gradle.replaceFirst(
+          '        testInstrumentationRunner =',
+          '        val repo = "https://example.com" '
+              '; testInstrumentationRunner =',
+        ),
+      );
+      expect(problems(await project.run()), isEmpty);
     });
   });
 
   group('iOS', () {
+    test('a commented-out iOS runner is an error', () async {
+      project.write(
+        'ios/RunnerUITests/RunnerUITests.m',
+        _runnerUiTests.replaceFirst(
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+          '// PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+        ),
+      );
+      final report = await project.run();
+      expect(
+        report,
+        has(DoctorLevel.error, 'PATROL_INTEGRATION_TEST_IOS_RUNNER'),
+      );
+    });
+
     test('a missing RunnerUITests target is an error', () async {
       project.write(
         'ios/Runner.xcodeproj/project.pbxproj',
@@ -597,13 +780,13 @@ dependencies {
   });
 
   group('editor', () {
-    test('missing VS Code settings and schema are info', () async {
+    test('missing VS Code settings are a warning, the schema info', () async {
       project
         ..delete('.vscode')
         ..delete('.scenario_patrol');
       final report = await project.run();
-      expect(problems(report), isEmpty);
-      expect(report, has(DoctorLevel.info, 'no VS Code settings'));
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.warning, 'no VS Code settings'));
       expect(report, has(DoctorLevel.info, 'schema.json'));
     });
 
@@ -664,6 +847,16 @@ dependencies {
       // Ignored by a pattern the simple reader does not understand.
       project.write('.gitignore', 'patrol_test/gen*/\n/.scenario_patrol/\n');
       expect(problems(await project.run()), isEmpty);
+
+      // `*.dart` ignores the generated tests but not their directory.
+      project
+        ..write(
+          'scenario_patrol.yaml',
+          'messages:\n  locale: en\ncommit:\n  tests: true\n',
+        )
+        ..write('.gitignore', '*.dart\n!lib/**\n/.scenario_patrol/\n');
+      final report = await project.run();
+      expect(report, has(DoctorLevel.warning, 'says to commit patrol_test'));
     });
   });
 
