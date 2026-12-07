@@ -353,6 +353,20 @@ void main() {
       expect(report, has(DoctorLevel.error, 'different versions'));
     });
 
+    test('versions come from pubspec.lock when there is one', () async {
+      // The package's pubspec.yaml says 4.12.0, but 4.9.0 is resolved.
+      project.write(
+        'pubspec.lock',
+        'packages:\n'
+            '  patrol:\n'
+            '    dependency: "direct dev"\n'
+            '    source: hosted\n'
+            '    version: "4.9.0"\n',
+      );
+      final report = await project.run();
+      expect(report, has(DoctorLevel.error, 'patrol 4.9.0 is not'));
+    });
+
     test('a generator other than the running one is a warning', () async {
       project
         ..package('scenario_patrol', '9.9.9')
@@ -440,6 +454,16 @@ void main() {
         );
         expect(info.notFound, isFalse);
         expect(info.failure, isNotNull);
+      }, skip: posixOnly);
+
+      test('a child that keeps the output open does not hang', () async {
+        final watch = Stopwatch()..start();
+        final info = await probePatrolCli(
+          executable: script('child', 'sleep 5 &\necho "patrol_cli v4.10.0"'),
+          timeout: const Duration(seconds: 1),
+        );
+        expect(info.failure, contains('timed out'));
+        expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
       }, skip: posixOnly);
 
       test('a hanging command is killed after the timeout', () async {
@@ -595,6 +619,26 @@ void main() {
       expect(report, has(DoctorLevel.warning, 'androidx.test:orchestrator'));
     });
 
+    test('hints for a Groovy build.gradle use its syntax', () async {
+      project
+        ..delete('android/app/build.gradle.kts')
+        ..write('android/app/build.gradle', '''
+android {
+    defaultConfig {
+        applicationId "com.example.shop"
+        testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"
+    }
+}
+''');
+      final report = await project.run();
+      final finding = report.findings.firstWhere(
+        (f) => f.message.contains('clearPackageData'),
+      );
+      expect(finding.path, 'android/app/build.gradle');
+      expect(finding.hint, contains('android/app/build.gradle:'));
+      expect(finding.hint, contains('clearPackageData: "true"'));
+    });
+
     test('the Groovy build.gradle is read too', () async {
       project
         ..delete('android/app/build.gradle.kts')
@@ -675,6 +719,33 @@ dependencies {
   });
 
   group('iOS', () {
+    test('build-time test discovery needs the STATIC_BASE runner', () async {
+      project.write('pubspec.yaml', '$_pubspec  emit_test_manifest: true\n');
+      expect(await project.run(), has(DoctorLevel.error, 'STATIC_BASE'));
+      project.write(
+        'ios/RunnerUITests/RunnerUITests.m',
+        _runnerUiTests.replaceFirst(
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+        ),
+      );
+      expect(problems(await project.run()), isEmpty);
+    });
+
+    test('the STATIC_BASE runner without emit_test_manifest', () async {
+      project.write(
+        'ios/RunnerUITests/RunnerUITests.m',
+        _runnerUiTests.replaceFirst(
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+          'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+        ),
+      );
+      expect(
+        await project.run(),
+        has(DoctorLevel.error, 'does not set emit_test_manifest'),
+      );
+    });
+
     test('a commented-out iOS runner is an error', () async {
       project.write(
         'ios/RunnerUITests/RunnerUITests.m',
@@ -790,6 +861,38 @@ dependencies {
       expect(report, has(DoctorLevel.info, 'schema.json'));
     });
 
+    test(
+      'settings are read as JSON with comments and trailing commas',
+      () async {
+        project.write('.vscode/settings.json', '''
+{
+  // "yaml.schemas": { ".scenario_patrol/schema.json": ["**/*.yaml"] },
+  "editor.tabSize": 2,
+}
+''');
+        expect(await project.run(), has(DoctorLevel.warning, 'does not map'));
+
+        project.write('.vscode/settings.json', '''
+{
+  "yaml.schemas": {
+    "./.scenario_patrol/schema.json": ["e2e/scenarios/**/*.yaml",],
+  },
+}
+''');
+        expect(problems(await project.run()), isEmpty);
+      },
+    );
+
+    test('flows must be mapped too when they exist', () async {
+      project.write('e2e/flows/sign_in.yaml', 'flow: sign_in\nsteps: []\n');
+      expect(await project.run(), has(DoctorLevel.warning, 'e2e/flows'));
+    });
+
+    test('settings that are not JSON are a warning', () async {
+      project.write('.vscode/settings.json', '{ "yaml.schemas": ');
+      expect(await project.run(), has(DoctorLevel.warning, 'not valid JSON'));
+    });
+
     test('settings without the schema are a warning', () async {
       project.write('.vscode/settings.json', '{"editor.tabSize": 2}\n');
       final report = await project.run();
@@ -827,6 +930,21 @@ dependencies {
       expect(report, has(DoctorLevel.warning, 'says to commit lib/test'));
     });
 
+    test('every planned test file is asked about', () async {
+      project
+        ..write('e2e/scenarios/login.yaml', 'feature: Login\n')
+        ..write('e2e/scenarios/account/profile.yaml', 'feature: Profile\n')
+        ..write(
+          '.gitignore',
+          '/patrol_test/generated/login_test.dart\n/.scenario_patrol/\n',
+        );
+      final report = await project.run();
+      expect(
+        report,
+        has(DoctorLevel.warning, 'patrol_test/generated/account/profile_test'),
+      );
+    });
+
     test('a missing .gitignore is reported, not a crash', () async {
       project.delete('.gitignore');
       final report = await project.run();
@@ -850,6 +968,7 @@ dependencies {
 
       // `*.dart` ignores the generated tests but not their directory.
       project
+        ..write('e2e/scenarios/login.yaml', 'feature: Login\n')
         ..write(
           'scenario_patrol.yaml',
           'messages:\n  locale: en\ncommit:\n  tests: true\n',

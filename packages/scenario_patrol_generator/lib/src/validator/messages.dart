@@ -343,14 +343,14 @@ abstract class Messages {
   String get doctorRunnerOk;
   String get doctorRunnerMissing;
   String doctorRunnerWrong(String runner);
-  String get doctorRunnerHint;
+  String doctorRunnerHint(String file);
   String get doctorClearPackageDataOk;
   String get doctorClearPackageDataMissing;
-  String get doctorClearPackageDataHint;
+  String doctorClearPackageDataHint(String file);
   String get doctorOrchestratorOk;
   String get doctorOrchestratorMissing;
   String get doctorOrchestratorDependencyMissing;
-  String get doctorOrchestratorHint;
+  String doctorOrchestratorHint(String file);
   String doctorMainActivityTestOk(String path);
   String get doctorMainActivityTestMissing;
   String doctorMainActivityTestNotPatrol(String path);
@@ -362,6 +362,10 @@ abstract class Messages {
   String doctorUiTestRunnerOk(String path);
   String doctorUiTestRunnerMissing(String path);
   String get doctorUiTestRunnerHint;
+  String doctorUiTestRunnerStaticMissing(String path);
+  String get doctorUiTestRunnerStaticHint;
+  String doctorUiTestRunnerStaticWithoutManifest(String path);
+  String get doctorUiTestRunnerStaticWithoutManifestHint;
   String get doctorPodfileOk;
   String get doctorPodfileMissing;
   String get doctorPodfileHint;
@@ -372,6 +376,8 @@ abstract class Messages {
   String doctorVscodeOk(String path);
   String get doctorVscodeMissing;
   String get doctorVscodeNoSchema;
+  String doctorVscodeNotMapped(String dirs);
+  String get doctorVscodeInvalid;
   String doctorVscodeHint(String snippet);
   String doctorSchemaMissing(String path);
   String get doctorSchemaMissingHint;
@@ -1247,16 +1253,16 @@ class JaMessages implements Messages {
   String doctorRunnerWrong(String runner) =>
       'testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
   @override
-  String get doctorRunnerHint =>
-      'android/app/build.gradle.kts の defaultConfig に次を書いてください（https://patrol.leancode.co/documentation）:\ntestInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"';
+  String doctorRunnerHint(String file) =>
+      '$file の defaultConfig に次を書いてください（https://patrol.leancode.co/documentation）:\n${_groovy(file) ? 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"' : 'testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"'}';
   @override
   String get doctorClearPackageDataOk => 'clearPackageData でテストごとにアプリのデータを消す';
   @override
   String get doctorClearPackageDataMissing =>
       'clearPackageData が設定されていません。前のテストのデータ（ログイン状態など）が残り、プリセット（given）の前提が崩れます。';
   @override
-  String get doctorClearPackageDataHint =>
-      'android/app/build.gradle.kts の defaultConfig に次を書いてください:\ntestInstrumentationRunnerArguments["clearPackageData"] = "true"';
+  String doctorClearPackageDataHint(String file) =>
+      '$file の defaultConfig に次を書いてください:\n${_groovy(file) ? 'testInstrumentationRunnerArguments clearPackageData: "true"' : 'testInstrumentationRunnerArguments["clearPackageData"] = "true"'}';
   @override
   String get doctorOrchestratorOk => 'Android Test Orchestrator を使う';
   @override
@@ -1266,8 +1272,8 @@ class JaMessages implements Messages {
   String get doctorOrchestratorDependencyMissing =>
       'testOptions の execution は ANDROIDX_TEST_ORCHESTRATOR ですが、依存に androidx.test:orchestrator がありません。';
   @override
-  String get doctorOrchestratorHint =>
-      'android/app/build.gradle.kts に次を書いてください:\nandroid { testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil("androidx.test:orchestrator:1.5.1") }';
+  String doctorOrchestratorHint(String file) =>
+      '$file に次を書いてください:\n${_groovy(file) ? 'android { testOptions { execution "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil "androidx.test:orchestrator:1.5.1" }' : 'android { testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil("androidx.test:orchestrator:1.5.1") }'}';
   @override
   String doctorMainActivityTestOk(String path) => path;
   @override
@@ -1296,6 +1302,18 @@ class JaMessages implements Messages {
   String doctorUiTestRunnerMissing(String path) =>
       '$path が PATROL_INTEGRATION_TEST_IOS_RUNNER を使っていません（またはファイルがありません）。';
   @override
+  String doctorUiTestRunnerStaticMissing(String path) =>
+      'pubspec.yaml で emit_test_manifest: true（ビルド時のテスト検出）にしていますが、$path が PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) を使っていません。';
+  @override
+  String get doctorUiTestRunnerStaticHint =>
+      'RunnerUITests.m のランナーの行を次にしてください（https://patrol.leancode.co/documentation/ci/build-time-test-discovery）:\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)';
+  @override
+  String doctorUiTestRunnerStaticWithoutManifest(String path) =>
+      '$path はビルド時のテスト検出用の PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE を使っていますが、pubspec.yaml の patrol: に emit_test_manifest: true がありません。';
+  @override
+  String get doctorUiTestRunnerStaticWithoutManifestHint =>
+      'pubspec.yaml の patrol: に emit_test_manifest: true を書いてください。いつも --emit-test-manifest を付けて実行しているなら、この指摘は気にしなくてかまいません。';
+  @override
   String get doctorUiTestRunnerHint =>
       'RunnerUITests.m の中身を次にしてください:\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER(RunnerUITests)';
   @override
@@ -1323,6 +1341,11 @@ class JaMessages implements Messages {
   @override
   String get doctorVscodeMissing =>
       'VS Code の設定（.vscode/settings.json）がありません。VS Code でシナリオを書くときの入力補完が効きません。VS Code を使わないなら気にしなくてかまいません。';
+  @override
+  String doctorVscodeNotMapped(String dirs) =>
+      '.vscode/settings.json の yaml.schemas が、$dirs の YAML を .scenario_patrol/schema.json に割り当てていません。そこでは入力補完が効きません。';
+  @override
+  String get doctorVscodeInvalid => '.vscode/settings.json を JSON として読めません。';
   @override
   String get doctorVscodeNoSchema =>
       '.vscode/settings.json にシナリオ用の JSON Schema の設定がありません。入力補完が効きません。';
@@ -1362,4 +1385,6 @@ class JaMessages implements Messages {
   @override
   String dartFileUnreadable(String path, String reason) =>
       '$path を読めませんでした（$reason）。このファイルのカスタムステップや起動関数は使えません。';
+
+  static bool _groovy(String file) => file.endsWith('.gradle');
 }

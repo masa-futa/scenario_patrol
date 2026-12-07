@@ -8,6 +8,8 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
+import '../emitter/test_emitter.dart' show testPathFor;
+import '../generator.dart' show scenarioFiles;
 import '../resolver/dart_discovery.dart';
 import '../schema/schema.dart';
 import '../steps/registry.dart';
@@ -140,16 +142,28 @@ Future<ProcessResult> runWithTimeout(
     arguments,
     runInShell: runInShell,
   );
-  final stdoutText = process.stdout.transform(systemEncoding.decoder).join();
-  final stderrText = process.stderr.transform(systemEncoding.decoder).join();
+  final stdoutBytes = <int>[];
+  final stderrBytes = <int>[];
+  final stdoutSub = process.stdout.listen(stdoutBytes.addAll);
+  final stderrSub = process.stderr.listen(stderrBytes.addAll);
   try {
-    final code = await process.exitCode.timeout(timeout);
-    return ProcessResult(process.pid, code, await stdoutText, await stderrText);
+    // One deadline for the exit and both outputs: a child the process
+    // started can keep a pipe open after the process itself exited.
+    final (code, _, _) = await (
+      process.exitCode,
+      stdoutSub.asFuture<void>(),
+      stderrSub.asFuture<void>(),
+    ).wait.timeout(timeout);
+    return ProcessResult(
+      process.pid,
+      code,
+      systemEncoding.decode(stdoutBytes),
+      systemEncoding.decode(stderrBytes),
+    );
   } on TimeoutException {
     process.kill(ProcessSignal.sigkill);
-    // The output is no longer read; ignore errors from the closed pipes.
-    unawaited(stdoutText.then((_) {}, onError: (_) {}));
-    unawaited(stderrText.then((_) {}, onError: (_) {}));
+    await stdoutSub.cancel();
+    await stderrSub.cancel();
     rethrow;
   }
 }
@@ -381,8 +395,11 @@ class _Doctor {
         hint: msg.doctorPubGetHint,
       );
     } else {
-      final runtimeVersion = _packageVersion(runtime);
-      final generatorVersionResolved = _packageVersion(generator);
+      final runtimeVersion = _packageVersion('scenario_patrol', runtime);
+      final generatorVersionResolved = _packageVersion(
+        'scenario_patrol_generator',
+        generator,
+      );
       if (runtimeVersion == null || generatorVersionResolved == null) {
         section.warning(
           msg.doctorPackageVersionUnknown(
@@ -426,7 +443,7 @@ class _Doctor {
         hint: msg.doctorAddPackageHint('patrol'),
       );
     } else {
-      final text = _packageVersion(patrol);
+      final text = _packageVersion('patrol', patrol);
       try {
         patrolVersion = text == null ? null : Version.parse(text);
       } on FormatException {
@@ -467,6 +484,7 @@ class _Doctor {
       section.error(msg.doctorPackageConfigMissing, hint: msg.doctorPubGetHint);
       return null;
     }
+    _lockVersions = _readLock(p.join(dir, 'pubspec.lock'));
     final shown = p.relative(config.path, from: root).replaceAll(r'\', '/');
     try {
       final json = jsonDecode(config.readAsStringSync());
@@ -501,7 +519,34 @@ class _Doctor {
     return null;
   }
 
-  String? _packageVersion(String packageRoot) {
+  /// Resolved versions from the `pubspec.lock` next to the package config.
+  var _lockVersions = const <String, String>{};
+
+  Map<String, String> _readLock(String path) {
+    try {
+      final file = File(path);
+      if (!file.existsSync()) return const {};
+      final lock = loadYaml(file.readAsStringSync());
+      final packages = lock is YamlMap ? lock['packages'] : null;
+      if (packages is! YamlMap) return const {};
+      return {
+        for (final MapEntry(:key, :value) in packages.entries)
+          if (value is YamlMap && value['version'] is String)
+            '$key': value['version'] as String,
+      };
+    } on FileSystemException {
+      return const {};
+    } on YamlException {
+      return const {};
+    }
+  }
+
+  /// The version of package [name] the project resolved: from
+  /// `pubspec.lock` (docs/adr/0006), or, for a workspace package that the
+  /// lock file does not list, from its pubspec.yaml.
+  String? _packageVersion(String name, String packageRoot) {
+    final locked = _lockVersions[name];
+    if (locked != null) return locked;
     try {
       final pubspec = File(p.join(packageRoot, 'pubspec.yaml'));
       if (!pubspec.existsSync()) return null;
@@ -762,7 +807,7 @@ class _Doctor {
       section.error(
         msg.doctorGradleMissing,
         path: 'android/app/build.gradle.kts',
-        hint: msg.doctorRunnerHint,
+        hint: msg.doctorRunnerHint('android/app/build.gradle.kts'),
       );
     } else {
       final raw = _read(gradle, section);
@@ -784,7 +829,7 @@ class _Doctor {
             ? msg.doctorRunnerMissing
             : msg.doctorRunnerWrong(runner),
         path: gradle,
-        hint: msg.doctorRunnerHint,
+        hint: msg.doctorRunnerHint(gradle),
       );
     }
 
@@ -799,7 +844,7 @@ class _Doctor {
       section.warning(
         msg.doctorClearPackageDataMissing,
         path: gradle,
-        hint: msg.doctorClearPackageDataHint,
+        hint: msg.doctorClearPackageDataHint(gradle),
       );
     }
 
@@ -817,7 +862,7 @@ class _Doctor {
             ? msg.doctorOrchestratorDependencyMissing
             : msg.doctorOrchestratorMissing,
         path: gradle,
-        hint: msg.doctorOrchestratorHint,
+        hint: msg.doctorOrchestratorHint(gradle),
       );
     }
   }
@@ -909,18 +954,54 @@ class _Doctor {
 
     const runner = 'ios/RunnerUITests/RunnerUITests.m';
     final runnerText = _read(runner, section);
-    if (runnerText != null &&
-        RegExp(
-          r'^\s*PATROL_INTEGRATION_TEST_IOS_RUNNER\s*\(\s*RunnerUITests\s*\)',
-          multiLine: true,
-        ).hasMatch(_withoutComments(runnerText))) {
-      section.ok(msg.doctorUiTestRunnerOk(runner));
-    } else if (runnerText != null || !File(_abs(runner)).existsSync()) {
-      section.error(
-        msg.doctorUiTestRunnerMissing(runner),
-        path: runner,
-        hint: msg.doctorUiTestRunnerHint,
+    // With build-time test discovery (`emit_test_manifest: true`), the
+    // runner is declared with the STATIC_BASE macro instead (patrol 4.10
+    // changelog). A `--emit-test-manifest` flag on the command line is not
+    // seen here.
+    final patrol = _pubspec(DoctorSection(''))?['patrol'];
+    final manifest = patrol is YamlMap && patrol['emit_test_manifest'] == true;
+    bool calls(String macro, String text) => RegExp(
+      '^\\s*$macro\\s*\\(\\s*RunnerUITests\\s*\\)',
+      multiLine: true,
+    ).hasMatch(text);
+    if (runnerText == null) {
+      if (!File(_abs(runner)).existsSync()) {
+        section.error(
+          msg.doctorUiTestRunnerMissing(runner),
+          path: runner,
+          hint: manifest
+              ? msg.doctorUiTestRunnerStaticHint
+              : msg.doctorUiTestRunnerHint,
+        );
+      }
+    } else {
+      final text = _withoutComments(runnerText);
+      final plain = calls('PATROL_INTEGRATION_TEST_IOS_RUNNER', text);
+      final staticBase = calls(
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE',
+        text,
       );
+      if (manifest ? staticBase : plain) {
+        section.ok(msg.doctorUiTestRunnerOk(runner));
+      } else if (manifest) {
+        section.error(
+          msg.doctorUiTestRunnerStaticMissing(runner),
+          path: runner,
+          hint: msg.doctorUiTestRunnerStaticHint,
+        );
+      } else if (staticBase) {
+        section.error(
+          msg.doctorUiTestRunnerStaticWithoutManifest(runner),
+          path: runner,
+          hint: msg.doctorUiTestRunnerStaticWithoutManifestHint,
+        );
+      } else {
+        section.error(
+          msg.doctorUiTestRunnerMissing(runner),
+          path: runner,
+          hint: msg.doctorUiTestRunnerHint,
+        );
+      }
     }
 
     // Only for CocoaPods projects; Swift Package Manager ones have no
@@ -995,6 +1076,40 @@ class _Doctor {
     return section;
   }
 
+  /// [text] read as JSON with comments and trailing commas, as VS Code
+  /// allows in settings. Null when it is not valid even so.
+  Object? _jsonc(String text) {
+    final plain = _withoutComments(
+      text,
+    ).replaceAllMapped(RegExp(r',(\s*[}\]])'), (m) => m.group(1)!);
+    try {
+      return jsonDecode(plain);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The scenario and flow directories that `yaml.schemas` does not map to
+  /// [schemaPath]. Flows count only when their directory exists.
+  List<String> _unmappedDirs(Object? schemas) {
+    String clean(String path) =>
+        path.replaceAll(r'\', '/').replaceFirst(RegExp(r'^\.?/'), '');
+    final globs = <String>[];
+    if (schemas is Map) {
+      for (final MapEntry(:key, :value) in schemas.entries) {
+        if (clean('$key') != schemaPath) continue;
+        if (value is String) globs.add(clean(value));
+        if (value is List) globs.addAll(value.whereType<String>().map(clean));
+      }
+    }
+    bool covered(String dir) =>
+        globs.any((g) => g.startsWith('**') || g.startsWith('$dir/'));
+    return [
+      if (!covered(config.scenarios)) config.scenarios,
+      if (_isDir(config.flows) && !covered(config.flows)) config.flows,
+    ];
+  }
+
   DoctorSection editor() {
     final section = DoctorSection(msg.doctorSectionEditor);
     const settings = '.vscode/settings.json';
@@ -1010,8 +1125,23 @@ class _Doctor {
           hint: msg.doctorVscodeHint(snippet),
         );
       }
-    } else if (text.contains('yaml.schemas') && text.contains(schemaPath)) {
-      section.ok(msg.doctorVscodeOk(settings));
+    } else if (_jsonc(text) case final Map<String, dynamic> json?) {
+      final missing = _unmappedDirs(json['yaml.schemas']);
+      if (missing.isEmpty) {
+        section.ok(msg.doctorVscodeOk(settings));
+      } else {
+        section.warning(
+          msg.doctorVscodeNotMapped(missing.join(', ')),
+          path: settings,
+          hint: msg.doctorVscodeHint(snippet),
+        );
+      }
+    } else if (_jsonc(text) == null) {
+      section.warning(
+        msg.doctorVscodeInvalid,
+        path: settings,
+        hint: msg.doctorVscodeHint(snippet),
+      );
     } else {
       section.warning(
         msg.doctorVscodeNoSchema,
@@ -1080,10 +1210,19 @@ class _Doctor {
       bool shouldIgnore,
       String entry, {
       required bool isDir,
-      String? query,
+      List<String>? files,
     }) async {
-      final isIgnored = await ignored(query ?? target, isDir: isDir);
-      if (isIgnored == shouldIgnore) {
+      // Every file asked about must agree; the first ones that do not are
+      // named.
+      final wrong = <String>[];
+      for (final file in files ?? [target]) {
+        final isIgnored = await ignored(file, isDir: files == null && isDir);
+        if (isIgnored != shouldIgnore) wrong.add(file);
+      }
+      final named = wrong.isNotEmpty && files != null
+          ? [...wrong.take(3), if (wrong.length > 3) '...'].join(', ')
+          : target;
+      if (wrong.isEmpty) {
         section.ok(
           shouldIgnore
               ? msg.doctorIgnoredOk(target)
@@ -1091,13 +1230,13 @@ class _Doctor {
         );
       } else if (shouldIgnore) {
         section.warning(
-          msg.doctorNotIgnored(target),
+          msg.doctorNotIgnored(named),
           path: path,
           hint: msg.doctorNotIgnoredHint(entry),
         );
       } else {
         section.warning(
-          msg.doctorIgnoredButCommitted(target),
+          msg.doctorIgnoredButCommitted(named),
           path: path,
           hint: msg.doctorIgnoredButCommittedHint,
         );
@@ -1105,14 +1244,22 @@ class _Doctor {
     }
 
     final output = p.posix.normalize(config.output);
-    // Asked for a test file in it, not the directory: a rule such as
-    // `*.dart` ignores the files but not the directory.
+    // Asked for the test files `generate` writes, not only the directory:
+    // a rule such as `*.dart` ignores the files but not the directory, and
+    // one for a single file misses the rest. With no scenario yet, the
+    // directory is asked about.
+    List<String>? planned;
+    try {
+      planned = [for (final f in scenarioFiles(config)) testPathFor(config, f)];
+    } on FileSystemException {
+      planned = null;
+    }
     await expectIgnored(
       output,
       !config.commitTests,
       '/$output/',
-      isDir: false,
-      query: '$output/scenario_test.dart',
+      isDir: true,
+      files: planned == null || planned.isEmpty ? null : planned,
     );
     await expectIgnored(
       config.idsDart,

@@ -919,8 +919,8 @@ class EnMessages implements Messages {
   String doctorRunnerWrong(String runner) =>
       'testInstrumentationRunner is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
   @override
-  String get doctorRunnerHint =>
-      'Add this to defaultConfig in android/app/build.gradle.kts (https://patrol.leancode.co/documentation):\ntestInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"';
+  String doctorRunnerHint(String file) =>
+      'Add this to defaultConfig in $file (https://patrol.leancode.co/documentation):\n${_groovy(file) ? 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"' : 'testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"'}';
   @override
   String get doctorClearPackageDataOk =>
       'clearPackageData clears app data between tests';
@@ -928,8 +928,8 @@ class EnMessages implements Messages {
   String get doctorClearPackageDataMissing =>
       'clearPackageData is not set. Data from the previous test (such as a signed-in user) stays, which breaks what presets (given) expect.';
   @override
-  String get doctorClearPackageDataHint =>
-      'Add this to defaultConfig in android/app/build.gradle.kts:\ntestInstrumentationRunnerArguments["clearPackageData"] = "true"';
+  String doctorClearPackageDataHint(String file) =>
+      'Add this to defaultConfig in $file:\n${_groovy(file) ? 'testInstrumentationRunnerArguments clearPackageData: "true"' : 'testInstrumentationRunnerArguments["clearPackageData"] = "true"'}';
   @override
   String get doctorOrchestratorOk => 'Android Test Orchestrator is used';
   @override
@@ -939,8 +939,8 @@ class EnMessages implements Messages {
   String get doctorOrchestratorDependencyMissing =>
       'testOptions execution is ANDROIDX_TEST_ORCHESTRATOR, but androidx.test:orchestrator is not a dependency.';
   @override
-  String get doctorOrchestratorHint =>
-      'Add this to android/app/build.gradle.kts:\nandroid { testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil("androidx.test:orchestrator:1.5.1") }';
+  String doctorOrchestratorHint(String file) =>
+      'Add this to $file:\n${_groovy(file) ? 'android { testOptions { execution "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil "androidx.test:orchestrator:1.5.1" }' : 'android { testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" } }\ndependencies { androidTestUtil("androidx.test:orchestrator:1.5.1") }'}';
   @override
   String doctorMainActivityTestOk(String path) => path;
   @override
@@ -971,6 +971,18 @@ class EnMessages implements Messages {
   String doctorUiTestRunnerMissing(String path) =>
       '$path does not use PATROL_INTEGRATION_TEST_IOS_RUNNER (or does not exist).';
   @override
+  String doctorUiTestRunnerStaticMissing(String path) =>
+      'emit_test_manifest: true (build-time test discovery) is set in pubspec.yaml, but $path does not use PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests).';
+  @override
+  String get doctorUiTestRunnerStaticHint =>
+      'Make the runner line in RunnerUITests.m (https://patrol.leancode.co/documentation/ci/build-time-test-discovery):\nPATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)';
+  @override
+  String doctorUiTestRunnerStaticWithoutManifest(String path) =>
+      '$path uses PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE, for build-time test discovery, but patrol: in pubspec.yaml does not set emit_test_manifest: true.';
+  @override
+  String get doctorUiTestRunnerStaticWithoutManifestHint =>
+      'Add emit_test_manifest: true under patrol: in pubspec.yaml. If every run passes --emit-test-manifest, this can be ignored.';
+  @override
   String get doctorUiTestRunnerHint =>
       'Make RunnerUITests.m contain:\n@import XCTest;\n@import patrol;\n@import ObjectiveC.runtime;\n\nPATROL_INTEGRATION_TEST_IOS_RUNNER(RunnerUITests)';
   @override
@@ -999,6 +1011,11 @@ class EnMessages implements Messages {
   @override
   String get doctorVscodeMissing =>
       'There are no VS Code settings (.vscode/settings.json). Completion will not work while writing scenarios in VS Code. If the project does not use VS Code, this can be ignored.';
+  @override
+  String doctorVscodeNotMapped(String dirs) =>
+      'yaml.schemas in .vscode/settings.json does not map the YAML in $dirs to .scenario_patrol/schema.json, so completion does not work there.';
+  @override
+  String get doctorVscodeInvalid => '.vscode/settings.json is not valid JSON.';
   @override
   String get doctorVscodeNoSchema =>
       '.vscode/settings.json does not map scenarios to the JSON Schema. Completion will not work.';
@@ -1038,4 +1055,6 @@ class EnMessages implements Messages {
   @override
   String dartFileUnreadable(String path, String reason) =>
       'Could not read $path ($reason). Custom steps and launch functions in it are not available.';
+
+  static bool _groovy(String file) => file.endsWith('.gradle');
 }
