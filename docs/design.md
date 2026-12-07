@@ -63,7 +63,7 @@ We align with Patrol layer by layer: fully on semantics such as waiting, on name
 | Waiting and settling | Delegate entirely to Patrol; add no waiting of our own | `tap` keeps Patrol's defaults (waits until visible, `trySettle`). Timeouts use `PatrolTesterConfig`'s `existsTimeout` / `visibleTimeout` / `settleTimeout` under the same names in `config` |
 | Test structure | Follow `patrolTest` and package:test concepts | `feature` → `group`, scenario → `patrolTest`, `tags` / `skip` map to the same arguments, `teardown` → `try` / `finally` in the test body |
 | Flutter action names | Use Patrol's method names | `tap`, `longPress`, `enterText`, `scrollTo`, `waitUntilVisible`, `waitUntilExists` |
-| Assertion names | Patrol has none, so we name them | `see`, `notSee` |
+| Assertion names | Patrol has none, so we name them | `see`, `notSee`, `seeEnabled` |
 | Native actions | Imported from the resolved patrol package (below) | `- platform: enableWifi` |
 | Selectors | Use Patrol's types and field names as they are | Under `android:`, `AndroidSelector` fields; under `ios:`, `IOSSelector` fields |
 
@@ -407,6 +407,7 @@ There are three kinds of steps. Flutter actions use Patrol's method names; asser
 | `notSee: T` | Does not exist | `expect(T, findsNothing)` | MVP |
 | `seeCount: { target, count }` | Exactly this many now (does not wait) | `expect(T, findsNWidgets(count))`; with `containing`, `distinctMatches(T)` so that an element holding several matches counts once | v0.2 |
 | `seeText: { target, text }` | Element's text matches (waits until visible). The text is read from the first match: a `Text`, `RichText` or text field, or else the first of those inside it, such as a button's label | `await expectText(T, text)` (runtime helper) | v0.2 |
+| `seeEnabled: T` / `seeDisabled: T` | Element is enabled / disabled, read from its semantics (waits until visible and in that state) | `await expectEnabled(T)` / `await expectDisabled(T)` (runtime helpers) | v0.3 |
 | `waitUntilVisible: T` | Wait until visible (for engineers) | `await T.waitUntilVisible(timeout: ...)` | MVP |
 | `waitUntilExists: T` | Wait until present, even off screen (for engineers) | `await T.waitUntilExists(timeout: ...)` | v0.2 |
 | `waitGone: T` | Wait until gone (our own name); fails after `timeout`, `existsTimeout` by default | `await waitUntilGone(T)` (runtime helper that pumps until `findsNothing`) | v0.2 |
@@ -414,6 +415,15 @@ There are three kinds of steps. Flutter actions use Patrol's method names; asser
 | `pump: 500ms` | Advance a fixed time, for never-ending animations (for engineers) | `await $.pump(const Duration(milliseconds: 500))` | v0.2 |
 
 There is no fixed-time sleep step, because sleeps make tests flaky; the docs point to `see` and `waitUntilVisible` instead.
+
+#### Enabled and disabled ([#47](https://github.com/masa-futa/scenario_patrol/issues/47))
+
+A scenario writer could not check that a "Reset to default" button is greyed out before an action and enabled after it (#10). The decisions:
+
+- **Two steps, `seeEnabled` and `seeDisabled`**, not an option on `see` (`see: { target, enabled: false }`). Each reads as a sentence and takes the short form (`seeDisabled: reset_button`), like `see` / `notSee`; an option would force the map form and mix two checks (visible, and in a state) in one step. A single step with a value (`seeState: { target, state: disabled }`) was rejected for the same reason. Validation answers `see` with `enabled` or `disabled` by naming the two steps. The names follow the assertion policy above: Patrol has no assertions, and `see...` is the family of checks (`seeText`, `seeCount`).
+- **The state is read from the semantics tree**, the flags `hasEnabledState` / `isEnabled` that accessibility services read ("dimmed" in TalkBack, VoiceOver). Material buttons (`ButtonStyleButton`, `IconButton`), switches, checkboxes, `ListTile`, text fields and `CupertinoSwitch` set them, and so does `Semantics(enabled: ...)` in a custom widget, so one rule covers them all without a list of widget types. Reading `onPressed` / `enabled` from the widget was rejected as the main rule: it needs a case per widget type, misses custom widgets, and the field means something different in each (a `Switch` has `onChanged`). The one exception is `CupertinoButton`, which tells semantics nothing about its state and keeps its tap action when disabled, so its own `enabled` is read. The node is the element's own, else the first inside it (an identifier on a wrapper around a button), else the nearest around it (a button found by its label text). An element with no state anywhere fails with a message that says to point at the control or add `Semantics(enabled: ...)`, rather than guessing. The helper turns semantics on (`ensureSemantics`) only while it reads, since it may be off on the device.
+- **It waits, like `see`**: until the element is visible and in the expected state, failing after `timeout` (`visibleTimeout` by default). A check that passes only once the state holds is never wrong, and a button that becomes enabled after a request finishes is common; checking only once would need a wait in front of it, which `seeText` shows writers get wrong.
+- A target whose text uses `env` runs inside `hideSecrets`, as `see` does, because the failure message describes the finder.
 
 ### Aliases for common native actions
 
