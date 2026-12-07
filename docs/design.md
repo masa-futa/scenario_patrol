@@ -327,7 +327,7 @@ Visible text means text the screen shows, not what was typed into a text field. 
 
 #### Finding by widget type
 
-`type` is for engineers; scenarios written by others use identifiers and visible text, which describe what the user sees and survive refactoring. `$(ElevatedButton)` is Patrol's `find.byType`, which matches a widget whose class is exactly the one named ([#46](https://github.com/masa-futa/scenario_patrol/issues/46)).
+`type` is for engineers; scenarios written by others use identifiers and visible text, which describe what the user sees and survive refactoring. `$(ElevatedButton)` is Patrol's `find.byType`, which matches a widget whose class is exactly the one named, not a subclass of it: if `B` extends `A`, `type: A` does not find a `B` ([#46](https://github.com/masa-futa/scenario_patrol/issues/46)).
 
 Generated code has to import the library that declares the class, and no setting is needed to say which:
 
