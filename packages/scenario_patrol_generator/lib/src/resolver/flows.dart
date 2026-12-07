@@ -53,25 +53,37 @@ class FlowDef {
 /// text. Read before steps are resolved, to work out which flows a test file
 /// needs and on which platforms.
 class IncludeSite {
-  IncludeSite(this.flow, this.args, this.node);
+  IncludeSite(this.flow, this.args, this.node, {this.only});
   final String flow;
   final Map<String, String> args;
+
+  /// The platform of the `onPlatform` branch the step is in, if any: its
+  /// steps are checked for that platform alone.
+  final Set<Platform>? only;
+
+  /// The platforms the step runs on, in steps that run on [platforms].
+  Set<Platform>? within(Set<Platform>? platforms) => only ?? platforms;
 
   /// The step, for diagnostics about it.
   final YamlNode node;
 
-  static final _envRef = RegExp(r'\$\{\s*env\.');
+  static final _variable = RegExp(r'\$\{([^}]*)\}');
+  static final _envName = RegExp(r'^env\.[A-Za-z_][A-Za-z0-9_]*$');
 
   /// Whether the argument for [param] uses a `--dart-define` value, or one
   /// of [secret] (the caller's parameters that carry one).
+  ///
+  /// `${...}` is read as `ValueReader.text` reads it, trimmed with
+  /// [String.trim], so that whatever it takes for an env value counts here
+  /// too.
   bool passesSecret(String param, Set<String> secret) {
     final text = args[param];
     if (text == null) return false;
-    if (_envRef.hasMatch(text)) return true;
-    for (final m in RegExp(
-      r'\$\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}',
-    ).allMatches(text)) {
-      if (secret.contains(m.group(1))) return true;
+    for (final m in _variable.allMatches(text)) {
+      final expression = m.group(1)!.trim();
+      if (_envName.hasMatch(expression) || secret.contains(expression)) {
+        return true;
+      }
     }
     return false;
   }
@@ -81,36 +93,56 @@ class IncludeSite {
 /// steps nested in other steps are found too.
 List<IncludeSite> scanIncludes(YamlNode? node) {
   final sites = <IncludeSite>[];
-  void visit(YamlNode n) {
+  void visit(YamlNode n, Set<Platform>? only) {
     if (n is YamlList) {
-      n.nodes.forEach(visit);
+      for (final item in n.nodes) {
+        visit(item, only);
+      }
     } else if (n is YamlMap) {
       final key = n.length == 1 ? n.nodes.keys.single as YamlNode : null;
       if (key?.value == 'include') {
         final value = n.nodes.values.single;
         if (value is YamlScalar && value.value is String) {
-          sites.add(IncludeSite(value.value as String, const {}, n));
+          sites.add(
+            IncludeSite(value.value as String, const {}, n, only: only),
+          );
           return;
         }
         final flow = value is YamlMap ? value.nodes['flow'] : null;
         if (value is YamlMap && flow is YamlScalar && flow.value is String) {
           sites.add(
-            IncludeSite(flow.value as String, {
-              for (final MapEntry(:key, :value) in value.nodes.entries)
-                if ((key as YamlNode).value != 'flow' && value is YamlScalar)
-                  key.value.toString(): value.value?.toString() ?? '',
-            }, n),
+            IncludeSite(
+              flow.value as String,
+              {
+                for (final MapEntry(:key, :value) in value.nodes.entries)
+                  if ((key as YamlNode).value != 'flow' && value is YamlScalar)
+                    key.value.toString(): value.value?.toString() ?? '',
+              },
+              n,
+              only: only,
+            ),
           );
           return;
         }
       }
+      // `onPlatform` checks each branch for its platform alone.
+      if (key?.value == 'onPlatform' && n.nodes.values.single is YamlMap) {
+        final branches = n.nodes.values.single as YamlMap;
+        for (final MapEntry(:key, :value) in branches.nodes.entries) {
+          final platform = Platform.tryParse(
+            (key as YamlNode).value.toString(),
+          );
+          visit(value, platform == null ? only : {platform});
+        }
+        return;
+      }
       for (final v in n.nodes.values) {
-        visit(v);
+        visit(v, only);
       }
     }
   }
 
-  if (node != null) visit(node);
+  if (node != null) visit(node, null);
   return sites;
 }
 
@@ -376,7 +408,9 @@ Map<String, FlowUse> flowUses(
   }
 
   for (final (site, platforms) in sites) {
-    if (add(site, platforms, const {})) pending.add(site.flow);
+    if (add(site, site.within(platforms), const {})) {
+      pending.add(site.flow);
+    }
   }
   // Until nothing changes: sets only grow, so this ends, cycles included.
   while (pending.isNotEmpty) {
@@ -385,7 +419,7 @@ Map<String, FlowUse> flowUses(
     for (final site in library.flows[name]!.includes) {
       var changed = false;
       for (final platforms in [...use.callers.values]) {
-        changed |= add(site, platforms, use.secret);
+        changed |= add(site, site.within(platforms), use.secret);
       }
       if (changed) pending.add(site.flow);
     }

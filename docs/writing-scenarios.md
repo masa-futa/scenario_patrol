@@ -1,6 +1,6 @@
 # Writing scenarios
 
-This guide is for the people who write scenarios: what goes in a scenario file, how to point at things on the screen, which step to use for what you want to do, and what to ask an engineer for. It covers what you can write in the current version (`0.2.0-dev`). [The design document](design.md) has the full specification, including features that are planned but not available yet.
+This guide is for the people who write scenarios: what goes in a scenario file, how to point at things on the screen, which step to use for what you want to do, and what to ask an engineer for. It covers what you can write in the current version (`0.2.0-dev`). [The design document](design.md) has the full specification.
 
 - [How you work](#how-you-work)
 - [A scenario file](#a-scenario-file)
@@ -9,7 +9,6 @@ This guide is for the people who write scenarios: what goes in a scenario file, 
 - [Values: text, numbers, durations, variables](#values-text-numbers-durations-variables)
 - [Common mistakes](#common-mistakes)
 - [What to ask an engineer for](#what-to-ask-an-engineer-for)
-- [Not available yet](#not-available-yet)
 
 ## How you work
 
@@ -346,6 +345,41 @@ A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode
 
 Do not put passwords or other `${env...}` values in either: both write them out as they are.
 
+### Repeat, branch and keep going
+
+These steps hold other steps. The steps inside are written and checked like any others, and can be nested.
+
+| Step | Use it to | Example |
+| --- | --- | --- |
+| `repeat` | Run the steps under `steps` a number of times (`times`, 1 or more) | see below |
+| `ifVisible` | Run the steps under `then` if an element is visible **now**, else the steps under `else` (optional). It does not wait: an element still loading counts as not visible, so wait for the screen first (`see`, `waitGone`) | see below |
+| `onPlatform` | Run different steps on each platform: `android`, `ios`, `web`, `macos`. On a platform without a key it does nothing | see below |
+| `optional` | Run steps that are allowed to fail, such as closing a banner that only sometimes appears. If one fails, the rest of them are skipped, a line naming the step that failed (its file and line) and the error goes to the test log, and the scenario goes on | see below |
+
+```yaml
+- repeat:
+    times: 3
+    steps:
+      - tap: next_page
+- ifVisible:
+    target: tutorial_skip
+    then:
+      - tap: tutorial_skip
+    else:
+      - log: No tutorial this time
+- onPlatform:
+    android:
+      - pressBack
+    ios:
+      - goBack
+- optional:
+    - tap: close_banner
+```
+
+The steps under a key of `onPlatform` are checked as if `platforms` were that platform alone, so OS steps such as `nativeTap` can be used under `android` and `ios`, and Android-only steps such as `pressBack` under `android`, in a scenario that also runs on other platforms. A key for a platform the scenario's `platforms` leaves out gets a warning, since its steps never run.
+
+Prefer a plain step where you can: a scenario that checks a fixed result is easier to trust than one that branches. `ifVisible` and `optional` are for things the test cannot control, such as a one-time tutorial or a promotion banner.
+
 ### Use a step an engineer wrote
 
 | Step | Use it to | Example |
@@ -391,7 +425,8 @@ steps:
 - In a scenario with `examples`, pass a row's values to the flow as params (`email: "${example.email}"`); a flow cannot read `${example...}` itself
 - A flow can include other flows, but not itself, directly or through others
 - The steps in a flow are checked like any other steps, against the `platforms` of every scenario that includes it. A flow that no scenario includes is not checked; validation warns about it
-- Do not put flow files in `e2e/scenarios/`: every file there is read as a scenario
+- Keep flow files in the flow folder. Every YAML file under `paths.scenarios` is read as a scenario, except the files in `paths.flows` when that folder is inside it (for example `paths.flows: e2e/scenarios/flows`)
+- `include` works inside `repeat`, `ifVisible`, `optional` and `onPlatform`, and a flow can use them too. Under an `onPlatform` key, the flow's steps are checked for that platform alone
 
 The editor and `steps` list the flows of your project with their params. A flow is for steps you can write yourself; for something the steps cannot do, ask an engineer for a custom step.
 
@@ -483,11 +518,3 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 | A scenario that needs a particular starting state, such as a signed-in user or data already in the app | A preset, named with `given` |
 | A secret value in a scenario | An `${env...}` name, and the value passed in CI |
 | A change to how the app starts in tests | A change to the launch function (`patrol_test/launch.dart`). For one scenario only, a value it reads from `app.args` |
-
-## Not available yet
-
-These appear in [the design document](design.md) but are not in this version. Validation says so if you use them.
-
-| Planned | What it will do |
-| --- | --- |
-| `repeat`, `ifVisible`, `onPlatform`, `optional` | Repeat steps, run steps only if something is visible, choose steps per platform, continue after a failure |

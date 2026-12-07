@@ -1,0 +1,31 @@
+feature: Control flow
+platforms: [android, ios]
+scenarios:
+  - name: wrong control flow
+    steps:
+      - launch
+      - repeat: 3
+      - repeat: { times: 0, steps: [tap: login_submit] }
+      - repeat: { times: 2, steps: [] }
+      - repeat: { times: 2, step: [tap: login_submit] }
+      - ifVisible: { target: login_submit }
+      - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+      - ifVisible:
+          target: login_sumbit
+          then:
+            - tap: login_submit
+      - optional:
+          - tapp: login_submit
+      - optional: tap
+      - onPlatform: {}
+      - onPlatform:
+          androd: [pressBack]
+      - onPlatform:
+          ios: [pressBack]
+          web: [nativeTap: Allow]
+          android:
+            - repeat:
+                times: 2
+                steps:
+                  - onPlatform:
+                      ios: [goBack]

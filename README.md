@@ -64,6 +64,7 @@ In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio
 | Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
 | Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
 | Recording | `screenshot`, `log` |
+| Control flow | `repeat: { times, steps }`, `ifVisible: { target, then, else }` (checks now, does not wait), `onPlatform: { android, ios, web, macos }`, `optional` (continues after a failure, with a log line) |
 | Reuse | `include: { flow, ...args }` runs the steps of a flow file (`e2e/flows/`), generated once per test file as a function |
 | Custom | `step` for custom steps written in Dart, and `given:` (file or scenario) for presets that set up a starting state before the app is launched |
 

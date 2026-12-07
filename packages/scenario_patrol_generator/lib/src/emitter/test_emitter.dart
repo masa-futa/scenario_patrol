@@ -12,6 +12,7 @@ import '../resolver/widget_types.dart'
 import '../steps/include.dart';
 import '../version.dart';
 import 'emit_context.dart';
+import 'step_calls.dart';
 
 /// Marks files written by the generator; `generate` only deletes stale
 /// files that start with it.
@@ -257,7 +258,7 @@ Set<String> _envOf(List<StepCall> calls, Map<String, FlowFunction> flows) {
   final env = <String>{};
   final seen = <String>{};
   void add(List<StepCall> calls) {
-    for (final call in calls) {
+    for (final call in withNested(calls)) {
       env.addAll(call.env);
       final step = call.step;
       if (step is IncludeStep && seen.add(step.flow)) {
@@ -273,20 +274,8 @@ Set<String> _envOf(List<StepCall> calls, Map<String, FlowFunction> flows) {
 /// [text] on one line, so that it cannot end a `//` comment early.
 String _line(String text) => text.replaceAll(RegExp(r'[\r\n]+'), ' ');
 
-void _writeSteps(StringBuffer body, List<StepCall> steps, EmitContext ctx) {
-  for (final call in steps) {
-    body.writeln('// ${_line(call.source)}');
-    final code = call.step.emit(ctx);
-    if (call.step.envInFailures.isEmpty) {
-      body.writeln(code);
-    } else {
-      body
-        ..writeln('await hideSecrets(() async {')
-        ..writeln(code)
-        ..writeln('});');
-    }
-  }
-}
+void _writeSteps(StringBuffer body, List<StepCall> steps, EmitContext ctx) =>
+    body.write(emitStepCalls(steps, ctx));
 
 String _isOnPlatform(Set<Platform> platforms) {
   final sorted = platforms.toList()..sort((a, b) => a.index.compareTo(b.index));

@@ -1,0 +1,137 @@
+e2e/scenarios/flow.yaml:7:17 error
+  "repeat" は「キー: 値」の形で書いてください。
+  例: repeat: { times: 3, steps: [tap: next] }
+
+  6 |       - launch
+  7 |       - repeat: 3
+    |                 ^
+
+e2e/scenarios/flow.yaml:8:26 error
+  times は 1 以上の整数で書いてください。
+
+  7 |       - repeat: 3
+  8 |       - repeat: { times: 0, steps: [tap: login_submit] }
+    |                          ^
+
+e2e/scenarios/flow.yaml:9:36 error
+  steps にステップを 1 つ以上書いてください。
+
+  8 |       - repeat: { times: 0, steps: [tap: login_submit] }
+  9 |       - repeat: { times: 2, steps: [] }
+    |                                    ^^
+
+e2e/scenarios/flow.yaml:10:17 error
+  "repeat" に必須のキー "steps" がありません。
+
+   9 |       - repeat: { times: 2, steps: [] }
+  10 |       - repeat: { times: 2, step: [tap: login_submit] }
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:10:29 error
+  "repeat" に "step" というキーはありません。
+  もしかして: steps
+
+   9 |       - repeat: { times: 2, steps: [] }
+  10 |       - repeat: { times: 2, step: [tap: login_submit] }
+     |                             ^^^^
+
+e2e/scenarios/flow.yaml:11:20 error
+  "ifVisible" に必須のキー "then" がありません。
+
+  10 |       - repeat: { times: 2, step: [tap: login_submit] }
+  11 |       - ifVisible: { target: login_submit }
+     |                    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:12:26 error
+  times は 1 以上の整数で書いてください。
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                          ^
+
+e2e/scenarios/flow.yaml:12:37 error
+  "tapp" というステップはありません。
+  もしかして: tap
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                                     ^^^^
+
+e2e/scenarios/flow.yaml:12:58 error
+  "repeat" に "typo" というキーはありません。
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                                                          ^^^^
+
+e2e/scenarios/flow.yaml:14:19 error
+  識別子 "login_sumbit" は e2e/test_ids.yaml にありません。
+  もしかして: login_submit
+  小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "login_sumbit" を指定する場合は { text: login_sumbit } と書いてください。
+
+  13 |       - ifVisible:
+  14 |           target: login_sumbit
+     |                   ^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:18:13 error
+  "tapp" というステップはありません。
+  もしかして: tap
+
+  17 |       - optional:
+  18 |           - tapp: login_submit
+     |             ^^^^
+
+e2e/scenarios/flow.yaml:19:19 error
+  optional はリスト（「- 」で始まる行）で書いてください。
+  例: optional: [tap: close_banner]
+
+  18 |           - tapp: login_submit
+  19 |       - optional: tap
+     |                   ^^^
+
+e2e/scenarios/flow.yaml:20:21 error
+  onPlatform には android / ios / web / macos のどれかを書き、その下にステップを並べてください。
+  例: onPlatform: { android: [pressBack], ios: [goBack] }
+
+  19 |       - optional: tap
+  20 |       - onPlatform: {}
+     |                     ^^
+
+e2e/scenarios/flow.yaml:22:11 error
+  "onPlatform" に "androd" というキーはありません。
+  もしかして: android
+
+  21 |       - onPlatform:
+  22 |           androd: [pressBack]
+     |           ^^^^^^
+
+e2e/scenarios/flow.yaml:24:17 error
+  "pressBack" は android でだけ使えます。シナリオ（またはファイル）の platforms を [android] にしてください。
+  アプリの中で前の画面に戻るだけなら、iOS でも使える goBack を使えます。
+
+  23 |       - onPlatform:
+  24 |           ios: [pressBack]
+     |                 ^^^^^^^^^
+
+e2e/scenarios/flow.yaml:25:11 warning
+  web のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは web では実行されないためです。
+
+  24 |           ios: [pressBack]
+  25 |           web: [nativeTap: Allow]
+     |           ^^^
+
+e2e/scenarios/flow.yaml:25:17 error
+  "nativeTap" は android / ios の OS の画面を操作するステップなので、platforms にある web では使えません。
+
+  24 |           ios: [pressBack]
+  25 |           web: [nativeTap: Allow]
+     |                 ^^^^^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:31:23 warning
+  ios のステップは実行されません。シナリオ（またはファイル）の platforms か外側の onPlatform によって、ここは ios では実行されないためです。
+
+  30 |                   - onPlatform:
+  31 |                       ios: [goBack]
+     |                       ^^^
+
+エラー 16 件、警告 2 件

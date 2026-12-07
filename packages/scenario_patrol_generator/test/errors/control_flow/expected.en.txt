@@ -1,0 +1,137 @@
+e2e/scenarios/flow.yaml:7:17 error
+  Write "repeat" as "key: value" pairs.
+  Example: repeat: { times: 3, steps: [tap: next] }
+
+  6 |       - launch
+  7 |       - repeat: 3
+    |                 ^
+
+e2e/scenarios/flow.yaml:8:26 error
+  Write times as a whole number of 1 or more.
+
+  7 |       - repeat: 3
+  8 |       - repeat: { times: 0, steps: [tap: login_submit] }
+    |                          ^
+
+e2e/scenarios/flow.yaml:9:36 error
+  Write at least one step under steps.
+
+  8 |       - repeat: { times: 0, steps: [tap: login_submit] }
+  9 |       - repeat: { times: 2, steps: [] }
+    |                                    ^^
+
+e2e/scenarios/flow.yaml:10:17 error
+  "repeat" is missing the required key "steps".
+
+   9 |       - repeat: { times: 2, steps: [] }
+  10 |       - repeat: { times: 2, step: [tap: login_submit] }
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:10:29 error
+  "repeat" has no key named "step".
+  Did you mean: steps
+
+   9 |       - repeat: { times: 2, steps: [] }
+  10 |       - repeat: { times: 2, step: [tap: login_submit] }
+     |                             ^^^^
+
+e2e/scenarios/flow.yaml:11:20 error
+  "ifVisible" is missing the required key "then".
+
+  10 |       - repeat: { times: 2, step: [tap: login_submit] }
+  11 |       - ifVisible: { target: login_submit }
+     |                    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:12:26 error
+  Write times as a whole number of 1 or more.
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                          ^
+
+e2e/scenarios/flow.yaml:12:37 error
+  There is no step named "tapp".
+  Did you mean: tap
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                                     ^^^^
+
+e2e/scenarios/flow.yaml:12:58 error
+  "repeat" has no key named "typo".
+
+  11 |       - ifVisible: { target: login_submit }
+  12 |       - repeat: { times: 0, steps: [tapp: login_submit], typo: true }
+     |                                                          ^^^^
+
+e2e/scenarios/flow.yaml:14:19 error
+  The identifier "login_sumbit" is not in e2e/test_ids.yaml.
+  Did you mean: login_submit
+  Strings of only lowercase letters, digits and _ are identifiers. To use "login_sumbit" as visible text, write { text: login_sumbit }.
+
+  13 |       - ifVisible:
+  14 |           target: login_sumbit
+     |                   ^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:18:13 error
+  There is no step named "tapp".
+  Did you mean: tap
+
+  17 |       - optional:
+  18 |           - tapp: login_submit
+     |             ^^^^
+
+e2e/scenarios/flow.yaml:19:19 error
+  Write optional as a list (lines starting with "- ").
+  Example: optional: [tap: close_banner]
+
+  18 |           - tapp: login_submit
+  19 |       - optional: tap
+     |                   ^^^
+
+e2e/scenarios/flow.yaml:20:21 error
+  Write one or more of android / ios / web / macos under onPlatform, each with its steps.
+  Example: onPlatform: { android: [pressBack], ios: [goBack] }
+
+  19 |       - optional: tap
+  20 |       - onPlatform: {}
+     |                     ^^
+
+e2e/scenarios/flow.yaml:22:11 error
+  "onPlatform" has no key named "androd".
+  Did you mean: android
+
+  21 |       - onPlatform:
+  22 |           androd: [pressBack]
+     |           ^^^^^^
+
+e2e/scenarios/flow.yaml:24:17 error
+  "pressBack" is only available on android. Set the scenario's (or file's) platforms to [android].
+  To go back a screen inside the app, use goBack, which also works on iOS.
+
+  23 |       - onPlatform:
+  24 |           ios: [pressBack]
+     |                 ^^^^^^^^^
+
+e2e/scenarios/flow.yaml:25:11 warning
+  The web steps never run: the scenario's (or file's) platforms, or an enclosing onPlatform, keep this step from running on web.
+
+  24 |           ios: [pressBack]
+  25 |           web: [nativeTap: Allow]
+     |           ^^^
+
+e2e/scenarios/flow.yaml:25:17 error
+  "nativeTap" drives Android / iOS UI, so it cannot be used on web in platforms.
+
+  24 |           ios: [pressBack]
+  25 |           web: [nativeTap: Allow]
+     |                 ^^^^^^^^^^^^^^^^
+
+e2e/scenarios/flow.yaml:31:23 warning
+  The ios steps never run: the scenario's (or file's) platforms, or an enclosing onPlatform, keep this step from running on ios.
+
+  30 |                   - onPlatform:
+  31 |                       ios: [goBack]
+     |                       ^^^
+
+16 errors, 2 warnings

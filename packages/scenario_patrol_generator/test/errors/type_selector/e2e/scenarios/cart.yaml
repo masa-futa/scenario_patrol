@@ -9,3 +9,7 @@ scenarios:
       - see: { type: "ItemList<String>" }
       - see: { type: PriceTag, within: { id: cart_list } }
       - tap: { type: ElevatedButton, text: Buy }
+      - ifVisible:
+          target: { type: SaleBadg }
+          then: [tap: { type: ElevatedButon }]
+      - optional: [see: { type: "ItemList<String>" }]

@@ -44,4 +44,28 @@ e2e/scenarios/cart.yaml:11:14 error
   11 |       - tap: { type: ElevatedButton, text: Buy }
      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-6 errors, 0 warnings
+e2e/scenarios/cart.yaml:13:27 error
+  The class "SaleBadg" is neither in Flutter's widgets / material / cupertino libraries nor in the app's lib/.
+  type can name Flutter's widgets / material / cupertino widgets and classes declared in the app's lib/. Use id for widgets from other packages.
+
+  12 |       - ifVisible:
+  13 |           target: { type: SaleBadg }
+     |                           ^^^^^^^^^
+
+e2e/scenarios/cart.yaml:14:31 error
+  The class "ElevatedButon" is neither in Flutter's widgets / material / cupertino libraries nor in the app's lib/.
+  Did you mean: ElevatedButton
+  type can name Flutter's widgets / material / cupertino widgets and classes declared in the app's lib/. Use id for widgets from other packages.
+
+  13 |           target: { type: SaleBadg }
+  14 |           then: [tap: { type: ElevatedButon }]
+     |                               ^^^^^^^^^^^^^^
+
+e2e/scenarios/cart.yaml:15:33 error
+  "ItemList<String>" cannot be used as a class name. Write the name of a widget class, such as ElevatedButton (type arguments and private classes starting with _ cannot be used).
+
+  14 |           then: [tap: { type: ElevatedButon }]
+  15 |       - optional: [see: { type: "ItemList<String>" }]
+     |                                 ^^^^^^^^^^^^^^^^^^
+
+9 errors, 0 warnings
