@@ -792,7 +792,7 @@ e2e/scenarios/login.yaml:18:14 error
 | `version` | Version of this format, now `1`. It is raised only for a change that could break a reader (a key removed or renamed, or a value of another type); keys may be added without raising it |
 | `command` | `validate`, `generate`, `schema` or `steps` |
 | `ok` | `true` when the exit code is 0 (for `schema` and `steps`, also when there are errors; see above) |
-| `summary` | Number of `errors` and `warnings`, and of scenario `files` read (`null` for `schema` and `steps`, which read none) |
+| `summary` | Number of `errors` and `warnings`, and of scenario `files` read, not counting one that could not be read (`null` for `schema` and `steps`, which read none) |
 | `diagnostics` | Every problem, in the order text output prints them: sorted by file and position within each stage of the run. Each has every key, `null` when it does not apply |
 | `result` | What the command did, below; `null` when it stopped on errors before doing it |
 
@@ -803,7 +803,7 @@ A diagnostic's `severity` is `error` or `warning`. `message`, `hint` and `sugges
 | `validate` | Always `null`: the summary says it all |
 | `generate` | `written` (created or changed), `unchanged` (already up to date) and `deleted` (stale tests) files |
 | `generate --check` | `outdated`, `missing`, `stale` (a generated test with no YAML) and `unreadable` files; all empty when the check passes |
-| `schema` | `written`, `unchanged` and `deleted` (always empty), like `generate` |
+| `schema` | `written` and `unchanged`, like `generate`, with `.scenario_patrol/schema.json` in one of them; `deleted` is always empty |
 | `steps` | `builtIn`, `custom` (with `parameters`: `name`, `type`, `required`), `presets` and `flows` (with `parameters`: names), each item with `name` and `description`, and `platform`: `patrolVersion` and `methods` (`platforms` is `null` for a method on both Android and iOS, else the one it is limited to), or `null` when patrol was not found |
 
 File lists are sorted. The same inputs give the same document.

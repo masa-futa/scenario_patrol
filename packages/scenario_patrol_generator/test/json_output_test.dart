@@ -209,6 +209,8 @@ void main() {
     expect(code, 1);
     expect(err, isEmpty);
     expect(doc['ok'], isFalse);
+    // sample.yaml was read; broken.yaml was not.
+    expect((doc['summary']! as Map<String, Object?>)['files'], 1);
     final diagnostics = [
       for (final d in doc['diagnostics']! as List<Object?>)
         d! as Map<String, Object?>,
