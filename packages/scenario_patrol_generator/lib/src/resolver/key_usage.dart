@@ -157,7 +157,14 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
     files.addAll(_dartFiles(root, dir, unreadable));
   }
   final sorted = files.toList()..sort();
-  final program = _Program(packageNameOf(root));
+  String? package;
+  try {
+    package = packageNameOf(root);
+  } on FileSystemException {
+    // `package:` imports of the app are then not followed: names from them
+    // are any value.
+  }
+  final program = _Program(package);
   for (final relative in sorted) {
     final String content;
     try {
@@ -285,7 +292,8 @@ class _Program {
   final _members = <String, List<String>>{};
 
   /// Library file → imported files that were read, with their prefix.
-  final _imports = <String, List<(String?, String)>>{};
+  /// A null path is a file that was not read.
+  final _imports = <String, List<(String?, String?)>>{};
 
   void add(String path, CompilationUnit unit, SourceFile source) {
     final file = _File(path, unit, source);
@@ -314,11 +322,29 @@ class _Program {
       if (file.library != file.path) continue;
       _imports[file.path] = [
         for (final d in file.unit.directives)
-          if (d is ImportDirective)
-            if (_resolve(d.uri.stringValue, file.path) case final path?
-                when files.containsKey(path))
-              (d.prefix?.name, path),
+          if (d is ImportDirective) ..._importsOf(d, file.path, this),
       ];
+    }
+  }
+
+  /// The files [d] may import, with its prefix. A conditional import
+  /// (`import 'a.dart' if (dart.library.io) 'b.dart'`) may be any of its
+  /// files: one that was not read is a null path, whose names are any
+  /// value. A plain import of a file not read is left out, as a name found
+  /// in a file read cannot also come from it.
+  static Iterable<(String?, String?)> _importsOf(
+    ImportDirective d,
+    String from,
+    _Program program,
+  ) sync* {
+    final conditional = d.configurations.isNotEmpty;
+    for (final uri in [d.uri, for (final c in d.configurations) c.uri]) {
+      final path = program._resolve(uri.stringValue, from);
+      if (path != null && program.files.containsKey(path)) {
+        yield (d.prefix?.name, path);
+      } else if (conditional) {
+        yield (d.prefix?.name, null);
+      }
     }
   }
 
@@ -351,10 +377,18 @@ class _Program {
     }
     // A private name is never seen from another library.
     if (key.startsWith('_')) return null;
-    final imported = [
-      for (final (p, path) in _imports[library] ?? const <(String?, String)>[])
-        if (p == prefix) ...?files[path]?.decls[key],
-    ];
+    final imported = <_Decl>[];
+    var unread = false;
+    for (final (p, path) in _imports[library] ?? const <(String?, String?)>[]) {
+      if (p != prefix) continue;
+      if (path == null) {
+        unread = true;
+      } else {
+        imported.addAll(files[path]?.decls[key] ?? const []);
+      }
+    }
+    // A file a conditional import may take instead may declare it too.
+    if (unread && imported.isNotEmpty) imported.add((value: null));
     return imported.isEmpty ? null : imported;
   }
 
@@ -601,7 +635,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         final prefix = e.prefix.name;
         final name = e.identifier.name;
         final from = program.fileOf(e);
-        if (from == null) return _anyString;
+        // `data.id` where `data` is a parameter or a variable: a field of
+        // a value, even if an import has the prefix `data`.
+        if (from == null || _isLocal(prefix, e)) return _anyString;
         // `consts.submit`: a top-level constant imported with a prefix.
         if (program.isPrefix(prefix, from)) {
           return _declared(program.lookup(name, from, prefix: prefix));
@@ -617,6 +653,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         final from = program.fileOf(e);
         if (from != null &&
             target is PrefixedIdentifier &&
+            !_isLocal(target.prefix.name, e) &&
             program.isPrefix(target.prefix.name, from)) {
           return _declared(
             program.lookup(
@@ -645,6 +682,16 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     return from == null ? _anyString : _declared(program.lookup(name, from));
   }
 
+  /// Whether [name] is declared around [use] (a parameter, a local
+  /// variable, a field of the class), hiding an import prefix or a class of
+  /// that name.
+  bool _isLocal(String name, AstNode use) {
+    for (AstNode? node = use.parent; node != null; node = node.parent) {
+      if (_local(name, node, use) != null) return true;
+    }
+    return false;
+  }
+
   /// The strings [decls] can hold: any string when they are not known or
   /// can change. Two declarations (in two imported files) give the values
   /// of both.
@@ -653,7 +700,10 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     final values = <_Strings>[];
     for (final d in decls) {
       final value = d.value;
-      if (value == null || !_following.add(value)) return _anyString;
+      if (value == null || !_following.add(value)) {
+        values.add(_anyString);
+        continue;
+      }
       try {
         values.add(_strings(value));
       } finally {

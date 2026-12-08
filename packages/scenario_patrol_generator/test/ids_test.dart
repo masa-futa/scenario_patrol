@@ -281,6 +281,59 @@ final c = Key(_menu);
       expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
     });
 
+    test('a conditional import may be any of its files', () async {
+      write('lib/a.dart', '''
+import 'ids_web.dart' if (dart.library.io) 'ids_io.dart';
+final a = Key(id);
+''');
+      write('lib/ids_web.dart', "const id = 'home_title';\n");
+      write('lib/ids_io.dart', "const id = 'home_menu';\n");
+      var (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'used', 'home_menu': 'used'});
+
+      // A file of another package might give it any value.
+      write('lib/a.dart', '''
+import 'ids_web.dart' if (dart.library.io) 'package:other/ids.dart';
+final a = Key(id);
+''');
+      (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'used', 'home_menu': 'unknown'});
+    });
+
+    test('a parameter hides an import prefix of the same name', () async {
+      write('lib/a.dart', '''
+import 'consts.dart' as data;
+class Model { Model(this.id); final String id; }
+Widget a(Model data) => SizedBox(key: Key(data.id));
+final b = Key(data.menu);
+''');
+      write('lib/consts.dart', '''
+const id = 'home_title';
+const menu = 'home_menu';
+''');
+      final (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'used'});
+    });
+
+    test(
+      'a pubspec.yaml that cannot be read does not stop the check',
+      () async {
+        write('lib/a.dart', '''
+import 'package:shop/consts.dart';
+final a = Key(title);
+''');
+        write('lib/consts.dart', "const title = 'home_title';\n");
+        final pubspec = p.join(dir.path, 'pubspec.yaml');
+        write('pubspec.yaml', 'name: shop\n');
+        if (_lock(pubspec)) return;
+        final (code, doc) = await _json(['ids', '--check'], dir.path);
+        expect(code, 0);
+        // The package import is not followed: `title` might be anything.
+        expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+      },
+      testOn: '!windows',
+    );
+
     test('+ joins texts only when the left side is a string', () async {
       write('lib/main.dart', r'''
 class Builder {}
@@ -335,8 +388,7 @@ Widget a(String s) => SizedBox(key: Key('other_' + s));
       write('lib/main.dart', "final a = Key('home_title');\n");
       write('lib/private/b.dart', "final b = Key('home_menu');\n");
       final private = p.join(dir.path, 'lib', 'private');
-      Process.runSync('chmod', ['000', private]);
-      addTearDown(() => Process.runSync('chmod', ['755', private]));
+      if (_lock(private)) return;
       final (code, doc) = await _json([
         'ids',
         '--check',
@@ -357,8 +409,7 @@ Widget a(String s) => SizedBox(key: Key('other_' + s));
         write('lib/main.dart', "final a = Key('home_title');\n");
         write('e2e/scenarios/locked/a.yaml', 'feature: A\n');
         final locked = p.join(dir.path, 'e2e', 'scenarios', 'locked');
-        Process.runSync('chmod', ['000', locked]);
-        addTearDown(() => Process.runSync('chmod', ['755', locked]));
+        if (_lock(locked)) return;
         final (code, doc) = await _json(['ids', '--check'], dir.path);
         expect(code, 0);
         expect(_usage(doc), {'home_title': 'used', 'home_menu': 'unused'});
@@ -483,6 +534,24 @@ Widget build(List<Item> items, int count) => Column(children: [
       expect(found.values, everyElement(IdUsage.unused));
     });
   });
+}
+
+/// Takes every permission from [path] until the test ends. Returns true,
+/// with the test marked skipped, when it can still be read (root, and some
+/// file systems, read it anyway): nothing to test then.
+bool _lock(String path) {
+  final isDirectory = FileSystemEntity.isDirectorySync(path);
+  Process.runSync('chmod', ['000', path]);
+  addTearDown(
+    () => Process.runSync('chmod', [isDirectory ? '755' : '644', path]),
+  );
+  try {
+    isDirectory ? Directory(path).listSync() : File(path).readAsStringSync();
+  } on FileSystemException {
+    return false;
+  }
+  markTestSkipped('$path can still be read after chmod 000');
+  return true;
 }
 
 class _BytesConsumer implements StreamConsumer<List<int>> {
