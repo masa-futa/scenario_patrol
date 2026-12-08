@@ -127,6 +127,7 @@ abstract class Messages {
   String idsDirMissing(String dir);
   String get idsDirHint;
   String idsDartUnreadable(String file, String reason);
+  String idsScenariosUnreadable(String path, String reason);
 
   // Selectors and values
   String unknownIdentifier(String id, String catalog);
@@ -717,6 +718,9 @@ class JaMessages implements Messages {
   @override
   String idsDartUnreadable(String file, String reason) =>
       '$file を読めなかったため（$reason）、その中の Key は確かめていません。';
+  @override
+  String idsScenariosUnreadable(String path, String reason) =>
+      '$path を読めなかったため（$reason）、どのシナリオが識別子を使っているかは分かりません。カタログの一覧と照らし合わせは続けます。';
   @override
   String unknownIdentifier(String id, String catalog) =>
       '識別子 "$id" は $catalog にありません。';

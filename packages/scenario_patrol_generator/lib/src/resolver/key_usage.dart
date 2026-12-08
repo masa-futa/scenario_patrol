@@ -10,6 +10,7 @@ import 'package:source_span/source_span.dart';
 import '../emitter/test_emitter.dart' show generatedMarker;
 import 'dart_discovery.dart' show parameterTypeOf;
 import 'id_catalog.dart';
+import 'widget_types.dart' show packageNameOf;
 
 /// A place in the app's code that gives a widget a key, or refers to an
 /// identifier constant.
@@ -151,12 +152,12 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
     for (final e in catalog.entries) testIdConstName(e.name): e.name,
   };
   final files = <String>{};
+  final unreadable = <String, String>{};
   for (final dir in dirs) {
-    files.addAll(_dartFiles(root, dir));
+    files.addAll(_dartFiles(root, dir, unreadable));
   }
   final sorted = files.toList()..sort();
-  final unreadable = <String, String>{};
-  final parsed = <String, (CompilationUnit, SourceFile)>{};
+  final program = _Program(packageNameOf(root));
   for (final relative in sorted) {
     final String content;
     try {
@@ -168,44 +169,46 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
     if (content.startsWith(generatedMarker)) continue;
     // A file with syntax errors still gives what could be read of it.
     final unit = parseString(content: content, throwIfDiagnostics: false).unit;
-    parsed[relative] = (unit, SourceFile.fromString(content));
+    program.add(relative, unit, SourceFile.fromString(content));
   }
-
-  // String constants, by name, from every file: `Key(Ids.submit)` and
-  // `Key(submitId)` give their value.
-  final globals = _GlobalStrings();
-  for (final (unit, _) in parsed.values) {
-    unit.accept(globals);
-  }
+  program.link();
 
   final constants = <String, List<KeySite>>{};
   final keys = <KeyUse>[];
-  for (final MapEntry(key: file, value: (unit, source)) in parsed.entries) {
-    unit.accept(
-      _KeyFinder(file, source, globals.values, byConstant, constants, keys),
-    );
+  for (final file in program.files.values) {
+    file.unit.accept(_KeyFinder(file, program, byConstant, constants, keys));
   }
-  return KeyScan(constants: constants, keys: keys, unreadable: unreadable);
+  return KeyScan(
+    constants: constants,
+    keys: keys,
+    unreadable: Map.fromEntries(
+      unreadable.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    ),
+  );
 }
 
 /// The Dart files under [dir], relative to [root] with `/` separators.
 /// Hidden directories and `build/` are skipped; a link is followed, but each
-/// directory is entered once.
-List<String> _dartFiles(String root, String dir) {
+/// directory is entered once. A directory that cannot be listed goes to
+/// [unreadable] with the reason: keys in it are not known.
+List<String> _dartFiles(
+  String root,
+  String dir,
+  Map<String, String> unreadable,
+) {
   final result = <String>[];
   final seen = <String>{};
+  String relative(String path) =>
+      p.relative(path, from: root).replaceAll(r'\', '/');
   void walk(Directory directory) {
     final String real;
-    try {
-      real = directory.resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return;
-    }
-    if (!seen.add(real)) return;
     final List<FileSystemEntity> entries;
     try {
+      real = directory.resolveSymbolicLinksSync();
+      if (!seen.add(real)) return;
       entries = directory.listSync()..sort((a, b) => a.path.compareTo(b.path));
-    } on FileSystemException {
+    } on FileSystemException catch (e) {
+      unreadable[relative(directory.path)] = e.osError?.message ?? e.message;
       return;
     }
     for (final entity in entries) {
@@ -215,7 +218,7 @@ List<String> _dartFiles(String root, String dir) {
         if (name == 'build') continue;
         walk(Directory(entity.path));
       } else if (name.endsWith('.dart')) {
-        result.add(p.relative(entity.path, from: root).replaceAll(r'\', '/'));
+        result.add(relative(entity.path));
       }
     }
   }
@@ -239,14 +242,141 @@ const List<List<String?>> _anyString = [
 /// More alternatives than this are not worth listing: any string.
 const _maxAlternatives = 64;
 
-/// Names of top-level variables and static fields with a string value that
-/// does not change (`const` or `final`), and the expressions they hold.
-class _GlobalStrings extends RecursiveAstVisitor<void> {
-  final values = <String, List<Expression>>{};
+/// How many expressions one key's value may be followed through before it
+/// is taken as any string, so that long chains of constants that each
+/// branch (`final b = f ? a + 'x' : a + 'y'`) stay fast.
+const _maxSteps = 2000;
+
+/// A variable that can stand for a value: a top-level variable or a static
+/// field. Null [value] when it has none or can change.
+typedef _Decl = ({Expression? value});
+
+/// A parsed Dart file.
+class _File {
+  _File(this.path, this.unit, this.source);
+
+  final String path;
+  final CompilationUnit unit;
+  final SourceFile source;
+
+  /// The file of the library this one is part of; itself when it is not a
+  /// part, or its library is not among the files read.
+  late String library = path;
+
+  /// Top-level variables by name and static fields by `Class.name`.
+  final decls = <String, List<_Decl>>{};
+}
+
+/// The files read, and how their names refer to each other: a name is
+/// looked up in its own library (the file and its parts), then in the files
+/// it imports, as Dart does. Imports of files that were not read (other
+/// packages, `dart:`) are not followed, so a name found nowhere is any
+/// value.
+class _Program {
+  _Program(this.package);
+
+  /// The app's package name, for `package:` imports of its `lib/`.
+  final String? package;
+
+  final files = <String, _File>{};
+  final _byUnit = Expando<_File>();
+
+  /// Library file → files of the library.
+  final _members = <String, List<String>>{};
+
+  /// Library file → imported files that were read, with their prefix.
+  final _imports = <String, List<(String?, String)>>{};
+
+  void add(String path, CompilationUnit unit, SourceFile source) {
+    final file = _File(path, unit, source);
+    files[path] = file;
+    _byUnit[unit] = file;
+    unit.accept(_Declarations(file.decls));
+  }
+
+  /// The file [node] is in.
+  _File? fileOf(AstNode node) {
+    final unit = node.root;
+    return unit is CompilationUnit ? _byUnit[unit] : null;
+  }
+
+  /// Works out libraries and imports, once every file is added.
+  void link() {
+    for (final file in files.values) {
+      for (final d in file.unit.directives) {
+        if (d is! PartDirective) continue;
+        final part = _resolve(d.uri.stringValue, file.path);
+        if (files[part] case final partFile?) partFile.library = file.path;
+      }
+    }
+    for (final file in files.values) {
+      (_members[file.library] ??= []).add(file.path);
+      if (file.library != file.path) continue;
+      _imports[file.path] = [
+        for (final d in file.unit.directives)
+          if (d is ImportDirective)
+            if (_resolve(d.uri.stringValue, file.path) case final path?
+                when files.containsKey(path))
+              (d.prefix?.name, path),
+      ];
+    }
+  }
+
+  /// The path of the file [uri] in [from] names, relative to the root;
+  /// null when it is not a file of the app.
+  String? _resolve(String? uri, String from) {
+    if (uri == null) return null;
+    if (uri.startsWith('package:')) {
+      final prefix = 'package:$package/';
+      return package != null && uri.startsWith(prefix)
+          ? 'lib/${uri.substring(prefix.length)}'
+          : null;
+    }
+    if (uri.contains(':')) return null;
+    return p.posix.normalize(p.posix.join(p.posix.dirname(from), uri));
+  }
+
+  /// The declarations [key] (`name` or `Class.name`) refers to from [from];
+  /// null when the files read do not declare it, so it is not known.
+  ///
+  /// With [prefix], only the files imported with it are searched.
+  List<_Decl>? lookup(String key, _File from, {String? prefix}) {
+    final library = from.library;
+    if (prefix == null) {
+      final own = [
+        for (final path in _members[library] ?? [from.path])
+          ...?files[path]?.decls[key],
+      ];
+      if (own.isNotEmpty) return own;
+    }
+    // A private name is never seen from another library.
+    if (key.startsWith('_')) return null;
+    final imported = [
+      for (final (p, path) in _imports[library] ?? const <(String?, String)>[])
+        if (p == prefix) ...?files[path]?.decls[key],
+    ];
+    return imported.isEmpty ? null : imported;
+  }
+
+  /// Whether [name] is an import prefix in [from]'s library, also of an
+  /// import of a file that was not read.
+  bool isPrefix(String name, _File from) {
+    final library = files[from.library] ?? from;
+    return library.unit.directives.any(
+      (d) => d is ImportDirective && d.prefix?.name == name,
+    );
+  }
+}
+
+/// Collects a file's top-level variables and static fields.
+class _Declarations extends RecursiveAstVisitor<void> {
+  _Declarations(this.decls);
+
+  final Map<String, List<_Decl>> decls;
 
   @override
   void visitTopLevelVariableDeclaration(TopLevelVariableDeclaration node) {
-    _add(node.variables);
+    _add(node.variables, '');
     super.visitTopLevelVariableDeclaration(node);
   }
 
@@ -257,11 +387,12 @@ class _GlobalStrings extends RecursiveAstVisitor<void> {
     super.visitFieldDeclaration(node);
   }
 
-  void _add(VariableDeclarationList list, [String owner = '']) {
-    if (!list.isConst && !list.isFinal) return;
+  void _add(VariableDeclarationList list, String owner) {
+    final fixed = list.isConst || list.isFinal;
     for (final v in list.variables) {
-      final init = v.initializer;
-      if (init != null) (values['$owner${v.name.lexeme}'] ??= []).add(init);
+      (decls['$owner${v.name.lexeme}'] ??= []).add((
+        value: fixed ? v.initializer : null,
+      ));
     }
   }
 
@@ -295,28 +426,30 @@ class _GlobalStrings extends RecursiveAstVisitor<void> {
 class _KeyFinder extends RecursiveAstVisitor<void> {
   _KeyFinder(
     this.file,
-    this.source,
-    this.globals,
+    this.program,
     this.byConstant,
     this.constants,
     this.keys,
   );
 
-  final String file;
-  final SourceFile source;
-  final Map<String, List<Expression>> globals;
+  final _File file;
+  final _Program program;
 
   /// Constant name → identifier.
   final Map<String, String> byConstant;
   final Map<String, List<KeySite>> constants;
   final List<KeyUse> keys;
 
-  /// Names being followed, so that `const a = b; const b = a;` ends.
-  final _following = <String>{};
+  /// Declarations being followed, so that `const a = b; const b = a;`
+  /// ends.
+  final _following = <Object>{};
+
+  /// What is left of [_maxSteps] for the key being read.
+  var _steps = 0;
 
   KeySite _site(AstNode node) => KeySite(
-    file,
-    source.getLine(node.offset) + 1,
+    file.path,
+    file.source.getLine(node.offset) + 1,
     node.toSource().replaceAll(RegExp(r'\s+'), ' '),
   );
 
@@ -372,7 +505,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   }
 
   /// Records `Key(value)` and `ValueKey(value)`: the keys `$(#name)` finds,
-  /// which hold a string.
+  /// which are `ValueKey<String>`.
   void _key(
     String name,
     TypeArgumentList? typeArguments,
@@ -388,14 +521,16 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       return;
     }
     final types = typeArguments?.arguments;
-    // `ValueKey<int>(1)` never matches a string.
-    if (types != null &&
-        types.length == 1 &&
-        !_maybeString(types.single.toSource())) {
-      return;
+    // Keys are equal only with the same type: `ValueKey<int>(1)` and
+    // `ValueKey<Object>('a')` are never the `ValueKey<String>` a scenario
+    // finds. A type parameter (`ValueKey<T>`) may be `String`.
+    if (types != null && types.length == 1) {
+      final type = types.single.toSource();
+      if (type != 'String' && !_typeParameter.hasMatch(type)) return;
     }
     // `Key(...)` only takes a string; `ValueKey(...)` takes anything, so a
     // value that is not a string is not a key a scenario can name.
+    _steps = _maxSteps;
     final strings = _strings(value);
     if (strings == null) return;
     keys.add(KeyUse(_site(node), strings));
@@ -403,6 +538,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
 
   /// The strings [e] can be, or null when it is not a string.
   _Strings _strings(Expression e) {
+    if (--_steps < 0) return _anyString;
     switch (e) {
       case SimpleStringLiteral():
         return [
@@ -427,10 +563,19 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         return _union([_strings(e.thenExpression), _strings(e.elseExpression)]);
       case BinaryExpression() when e.operator.lexeme == '+':
         final left = _strings(e.leftOperand);
-        final right = _strings(e.rightOperand);
-        // Numbers added up, or an operator of the app's own: not known.
-        if (left == null && right == null) return _anyString;
-        return _concat([left ?? _anyString, right ?? _anyString]);
+        if (left == null) {
+          // `1 + i` is a number; a class of the app may define `+` to
+          // give anything.
+          return _isNumber(e.leftOperand) ? null : _anyString;
+        }
+        // The left operand decides which `+` runs: only `String`'s joins
+        // the texts. A value known in full, or written as a string, is
+        // one; anything else may have an `operator +` of its own.
+        if (!_isStringLiteral(e.leftOperand) &&
+            left.any((v) => v.contains(null))) {
+          return _anyString;
+        }
+        return _concat([left, _strings(e.rightOperand) ?? _anyString]);
       case BinaryExpression() when e.operator.lexeme == '??':
         return _union([_strings(e.leftOperand), _strings(e.rightOperand)]);
       case IntegerLiteral() ||
@@ -455,22 +600,31 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       case PrefixedIdentifier():
         final prefix = e.prefix.name;
         final name = e.identifier.name;
+        final from = program.fileOf(e);
+        if (from == null) return _anyString;
         // `consts.submit`: a top-level constant imported with a prefix.
-        if (_importPrefixes(e).contains(prefix)) {
-          return _global(name) ?? _anyString;
+        if (program.isPrefix(prefix, from)) {
+          return _declared(program.lookup(name, from, prefix: prefix));
         }
         // `Ids.submit`: a static constant of the app's class `Ids`;
         // `item.id`: not known.
         return _capitalized.hasMatch(prefix)
-            ? _global('$prefix.$name') ?? _anyString
+            ? _declared(program.lookup('$prefix.$name', from))
             : _anyString;
       case PropertyAccess():
         // `consts.Ids.submit`, with an import prefix.
         final target = e.target;
-        if (target is PrefixedIdentifier &&
-            _importPrefixes(e).contains(target.prefix.name)) {
-          return _global('${target.identifier.name}.${e.propertyName.name}') ??
-              _anyString;
+        final from = program.fileOf(e);
+        if (from != null &&
+            target is PrefixedIdentifier &&
+            program.isPrefix(target.prefix.name, from)) {
+          return _declared(
+            program.lookup(
+              '${target.identifier.name}.${e.propertyName.name}',
+              from,
+              prefix: target.prefix.name,
+            ),
+          );
         }
         return _anyString;
       default:
@@ -480,13 +634,33 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   }
 
   /// The strings a variable named [name] can hold, looked up from the use
-  /// outwards: parameters and local variables, then constants anywhere.
+  /// outwards: parameters and local variables, then the library and what
+  /// it imports.
   _Strings _named(String name, AstNode use) {
     for (AstNode? node = use.parent; node != null; node = node.parent) {
       final local = _local(name, node, use);
       if (local != null) return local.$1;
     }
-    return _global(name) ?? _anyString;
+    final from = program.fileOf(use);
+    return from == null ? _anyString : _declared(program.lookup(name, from));
+  }
+
+  /// The strings [decls] can hold: any string when they are not known or
+  /// can change. Two declarations (in two imported files) give the values
+  /// of both.
+  _Strings _declared(List<_Decl>? decls) {
+    if (decls == null) return _anyString;
+    final values = <_Strings>[];
+    for (final d in decls) {
+      final value = d.value;
+      if (value == null || !_following.add(value)) return _anyString;
+      try {
+        values.add(_strings(value));
+      } finally {
+        _following.remove(value);
+      }
+    }
+    return _union(values);
   }
 
   /// A declaration of [name] directly in [scope], if any; the record holds
@@ -561,40 +735,14 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       if (init == null || (!list.isConst && !list.isFinal)) {
         return (_anyString,);
       }
-      if (!_following.add(name)) return (_anyString,);
+      if (!_following.add(init)) return (_anyString,);
       try {
         return (_strings(init),);
       } finally {
-        _following.remove(name);
+        _following.remove(init);
       }
     }
     return null;
-  }
-
-  /// The import prefixes of the file [node] is in.
-  Set<String> _importPrefixes(AstNode node) {
-    final unit = node.root;
-    if (unit is! CompilationUnit) return const {};
-    return _prefixes[unit] ??= {
-      for (final d in unit.directives)
-        if (d is ImportDirective && d.prefix != null) d.prefix!.name,
-    };
-  }
-
-  static final _prefixes = Expando<Set<String>>();
-
-  /// The strings a top-level constant named [name] (or a static one named
-  /// `Class.name`) anywhere in the app can be; null when there is none.
-  _Strings _global(String name) {
-    final declared = globals[name];
-    if (declared == null) return null;
-    if (!_following.add(name)) return _anyString;
-    try {
-      // Two constants of the same name: either may be the one used.
-      return _union([for (final e in declared) _strings(e)]) ?? _anyString;
-    } finally {
-      _following.remove(name);
-    }
   }
 
   _Strings _typed(String? type) =>
@@ -637,10 +785,26 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     }
     return false;
   }
+
+  static bool _isStringLiteral(Expression e) => switch (e) {
+    SimpleStringLiteral() || AdjacentStrings() || StringInterpolation() => true,
+    ParenthesizedExpression() => _isStringLiteral(e.expression),
+    _ => false,
+  };
+
+  static bool _isNumber(Expression e) => switch (e) {
+    IntegerLiteral() || DoubleLiteral() => true,
+    ParenthesizedExpression() => _isNumber(e.expression),
+    _ => false,
+  };
 }
 
 /// A class name, by Dart's naming convention.
 final _capitalized = RegExp(r'^_?[A-Z]');
+
+/// A type parameter's name, by convention one capital letter, maybe with a
+/// digit or one more letter (`T`, `K2`).
+final _typeParameter = RegExp(r'^[A-Z]\w?$');
 
 /// The start of a named argument's source: `value: ...`.
 final _namedArgument = RegExp(r'^[A-Za-z_$][\w$]*\s*:');
@@ -659,8 +823,7 @@ bool _maybeString(String type) {
         'Comparable<String>',
         'Pattern',
       }.contains(t) ||
-      // A type parameter (`T`) can be anything.
-      RegExp(r'^[A-Z]\w?$').hasMatch(t);
+      _typeParameter.hasMatch(t);
 }
 
 _Strings _concat(List<_Strings> parts) {

@@ -2,8 +2,8 @@
 // the app's code never gives a widget as its key.
 //
 // test/fixtures/ids_check is an app that uses its keys in every way the
-// check knows about; its text output is compared with test/ids/<case>.txt
-// (Japanese) and <case>.en.txt (English). Run with UPDATE_GOLDENS=1 to
+// check knows about; its text output is compared with ids_check.txt
+// (Japanese) and ids_check.en.txt (English) next to its YAML. Run with UPDATE_GOLDENS=1 to
 // rewrite them after an intended change. The other tests write a small
 // project to a temporary directory.
 import 'dart:async';
@@ -62,7 +62,7 @@ void main() {
         final run = await _run(['ids', '--check'], _fixture, locale: locale);
         expect(run.code, 0);
         final text = '${run.err}---\n${run.out}';
-        final golden = File(p.join('test', 'ids', 'check$suffix.txt'));
+        final golden = File(p.join(_fixture, 'ids_check$suffix.txt'));
         if (_update) {
           golden
             ..parent.createSync(recursive: true)
@@ -230,6 +230,148 @@ class Other extends StatelessWidget {
       expect((doc['result']! as Map)['dirs'], ['lib', 'packages/ui/lib']);
       expect(_usage(doc), {'home_title': 'used', 'home_menu': 'used'});
     });
+
+    test('a key type other than String is not what a scenario finds', () async {
+      write('lib/main.dart', '''
+final a = ValueKey<Object>('home_title');
+final b = ValueKey<String?>('home_title');
+final c = ValueKey<String>('home_menu');
+''');
+      final (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unused', 'home_menu': 'used'});
+    });
+
+    test('names are looked up as Dart does, and a value that can change is '
+        'not known', () async {
+      write('pubspec.yaml', 'name: shop\n');
+      // Another library's private constant is not the `_id` used here, and
+      // this library's `_id` can change.
+      write('lib/a.dart', '''
+var _id = 'x';
+final a = Key(_id);
+''');
+      write('lib/b.dart', "const _id = 'home_title';\n");
+      var (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+
+      // A public constant counts only from a file that imports it, and a
+      // part shares its library's private names.
+      write('lib/a.dart', '''
+import 'package:shop/consts.dart';
+import 'other.dart' as other;
+part 'a_part.dart';
+final a = Key(title);
+final b = Key(other.menu);
+''');
+      write('lib/a_part.dart', '''
+part of 'a.dart';
+const _menu = 'home_menu';
+final c = Key(_menu);
+''');
+      write('lib/consts.dart', "const title = 'home_title';\n");
+      write('lib/other.dart', "const menu = 'home_menu';\n");
+      write('lib/b.dart', "const unrelated = 'home_menu';\n");
+      (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'used', 'home_menu': 'used'});
+
+      // Not imported: `title` might be from any package.
+      write('lib/a.dart', 'final a = Key(title);\n');
+      write('lib/a_part.dart', '');
+      (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+    });
+
+    test('+ joins texts only when the left side is a string', () async {
+      write('lib/main.dart', r'''
+class Builder {}
+Widget a(Builder b, String s) => SizedBox(key: Key(b + '_menu'));
+''');
+      var (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+      write('lib/main.dart', r'''
+Widget a(String s) => SizedBox(key: Key('home_' + s));
+Widget b(int i) => SizedBox(key: ValueKey(1 + i));
+''');
+      (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+      write('lib/main.dart', r'''
+Widget a(String s) => SizedBox(key: Key('other_' + s));
+''');
+      (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'unused', 'home_menu': 'unused'});
+    });
+
+    test('a long chain of constants that branch stays fast', () async {
+      final lines = [
+        "const s0 = 'home_';",
+        'const f = bool.fromEnvironment("f");',
+      ];
+      for (var i = 1; i <= 60; i++) {
+        lines.add("final s$i = f ? s${i - 1} + 'a' : s${i - 1} + 'b';");
+      }
+      lines.add('final k = Key(s60);');
+      write('lib/main.dart', lines.join('\n'));
+      final watch = Stopwatch()..start();
+      final (code, doc) = await _json(['ids', '--check'], dir.path);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(code, 0);
+      expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+    });
+
+    test('--dir takes a path with a comma as it is', () async {
+      write('app,v2/lib/main.dart', "final a = Key('home_title');\n");
+      final (code, doc) = await _json([
+        'ids',
+        '--check',
+        '--dir',
+        'app,v2/lib',
+      ], dir.path);
+      expect(code, 0);
+      expect((doc['result']! as Map)['dirs'], ['app,v2/lib']);
+      expect(_usage(doc)['home_title'], 'used');
+    });
+
+    test('a folder that cannot be listed leaves the rest unchecked', () async {
+      write('lib/main.dart', "final a = Key('home_title');\n");
+      write('lib/private/b.dart', "final b = Key('home_menu');\n");
+      final private = p.join(dir.path, 'lib', 'private');
+      Process.runSync('chmod', ['000', private]);
+      addTearDown(() => Process.runSync('chmod', ['755', private]));
+      final (code, doc) = await _json([
+        'ids',
+        '--check',
+        '--fatal-unused',
+      ], dir.path);
+      expect(code, 0);
+      expect(_usage(doc), {'home_title': 'used', 'home_menu': 'unknown'});
+      final diagnostics = doc['diagnostics']! as List;
+      expect(
+        [for (final d in diagnostics) (d as Map)['file']],
+        ['lib/private'],
+      );
+    }, testOn: '!windows');
+
+    test(
+      'scenario folders that cannot be listed still give the catalog',
+      () async {
+        write('lib/main.dart', "final a = Key('home_title');\n");
+        write('e2e/scenarios/locked/a.yaml', 'feature: A\n');
+        final locked = p.join(dir.path, 'e2e', 'scenarios', 'locked');
+        Process.runSync('chmod', ['000', locked]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked]));
+        final (code, doc) = await _json(['ids', '--check'], dir.path);
+        expect(code, 0);
+        expect(_usage(doc), {'home_title': 'used', 'home_menu': 'unused'});
+        final ids = (doc['result']! as Map)['identifiers'] as List;
+        expect([for (final id in ids) (id as Map)['scenarios']], [null, null]);
+        final diagnostics = doc['diagnostics']! as List;
+        expect((diagnostics.first as Map)['file'], 'e2e/scenarios/locked');
+        final run = await _run(['ids'], dir.path);
+        expect(run.code, 0);
+        expect(run.out, isNot(contains(en.idsNoScenario)));
+      },
+      testOn: '!windows',
+    );
 
     test('options that need --check are usage errors', () async {
       expect((await _run(['ids', '--fatal-unused'], dir.path)).code, 64);

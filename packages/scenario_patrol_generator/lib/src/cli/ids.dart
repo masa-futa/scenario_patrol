@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import '../config/config.dart';
 import '../generator.dart';
 import '../resolver/id_catalog.dart';
@@ -51,11 +53,28 @@ int runIds(
     report.diagnosticsFound(configDiags.sorted, msg);
     return 1;
   }
-  final result = runPipeline(root, messagesLocale: messagesLocale);
-  final catalog = result.catalog!;
-  final diags = Diagnostics()
-    ..addAll(configDiags)
-    ..all.addAll(result.diags.all.where((d) => d.file == config.ids));
+  final diags = Diagnostics()..addAll(configDiags);
+  IdCatalog catalog;
+  // Which scenarios use each identifier is not known when the scenario
+  // folders could not be listed; the catalog is still listed and checked.
+  var scenariosKnown = true;
+  try {
+    final result = runPipeline(root, messagesLocale: messagesLocale);
+    catalog = result.catalog!;
+    diags.all.addAll(result.diags.all.where((d) => d.file == config.ids));
+  } on FileSystemException catch (e) {
+    scenariosKnown = false;
+    catalog = IdCatalog.load(config, diags, msg);
+    final path = e.path == null
+        ? config.scenarios
+        : p.relative(e.path!, from: config.root).replaceAll(r'\', '/');
+    diags.warning(
+      msg.idsScenariosUnreadable(path, e.osError?.message ?? e.message),
+      path: path,
+    );
+  }
+  List<String>? scenariosOf(String name) =>
+      scenariosKnown ? _sorted(catalog.usedBy[name]) : null;
 
   List<IdCheck>? checks;
   KeyScan? scan;
@@ -80,7 +99,7 @@ int runIds(
         if (c.usage != IdUsage.unused) continue;
         final name = c.entry.name;
         final constant = 'TestIds.${testIdConstName(name)}';
-        final scenarios = _sorted(catalog.usedBy[name]);
+        final scenarios = scenariosOf(name) ?? const [];
         diags.warning(
           scenarios.isEmpty
               ? msg.idUnused(name, constant, where)
@@ -116,14 +135,16 @@ int runIds(
           'description': e.description,
           'constant': testIdConstName(e.name),
           'line': e.line,
-          'scenarios': _sorted(catalog.usedBy[e.name]),
+          'scenarios': scenariosOf(e.name),
           'app': byName[e.name]?.usage.name,
           'keys': byName[e.name]?.sites.map(site).toList(),
         },
     ],
   };
 
-  if (!report.json) _printText(out, catalog, checks, options, msg);
+  if (!report.json) {
+    _printText(out, catalog, checks, options, msg, scenariosKnown);
+  }
 
   if (diags.hasErrors && options.check) return 1;
   final unused = checks?.where((c) => c.usage == IdUsage.unused).length ?? 0;
@@ -139,6 +160,7 @@ void _printText(
   List<IdCheck>? checks,
   IdsOptions options,
   Messages msg,
+  bool scenariosKnown,
 ) {
   if (catalog.entries.isEmpty) {
     out.writeln(msg.idsEmpty(catalog.path));
@@ -161,7 +183,7 @@ void _printText(
       IdUsage.unused => '✗ ',
       IdUsage.unknown => '? ',
     };
-    final noScenario = catalog.usedBy[e.name] == null
+    final noScenario = scenariosKnown && catalog.usedBy[e.name] == null
         ? '  ${msg.idsNoScenario}'
         : '';
     out.writeln(

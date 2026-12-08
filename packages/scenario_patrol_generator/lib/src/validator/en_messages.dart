@@ -320,6 +320,9 @@ class EnMessages implements Messages {
   @override
   String idsDartUnreadable(String file, String reason) =>
       'Could not read $file ($reason), so the keys in it were not checked.';
+  @override
+  String idsScenariosUnreadable(String path, String reason) =>
+      'Could not read $path ($reason), so which scenarios use each identifier is not known. The catalog is still listed and checked.';
 
   @override
   String unknownIdentifier(String id, String catalog) =>

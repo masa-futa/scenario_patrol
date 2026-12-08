@@ -615,6 +615,8 @@ class _IdsCommand extends _ReportingCommand {
         'dir',
         defaultsTo: ['lib'],
         valueHelp: 'path',
+        // A path may hold a comma; repeat the option for more.
+        splitCommas: false,
         help:
             'With --check: a directory with the app\'s Dart code, relative '
             'to the project root. Repeat it to search several.',
