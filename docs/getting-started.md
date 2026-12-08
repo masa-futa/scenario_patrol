@@ -64,9 +64,20 @@ Generated tests start the app by calling the launch function in `patrol_test/lau
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // initialization shared with main()
-  final tag = ctx.locale?.split(RegExp('[-_]'));                 // app.locale, such as ja or en_US
-  final locale = tag == null ? null : Locale(tag[0], tag.length > 1 ? tag[1] : null);
+  final locale = appLocale(ctx.locale);                 // app.locale, such as ja, en_US or zh-Hant-TW
   await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap applies the presets
+}
+
+/// `app.locale` (`ja`, `en_US`, `zh-Hant-TW`, ...) as a [Locale], or null when it is not set.
+Locale? appLocale(String? tag) {
+  if (tag == null) return null;
+  final parts = tag.split(RegExp('[-_]'));
+  final subtags = parts.skip(1);
+  return Locale.fromSubtags(
+    languageCode: parts.first,
+    scriptCode: subtags.where((s) => s.length == 4).firstOrNull,  // Hant
+    countryCode: subtags.where((s) => s.length != 4).firstOrNull, // TW, US, 419
+  );
 }
 
 // lib/main.dart

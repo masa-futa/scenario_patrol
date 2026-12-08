@@ -66,9 +66,20 @@ dart run scenario_patrol init --locale en   # 英語
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // main() と共通の初期化
-  final tag = ctx.locale?.split(RegExp('[-_]'));                 // app.locale（ja や en_US など）
-  final locale = tag == null ? null : Locale(tag[0], tag.length > 1 ? tag[1] : null);
+  final locale = appLocale(ctx.locale);                 // app.locale（ja、en_US、zh-Hant-TW など）
   await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap がプリセットを当てる
+}
+
+/// `app.locale`（`ja`、`en_US`、`zh-Hant-TW` など）を [Locale] にする。設定していなければ null。
+Locale? appLocale(String? tag) {
+  if (tag == null) return null;
+  final parts = tag.split(RegExp('[-_]'));
+  final subtags = parts.skip(1);
+  return Locale.fromSubtags(
+    languageCode: parts.first,
+    scriptCode: subtags.where((s) => s.length == 4).firstOrNull,  // Hant
+    countryCode: subtags.where((s) => s.length != 4).firstOrNull, // TW, US, 419
+  );
 }
 
 // lib/main.dart
