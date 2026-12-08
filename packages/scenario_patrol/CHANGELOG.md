@@ -1,7 +1,9 @@
-## Unreleased
+## 1.0.0-dev.1
 
 The Dart API is frozen for 1.0 ([#54](https://github.com/masa-futa/scenario_patrol/issues/54)); [Upgrading](https://github.com/masa-futa/scenario_patrol/blob/main/docs/migration.md) lists every breaking change since 0.1 with how to migrate.
 
+- Depend on `scenario_patrol_generator` 1.0.0-dev.1, which freezes the YAML spec and the CLI, makes `notSee` wait, renames `waitGone` to `waitUntilGone`, prints English messages unless `messages.locale: ja` is set, and adds `ids` and the web and macOS `platform:` methods.
+- The bundled skill describes 1.0.0-dev.1: it marks `notSee` waiting and `waitUntilGone` as *(1.0.0-dev.1+)*. Install it again after upgrading.
 - Add `package:scenario_patrol/scenario_patrol.dart`, with the annotations, `LaunchContext` and `PresetContext`: what custom steps, presets and the launch function use, and the API that semantic versioning covers from 1.0. The `init` template, the example and the docs import it.
 - **Breaking:** `LaunchContext.locale` and `PresetContext.locale` are a `Locale?`, read from the language tag in `app.locale` (`ja`, `en-US`, `zh-Hant-TW`), instead of its text. To migrate: pass `ctx.locale` to the app as it is (`MaterialApp(locale: ctx.locale)`) and remove the code that turned the text into a `Locale`; `ctx.locale?.toLanguageTag()` gives the text back.
 - **Breaking:** `package:scenario_patrol/runtime.dart` is documented as the API of generated tests, which changes together with the generator and is not covered by semantic versioning. It no longer exports helpers that generated tests do not call: `sendBack`, `textOf`, `enabledStateOf`, `currentScenarioPlatform` and `hasPermissionDialogs`. To migrate: import `package:scenario_patrol/scenario_patrol.dart` in code you write; replace a removed helper with Patrol's or flutter_test's API (`patrolTargetPlatform` for the platform).

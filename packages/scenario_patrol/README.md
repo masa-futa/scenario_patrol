@@ -23,7 +23,7 @@ The generated tests are checked on patrol 4.10.0 (with patrol_cli 4.8.0), 4.12.0
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.4.0-dev.1
+  scenario_patrol: ^1.0.0-dev.1
 ```
 
 It brings in the matching `scenario_patrol_generator`. Then:
