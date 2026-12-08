@@ -44,4 +44,4 @@ scenarios:
       - see: Welcome
 ```
 
-scenario_patrol is on pub.dev as [scenario_patrol](https://pub.dev/packages/scenario_patrol). The source, issues and changelog are on [GitHub](https://github.com/masa-futa/scenario_patrol). These pages are in English; [Getting started](/ja/getting-started) and [Writing scenarios](/ja/writing-scenarios) are also in [Japanese](/ja/).
+scenario_patrol is on pub.dev as [scenario_patrol](https://pub.dev/packages/scenario_patrol). The source, issues and changelog are on [GitHub](https://github.com/masa-futa/scenario_patrol). These pages are in English; [Getting started](ja/getting-started.md) and [Writing scenarios](ja/writing-scenarios.md) are also in [Japanese](ja/index.md).

@@ -6,6 +6,7 @@ import { defineConfig, type DefaultTheme } from 'vitepress';
 // follow GitHub's rules. See docs/adr/0007-documentation-site.md.
 
 const repo = 'https://github.com/masa-futa/scenario_patrol';
+const site = 'https://masa-futa.github.io/scenario_patrol/';
 
 /** Heading anchors as GitHub makes them, so links work on GitHub and here. */
 function githubSlug(text: string): string {
@@ -27,6 +28,17 @@ function repositoryLinks(md: any) {
       for (const token of block.children ?? []) {
         if (token.type !== 'link_open') continue;
         const href: string = token.attrGet('href') ?? '';
+        // Links to the generated reference pages, which are not in the
+        // repository, are written as links to the site so that they work on
+        // GitHub too. On the site they become links between pages again, so
+        // the build checks them like any other.
+        if (href.startsWith(site)) {
+          const [path, hash] = href.slice(site.length).split('#');
+          const target = `${path.replace(/\/$/, '/index')}.md`;
+          const rel = posix.relative(posix.dirname(page), target);
+          token.attrSet('href', `${rel}${hash ? `#${hash}` : ''}`);
+          continue;
+        }
         if (/^([a-z]+:|#|\/)/i.test(href)) continue;
         const [path, hash] = href.split('#');
         const target = posix.normalize(posix.join('docs', posix.dirname(page), path));

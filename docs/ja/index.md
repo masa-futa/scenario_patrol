@@ -50,6 +50,6 @@ scenarios:
 
 - [はじめに](./getting-started.md)
 - [シナリオの書き方](./writing-scenarios.md)
-- [ステップ一覧](./reference/steps.md)（ステップの説明はジェネレーターの日本語メッセージから生成しています）
+- [ステップ一覧](https://masa-futa.github.io/scenario_patrol/ja/reference/steps)（ステップの説明はジェネレーターの日本語メッセージから生成しています）
 
 訳は英語のページより遅れることがあります。食い違うときは英語のページが正しい内容です。

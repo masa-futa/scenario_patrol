@@ -57,14 +57,15 @@ dart run scenario_patrol init --locale en   # in English
 
 ## Write the launch function
 
-Generated tests start the app by calling the launch function in `patrol_test/launch.dart`. Run the same initialization as `main()` (Firebase, dependency injection, ...), then show the app. Splitting `main()` into initialization and `runApp` lets both call the same code:
+Generated tests start the app by calling the launch function in `patrol_test/launch.dart`. Run the same initialization as `main()` (Firebase, dependency injection, ...), then show the app. Pass the app the language from `app.locale` (`ctx.locale`; the app decides how, here through a `locale` parameter that goes to `MaterialApp.locale`), and wrap it with `ctx.wrap` so that presets can inject fakes. Splitting `main()` into initialization and `runApp` lets both call the same code:
 
 ```dart
 // patrol_test/launch.dart
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // initialization shared with main()
-  await $.pumpWidgetAndSettle(ctx.wrap(const MyApp())); // ctx.wrap applies presets and the locale
+  final locale = ctx.locale == null ? null : Locale(ctx.locale!); // app.locale, if set
+  await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap applies the presets
 }
 
 // lib/main.dart
@@ -113,7 +114,7 @@ scenarios:
       - see: Welcome
 ```
 
-`login_submit` is an identifier from the catalog; `Welcome` is text on the screen. [Writing scenarios](writing-scenarios.md) explains every part, and the [step reference](reference/steps.md) lists every step.
+`login_submit` is an identifier from the catalog; `Welcome` is text on the screen. [Writing scenarios](writing-scenarios.md) explains every part, and the [step reference](https://masa-futa.github.io/scenario_patrol/reference/steps) lists every step.
 
 ## Check, generate and run
 
@@ -169,6 +170,6 @@ dart run scenario_patrol test --tags smoke       # generate, then patrol test on
 ## Next steps
 
 - [Writing scenarios](writing-scenarios.md): the guide for people who write scenarios
-- [Step reference](reference/steps.md) and [CLI commands](reference/cli.md)
+- [Step reference](https://masa-futa.github.io/scenario_patrol/reference/steps) and [CLI commands](https://masa-futa.github.io/scenario_patrol/reference/cli)
 - [AI agents and patrol_mcp](patrol-mcp.md): let a coding agent write scenarios and run the tests
 - [example/](../example/): a small app with its scenarios and the generated tests

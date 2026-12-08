@@ -252,7 +252,7 @@ auth:
 
 ## やりたいことごとのステップ
 
-以下では各ステップを短い書き方で示します。要素を操作するステップは、要素を値として書きます（`tap: login_submit`）。いくつもの値が要るステップは、要素を `target` に書いたマッピングにします（`enterText: { target: ..., text: ... }`）。書けるキーの一覧は[ステップ一覧](./reference/steps.md)にあります。
+以下では各ステップを短い書き方で示します。要素を操作するステップは、要素を値として書きます（`tap: login_submit`）。いくつもの値が要るステップは、要素を `target` に書いたマッピングにします（`enterText: { target: ..., text: ... }`）。書けるキーの一覧は[ステップ一覧](https://masa-futa.github.io/scenario_patrol/ja/reference/steps)にあります。
 
 ### アプリを起動する
 

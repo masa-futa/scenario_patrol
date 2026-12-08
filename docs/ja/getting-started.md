@@ -59,14 +59,15 @@ dart run scenario_patrol init --locale en   # 英語
 
 ## 起動関数を書く
 
-生成されたテストは、`patrol_test/launch.dart` の起動関数を呼んでアプリを起動します。`main()` と同じ初期化（Firebase、依存性の注入など）を行ってから、アプリを表示してください。`main()` を初期化と `runApp` に分けておくと、どちらからも同じコードを呼べます。
+生成されたテストは、`patrol_test/launch.dart` の起動関数を呼んでアプリを起動します。`main()` と同じ初期化（Firebase、依存性の注入など）を行ってから、アプリを表示してください。`app.locale` の言語（`ctx.locale`）はアプリに渡します。渡し方はアプリしだいで、この例では `MaterialApp.locale` につながる `locale` 引数で渡しています。アプリを `ctx.wrap` で包むと、プリセットがテスト用の部品を差し込めます。`main()` を初期化と `runApp` に分けておくと、どちらからも同じコードを呼べます。
 
 ```dart
 // patrol_test/launch.dart
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // main() と共通の初期化
-  await $.pumpWidgetAndSettle(ctx.wrap(const MyApp())); // ctx.wrap がプリセットと言語を当てる
+  final locale = ctx.locale == null ? null : Locale(ctx.locale!); // app.locale（設定したとき）
+  await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap がプリセットを当てる
 }
 
 // lib/main.dart
@@ -115,7 +116,7 @@ scenarios:
       - see: ようこそ
 ```
 
-`login_submit` はカタログの識別子で、`ようこそ` は画面に表示される文字です。それぞれの部分の意味は[シナリオの書き方](./writing-scenarios.md)で、すべてのステップは[ステップ一覧](./reference/steps.md)で説明しています。
+`login_submit` はカタログの識別子で、`ようこそ` は画面に表示される文字です。それぞれの部分の意味は[シナリオの書き方](./writing-scenarios.md)で、すべてのステップは[ステップ一覧](https://masa-futa.github.io/scenario_patrol/ja/reference/steps)で説明しています。
 
 ## 確かめる・生成する・動かす
 
@@ -171,6 +172,6 @@ dart run scenario_patrol test --tags smoke       # 生成してから、端末�
 ## 次に読むページ
 
 - [シナリオの書き方](./writing-scenarios.md): シナリオを書く人のためのガイド
-- [ステップ一覧](./reference/steps.md)と [CLI commands](../reference/cli.md)（英語）
+- [ステップ一覧](https://masa-futa.github.io/scenario_patrol/ja/reference/steps)と [CLI commands](https://masa-futa.github.io/scenario_patrol/reference/cli)（英語）
 - [AI agents and patrol_mcp](../patrol-mcp.md)（英語）: コーディングエージェントにシナリオを書かせ、テストを動かす
 - [example/](../../example/): シナリオと生成したテストのそろった小さなアプリ
