@@ -20,6 +20,8 @@ See the [scenario_patrol example](https://pub.dev/packages/scenario_patrol/examp
 
 If validation finds any error, nothing is written.
 
+`generate --watch` runs the pipeline again after each change, and the build_runner Builder in `package:scenario_patrol_generator/builder.dart` runs it from `dart run build_runner build`; see [Generating on save, or with build_runner](https://github.com/masa-futa/scenario_patrol#generating-on-save-or-with-build_runner).
+
 ## Tests
 
 ```bash

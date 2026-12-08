@@ -16,18 +16,21 @@ import 'init.dart';
 import 'output.dart';
 import 'report.dart';
 import 'test_command.dart';
+import 'watch.dart';
 
 /// Exit codes: 0 success, 1 validation errors or a failed check, 64 usage;
 /// `test` ends with the exit code of `patrol test` once it runs.
 ///
-/// [messagesLocale] overrides `messages.locale`, and [runProcess] starts
-/// `patrol test` (for tests).
+/// [messagesLocale] overrides `messages.locale`, [runProcess] starts
+/// `patrol test`, and [watch] says how `generate --watch` stops (for
+/// tests).
 Future<int> runCli(
   List<String> args, {
   String? root,
   IOSink? out,
   IOSink? err,
   String? messagesLocale,
+  WatchOptions watch = const WatchOptions(),
   ProcessRunner runProcess = runInheritingStdio,
 }) async {
   // `scenario_patrol steps | head` closes the pipe before the output ends.
@@ -45,6 +48,7 @@ Future<int> runCli(
     out: out ?? stdout,
     err: err ?? stderr,
     messagesLocale: messagesLocale,
+    watch: watch,
   );
   // `test` prints text only: `patrol test` takes over the terminal after
   // it, so it has no `--format`.
@@ -89,8 +93,10 @@ class _CliContext {
     required this.out,
     required this.err,
     this.messagesLocale,
+    this.watch = const WatchOptions(),
   });
   final String root;
+  final WatchOptions watch;
   final String? messagesLocale;
   final IOSink out;
   final IOSink err;
@@ -181,6 +187,14 @@ class _GenerateCommand extends _ReportingCommand {
           'Write nothing; exit 1 if committed generated files differ from '
           'what the YAML would generate.',
     );
+    argParser.addFlag(
+      'watch',
+      negatable: false,
+      help:
+          'Keep running and generate again whenever a scenario, flow, the '
+          'identifier catalog, a custom step or scenario_patrol.yaml '
+          'changes. Stop with Ctrl+C.',
+    );
   }
 
   @override
@@ -191,12 +205,37 @@ class _GenerateCommand extends _ReportingCommand {
 
   @override
   Future<int> execute() async {
+    final check = argResults!.flag('check');
+    if (argResults!.flag('watch')) {
+      if (check) usageException('--watch and --check cannot be used together.');
+      // One JSON document per command does not fit a command that keeps
+      // running.
+      if (report.json) {
+        usageException('--watch prints text only; leave out --format json.');
+      }
+      return GenerateWatcher(
+        root: context.root,
+        out: context.out,
+        err: context.err,
+        options: context.watch,
+        generate: () {
+          // A reporter per run, so nothing of earlier runs is kept.
+          report = Reporter(OutputFormat.text, context.out, context.err);
+          final result = runPipeline(
+            context.root,
+            messagesLocale: context.messagesLocale,
+          );
+          final ok = reportResult(result) && _write(result) == 0;
+          return WatchRun(ok: ok, config: result.config);
+        },
+      ).run();
+    }
     final result = runPipeline(
       context.root,
       messagesLocale: context.messagesLocale,
     );
     if (!reportResult(result)) return 1;
-    return argResults!.flag('check') ? _check(result) : _write(result);
+    return check ? _check(result) : _write(result);
   }
 
   int _write(GenerationResult result) {

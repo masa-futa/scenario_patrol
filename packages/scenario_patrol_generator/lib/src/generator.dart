@@ -36,10 +36,11 @@ class GenerationResult {
   final Diagnostics diags;
 
   /// Generated test files: path relative to the root → content. Empty when
-  /// there were errors.
+  /// there were errors, except with `runPipeline(partial: true)`.
   final Map<String, String> tests;
 
-  /// Content of `lib/test_ids.g.dart`, or null when there were errors.
+  /// Content of `lib/test_ids.g.dart`, or null when there were errors
+  /// (with `partial`, errors outside scenario files).
   final String? ids;
 
   /// Number of scenario files read. A file that could not be read is not
@@ -64,7 +65,20 @@ class GenerationResult {
 /// If any error is found, nothing is emitted and every error is reported.
 ///
 /// [messagesLocale] overrides `messages.locale` (for tests).
-GenerationResult runPipeline(String root, {String? messagesLocale}) {
+///
+/// With [partial], errors that are all in scenario files still give the
+/// tests of the scenario files without errors, and the identifier
+/// constants; the result is not [GenerationResult.ok] all the same. The
+/// build_runner Builder uses it: a step that writes nothing makes
+/// build_runner delete the output it wrote before, and keeping the rest of
+/// the project's outputs is better than losing them to one typo. Errors
+/// anywhere else (the configuration, the catalog, flows, custom steps)
+/// still give nothing, as they can affect every file.
+GenerationResult runPipeline(
+  String root, {
+  String? messagesLocale,
+  bool partial = false,
+}) {
   final diags = Diagnostics();
   final config = ScenarioPatrolConfig.load(
     root,
@@ -153,6 +167,10 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
     );
   }
 
+  // Errors found so far are in shared input (the configuration, the
+  // catalog, flows, custom steps), even when a file of theirs sits among
+  // the scenarios: a partial result must not be built on them.
+  final sharedErrors = diags.hasErrors;
   final files = <ScenarioFile>[];
   // Files that could be read; one that cannot is reported and not counted.
   var read = 0;
@@ -184,7 +202,28 @@ GenerationResult runPipeline(String root, {String? messagesLocale}) {
   }
 
   if (diags.hasErrors) {
-    return GenerationResult(config, diags, const {}, null, read);
+    final inError = {
+      for (final d in diags.all)
+        if (d.severity == Severity.error) d.file,
+    };
+    if (!partial || sharedErrors || !paths.toSet().containsAll(inError)) {
+      return GenerationResult(config, diags, const {}, null, read);
+    }
+    return GenerationResult(
+      config,
+      diags,
+      {
+        for (final file in files)
+          if (!inError.contains(file.path))
+            testPathFor(config, file.path): emitTestFile(
+              file,
+              config,
+              dart.launch,
+            ),
+      },
+      emitTestIds(catalog),
+      read,
+    );
   }
   final tests = {
     for (final file in files)
@@ -294,12 +333,10 @@ FlowLibrary _loadFlows(
   return FlowLibrary.load(config, diags, msg);
 }
 
-/// Scenario files: YAML files under `paths.scenarios`, except flow files
-/// when `paths.flows` is inside it. (When `paths.scenarios` is inside
-/// `paths.flows` instead, the flows leave the scenarios out; see
-/// flowFiles.)
-/// The scenario files under `paths.scenarios`, relative to the root and
-/// sorted, without flows.
+/// Scenario files: YAML files under `paths.scenarios`, relative to the root
+/// and sorted, except flow files when `paths.flows` is inside it. (When
+/// `paths.scenarios` is inside `paths.flows` instead, the flows leave the
+/// scenarios out; see flowFiles.)
 List<String> scenarioFiles(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.scenarios));
   if (!dir.existsSync()) return const [];

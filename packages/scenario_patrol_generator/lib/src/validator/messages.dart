@@ -254,6 +254,14 @@ abstract class Messages {
   String asideNotDeleted(String path);
   String summary(int errors, int warnings);
   String generated(int tests, String idsPath);
+  String get watchStarted;
+  String watchChanged(List<String> paths);
+  String get watchKept;
+  String watchRunFailed(String reason);
+  String watchWatcherFailed(String dir, String reason);
+  String get watchStopped;
+  String builderNoScenarioSources(String dir);
+  String get builderNoScenarioSourcesHint;
   String validated(int files, {int warnings = 0});
   String get checkPassed;
   String testRunning(String command);
@@ -1004,6 +1012,26 @@ class JaMessages implements Messages {
   String generated(int tests, String idsPath) =>
       'テストファイルを $tests 個と $idsPath を生成しました。';
   @override
+  String get watchStarted => '変更を監視しています（Ctrl+C で終了）。';
+  @override
+  String watchChanged(List<String> paths) =>
+      '変更: ${_changedList(paths)}。生成し直します。';
+  @override
+  String get watchKept => 'エラーがあるため、前回生成したファイルをそのまま残しました。直して保存すると、もう一度生成します。';
+  @override
+  String watchRunFailed(String reason) => '生成できませんでした（$reason）。';
+  @override
+  String watchWatcherFailed(String dir, String reason) =>
+      '$dir の監視が止まったため（$reason）、監視を張り直して生成し直します。';
+  @override
+  String get watchStopped => '監視を終了しました。';
+  @override
+  String builderNoScenarioSources(String dir) =>
+      '$dir のシナリオが build_runner の sources に入っていないため、テストを生成していません。';
+  @override
+  String get builderNoScenarioSourcesHint =>
+      'build.yaml の targets.\$default.sources に、シナリオ・フロー・識別子カタログ・scenario_patrol.yaml・カスタムステップのパスを足してください（README の「build_runner」を参照）。';
+  @override
   String validated(int files, {int warnings = 0}) => warnings == 0
       ? '$files 個のシナリオファイルに問題はありません。'
       : '$files 個のシナリオファイルにエラーはありません（警告 $warnings 件）。';
@@ -1419,3 +1447,8 @@ class JaMessages implements Messages {
 
   static bool _groovy(String file) => file.endsWith('.gradle');
 }
+
+/// The changed files `generate --watch` names: the first three.
+String _changedList(List<String> paths) => paths.length <= 3
+    ? paths.join('、')
+    : '${paths.take(3).join('、')} ほか ${paths.length - 3} 件';

@@ -30,6 +30,17 @@ class Diagnostic {
   /// Close matches for a misspelled name.
   final List<String> suggestions;
 
+  /// The file the problem is in, relative to the project root with `/`
+  /// separators, as the pipeline names files (not URI-encoded: a span's
+  /// URL writes `bad name.yaml` as `bad%20name.yaml`). Null when unknown.
+  String? get file {
+    final url = span?.sourceUrl;
+    if (url == null) return path;
+    return url.scheme == 'file' || url.scheme.isEmpty
+        ? url.toFilePath(windows: false)
+        : url.path;
+  }
+
   String get location {
     final s = span;
     if (s == null) return path ?? '';
