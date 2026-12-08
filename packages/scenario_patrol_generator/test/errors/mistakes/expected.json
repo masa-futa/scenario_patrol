@@ -3,7 +3,7 @@
   "command": "validate",
   "ok": false,
   "summary": {
-    "errors": 73,
+    "errors": 77,
     "warnings": 5,
     "files": 6
   },
@@ -923,9 +923,59 @@
       "file": "e2e/scenarios/native.yaml",
       "line": 30,
       "column": 9,
-      "endLine": 31,
-      "endColumn": 1,
+      "endLine": 32,
+      "endColumn": 3,
       "source": "      - openUrl: \"myapp://cart\""
+    },
+    {
+      "severity": "error",
+      "message": "web の要素の指定に \"testid\" はありません。",
+      "hint": null,
+      "suggestions": [
+        "testId"
+      ],
+      "file": "e2e/scenarios/native.yaml",
+      "line": 36,
+      "column": 28,
+      "endLine": 36,
+      "endColumn": 34,
+      "source": "      - platform: { tap: { testid: coupon } }"
+    },
+    {
+      "severity": "error",
+      "message": "\"platform: tapMenu\" は macos でだけ使えます。シナリオ（またはファイル）の platforms を [macos] にしてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/native.yaml",
+      "line": 37,
+      "column": 9,
+      "endLine": 38,
+      "endColumn": 7,
+      "source": "      - platform: { tapMenu: [File] }"
+    },
+    {
+      "severity": "error",
+      "message": "\"platform: openNotifications\" は android / ios の OS の画面を操作するステップなので、platforms にある web では使えません。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/native.yaml",
+      "line": 38,
+      "column": 9,
+      "endLine": 39,
+      "endColumn": 7,
+      "source": "      - platform: openNotifications"
+    },
+    {
+      "severity": "error",
+      "message": "keys はリスト（「- 」で始まる行）で書いてください。",
+      "hint": null,
+      "suggestions": [],
+      "file": "e2e/scenarios/native.yaml",
+      "line": 39,
+      "column": 44,
+      "endLine": 39,
+      "endColumn": 52,
+      "source": "      - platform: { pressKeyCombo: { keys: Control } }"
     },
     {
       "severity": "error",

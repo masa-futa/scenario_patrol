@@ -28,3 +28,12 @@ scenarios:
       - launch
       - nativeTap: { text: OK }
       - openUrl: "myapp://cart"
+
+  - name: web platform mistakes
+    platforms: [web]
+    steps:
+      - launch
+      - platform: { tap: { testid: coupon } }
+      - platform: { tapMenu: [File] }
+      - platform: openNotifications
+      - platform: { pressKeyCombo: { keys: Control } }

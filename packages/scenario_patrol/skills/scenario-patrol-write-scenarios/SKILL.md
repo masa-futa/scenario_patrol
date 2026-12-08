@@ -152,6 +152,7 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 - `tap: Delete` when several match: narrow with `within`, `containing`, `index`, or ask for an identifier.
 - Tapping an element below the fold: `scrollTo` it first; steps do not scroll.
 - `pressBack` or an Android-only `platform:` method in a scenario that also runs on iOS: set `platforms: [android]`, put it under `onPlatform: { android: ... }`, or use `goBack`.
+- A web-only or macOS-only `platform:` method (`pressKey`, `addCookie`, `tapMenu`, ...) in a scenario for other platforms: set `platforms: [web]` or `[macos]`, or put it under that `onPlatform` key. `steps` shows which platforms each method works on.
 - A `platform:` step that changes a device setting (`disableWifi`, `enableDarkMode`, `setMockLocation`) without undoing it in `teardown`.
 - `seeEnabled` / `seeDisabled` failing with "has no enabled or disabled state": the widget does not report it to screen readers. Ask an engineer for `Semantics(enabled: ...)` in the app; do not replace the check with `see`.
 - Editing a generated `_test.dart` file instead of the YAML.
