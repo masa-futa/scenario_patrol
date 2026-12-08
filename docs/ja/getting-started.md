@@ -33,7 +33,7 @@ scenario_patrol が対応する patrol は `>=4.10.0 <6.0.0` です。端末で�
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.4.0-dev.1
+  scenario_patrol: ^1.0.0-dev.1
 ```
 
 追加したら `flutter pub get` を実行します。ジェネレーター（`scenario_patrol_generator`）は、`scenario_patrol` がちょうど対応する版を連れてくるので、自分では追加しないでください。

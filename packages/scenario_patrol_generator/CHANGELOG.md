@@ -1,4 +1,4 @@
-## Unreleased
+## 1.0.0-dev.1
 
 The YAML spec, the CLI and the Dart API are frozen for 1.0 ([#54](https://github.com/masa-futa/scenario_patrol/issues/54)): [What 1.0 freezes](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md#what-10-freezes) says what semantic versioning covers from 1.0, and [Upgrading](https://github.com/masa-futa/scenario_patrol/blob/main/docs/migration.md) lists every breaking change since 0.1 with how to migrate.
 
