@@ -247,6 +247,7 @@ A sub-flow is generated once as a Dart function and called from each caller. Cir
 Building preconditions such as "logged in" or "items in the cart" through the UI in every scenario makes scenarios long, slow and flaky. Engineers instead write presets in Dart that run before the app starts, and scenarios refer to them by name.
 
 ```yaml
+feature: Checkout
 scenarios:
   - name: buys from the cart
     given: [logged_in_user, cart_has_items]   # applied in order before launch
@@ -278,6 +279,7 @@ Future<void> loggedInUser(PresetContext ctx) async {
 A scenario sometimes needs the app started differently: against another backend, with a feature flag on, offline. The launch function (see "Launching the app") already decides how the app starts, so a scenario passes it values instead of choosing another launch method:
 
 ```yaml
+feature: Offline
 app:
   args: { flavor: staging }        # every scenario in the file
 
@@ -486,6 +488,7 @@ Native actions without an alias are called by writing the `$.platform` method na
 - Arguments use the Dart parameter names, and positional parameters are written by name too. A method with a single positional parameter takes the value directly, unless the value is a map of the method's parameter names (`{ tap: { text: Done } }` passes a selector; `{ tap: { selector: { text: Done }, timeout: 5s } }` passes both arguments)
 - Enable/disable pairs stay separate steps, as in Patrol (`enableWifi`, `disableWifi`)
 - A method of `$.platform.mobile` works on Android and iOS and is called there. A method that only `$.platform.android` or `$.platform.ios` has (`pressDoubleRecentApps`, `closeHeadsUpNotification`, ...) needs the scenario's `platforms` to be that platform alone, so that it never runs where it does not exist. A method both have with different arguments but `$.platform.mobile` lacks is called on the one platform named in `platforms`
+- Web and macOS use `$.platform.web` and `$.platform.macos` the same way ([#59](https://github.com/masa-futa/scenario_patrol/issues/59)): a scenario whose `platforms` is `[web]` or `[macos]` alone calls that automator, also for a name `$.platform.mobile` has too (`enableDarkMode`, `tap`, ...); a method only one of them has needs `platforms` to be that platform alone, and a `$.platform.mobile` method in a scenario for web or macOS is an error, as for the other native steps. Under an `onPlatform` key the key's platform decides. A `WebSelector` argument is written like a native selector: the short form is visible text, and the map form uses `WebSelector`'s fields (`role`, `label`, `placeholder`, `text`, `altText`, `title`, `testId`, `cssOrXpath`); `$.platform.macos` takes an `IOSSelector`, written as for iOS. `List<String>` arguments are YAML lists. `closePage` and `switchToPage` are not offered: their page ID only comes from methods that return it (`openNewPage`, `waitForPopup`), and YAML cannot keep a returned value. Methods Patrol marks `@experimental`, such as the foldable `setFoldPosture` and `setHingeAngle`, are not offered either (see "Open questions")
 
 ```yaml
 - platform: enableDarkMode
@@ -493,6 +496,20 @@ Native actions without an alias are called by writing the `$.platform` method na
 - platform: { tapOnNotificationByIndex: 0 }
 - platform:
     setMockLocation: { latitude: 35.68, longitude: 139.76 }
+```
+
+```yaml
+feature: Sign in
+platforms: [web]
+scenarios:
+  - name: sign in from the browser
+    steps:
+      - launch
+      - platform: { grantPermissions: { permissions: [clipboard-read] } }
+      - platform:
+          enterText: { selector: { label: Email }, text: user@example.com }
+      - platform: { tap: { role: button, text: Log in } }
+      - platform: { pressKeyCombo: { keys: [Control, a] } }
 ```
 
 | Category | Main methods in 4.12.0 |
@@ -503,6 +520,8 @@ Native actions without an alias are called by writing the `$.platform` method na
 | Camera and images | `takeCameraPhoto`, `pickImageFromGallery`, `pickMultipleImagesFromGallery` |
 | Location | `setMockLocation`, `stopMockLocation` |
 | Android only | `pressDoubleRecentApps`, `enableLocation`, `disableLocation` |
+| Web only | `enterText` / `tap` / `scrollTo` with a `WebSelector`, `grantPermissions`, `clearPermissions`, `addCookie`, `clearCookies`, `pressKey`, `pressKeyCombo`, `goBack`, `goForward`, `setClipboard`, `switchToInitialPage`, `acceptNextDialog`, `dismissNextDialog` (`enableDarkMode` / `disableDarkMode` too) |
+| macOS only (4.11+) | `tap`, `waitUntilVisible`, `tapAlertButton`, `tapMenu` |
 
 ### Recording and control flow
 
@@ -519,7 +538,7 @@ Native actions without an alias are called by writing the `$.platform` method na
 
 The steps nested in these four are validated like any other steps, at any depth, and the generated code keeps the YAML comment above each. Under an `onPlatform` key they are validated as if `platforms` were that platform alone (native steps under `android` / `ios`, Android-only steps under `android`, ...); a key for a platform the scenario's `platforms` excludes is a warning, as its steps never run. A nested step that could print a `--dart-define` value on failure runs through `hideSecrets` as at the top level, so the error `optional` logs does not show the value. `ifVisible` reads `visible` once, which looks at the current frame and never throws, so its target needs no `hideSecrets`.
 
-iOS foldable simulator actions, `$.platform.web` (added in 4.0) and `$.platform.macos` (added in 4.11) work in Patrol, but their APIs are still changing, so we will consider them after 1.0. Until then, scenarios with `web` or `macos` in `platforms` can only use Flutter actions and assertions.
+`$.platform.web` and `$.platform.macos` are called through `platform:` (see "Other native actions"). The aliased native steps (`nativeTap`, `permission`, `openUrl`, ...) stay Android and iOS only. Foldable actions are not offered while Patrol marks them experimental (see "Open questions").
 
 ## Extension: custom steps
 
@@ -1097,4 +1116,4 @@ Custom step discovery ships in v0.1 with `step` itself: the launch function alre
 
 ## Open questions
 
-- [ ] How far to support features with limited Patrol support, such as `$.platform.web` and iOS foldables
+- [x] How far to support features with limited Patrol support, such as `$.platform.web` and iOS foldables. Checked against patrol 4.10.0, 4.11.0, 4.12.0, 5.0.0-dev.1 and 5.0.0-dev.2 ([#59](https://github.com/masa-futa/scenario_patrol/issues/59)): the `WebAutomator` interface has kept its methods and arguments since 4.10 (4.12 added `takeNativeScreenshot`, 5.0.0-dev.1 `getNativeViews`, which returns a value), and `MacOSAutomator` has not changed since it came in 4.11 (5.0.0-dev.1 makes `tap` honour `instance`, a change in behaviour only). Neither is marked experimental, so `platform:` offers both. Foldables (`$.platform.mobile.setFoldPosture`, `$.platform.ios.setHingeAngle`, `$.platform.android.setFoldPosture` / `resetFoldPosture`, all from 4.11) are still `@experimental` in 5.0.0-dev.2 and are left out, like every experimental method; they appear on their own once a patrol release drops the annotation, and should be looked at again then, or at the latest with patrol 5.0.0. The experimental `$.platform.windows` of 5.0 waits for `windows` in `platforms`
