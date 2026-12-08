@@ -249,6 +249,7 @@ final c = ValueKey<String>('home_menu');
       write('lib/a.dart', '''
 var _id = 'x';
 final a = Key(_id);
+void change(String id) => _id = id;
 ''');
       write('lib/b.dart', "const _id = 'home_title';\n");
       var (_, doc) = await _json(['ids', '--check'], dir.path);
@@ -345,6 +346,7 @@ final a = Key(title);
         expect(
           await check('''
 final a = Key.new('home_title');
+const c = Key.new('home_title');
 const b = ValueKey<String>.new('home_menu');
 '''),
           {'home_title': 'used', 'home_menu': 'used'},
@@ -418,6 +420,495 @@ import 'a.dart' as data show id;
 final k = Key(data.id);
 '''),
           {'home_title': 'used', 'home_menu': 'unused'},
+        );
+      });
+    });
+
+    // Each improvement of #82 comes with the case next to it that must
+    // stay "could not check".
+    group('followed further (#82):', () {
+      Future<Map<String, Object?>> check(String code) async {
+        write('lib/main.dart', code);
+        final (_, doc) = await _json(['ids', '--check'], dir.path);
+        return _usage(doc);
+      }
+
+      test('a type alias stands for its type', () async {
+        expect(
+          await check('''
+typedef Count = int;
+Widget a(Count n) => SizedBox(key: ValueKey(n));
+const b = ValueKey<Count>(1);
+'''),
+          {'home_title': 'unused', 'home_menu': 'unused'},
+        );
+        // An alias of String, or of an alias of String, may be any text;
+        // an alias of Object makes `ValueKey<Id>` another type.
+        expect(
+          await check('''
+typedef ScreenId = String;
+typedef Id = ScreenId;
+typedef Any = Object;
+Widget a(Id id) => SizedBox(key: ValueKey(id));
+const b = ValueKey<Any>('home_menu');
+const c = ValueKey<ScreenId>('home_title');
+'''),
+          {'home_title': 'used', 'home_menu': 'unknown'},
+        );
+      });
+
+      test('an enum value is not a string', () async {
+        expect(
+          await check('''
+enum Screen { home, menu }
+final a = ValueKey(Screen.home);
+'''),
+          {'home_title': 'unused', 'home_menu': 'unused'},
+        );
+        // A static getter of a class may be any text.
+        expect(
+          await check('''
+class Screen { static String get home => readId(); }
+final a = ValueKey(Screen.home);
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+      });
+
+      test('a name exported by another file is followed', () async {
+        write('lib/consts.dart', '''
+const title = 'home_title';
+const menu = 'home_menu';
+''');
+        write('lib/ids.dart', '''
+export 'consts.dart' hide menu;
+part 'ids_part.dart';
+''');
+        write('lib/ids_part.dart', '''
+part of 'ids.dart';
+const other = 'home_menu';
+''');
+        expect(
+          await check('''
+import 'ids.dart';
+final a = Key(title);
+'''),
+          {'home_title': 'used', 'home_menu': 'unused'},
+        );
+        // Hidden by the export, or exported from a file that was not read
+        // by a conditional export: not known.
+        expect(
+          await check('''
+import 'ids.dart';
+final a = Key(menu);
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        write(
+          'lib/ids.dart',
+          "export 'consts.dart' if (dart.library.io) 'package:x/ids.dart';\n",
+        );
+        expect(
+          await check('''
+import 'ids.dart';
+final a = Key(title);
+'''),
+          {'home_title': 'used', 'home_menu': 'unknown'},
+        );
+        // A part's declarations come with its library.
+        write('lib/ids.dart', "part 'ids_part.dart';\n");
+        expect(
+          await check('''
+import 'ids.dart';
+final a = Key(other);
+'''),
+          {'home_title': 'unused', 'home_menu': 'used'},
+        );
+      });
+
+      test(
+        'pattern and catch variables of a type that is not a string',
+        () async {
+          expect(
+            await check('''
+const id = 'home_title';
+Widget a(Object v) => switch (v) {
+  final int id when id > 0 => SizedBox(key: ValueKey(id)),
+  (final int id, _) => SizedBox(key: ValueKey(id)),
+  _ => SizedBox(key: ValueKey(id)),
+};
+Widget b(Object v) {
+  if (v case final int id) return SizedBox(key: ValueKey(id));
+  final (int n, _) = (1, 2);
+  try {
+    return SizedBox(key: ValueKey(n));
+  } on Exception catch (id, stack) {
+    return Column(children: [
+      SizedBox(key: ValueKey(id)),
+      SizedBox(key: ValueKey(stack)),
+    ]);
+  }
+}
+'''),
+            {'home_title': 'used', 'home_menu': 'unused'},
+          );
+          // A string, a value without a type, or anything thrown: any text.
+          // A shared `switch` body that not every case declares it in is
+          // any text too, and the `else` of an `if case` sees the constant.
+          expect(
+            await check('''
+const menu = 'home_menu';
+Widget a(Object v) {
+  switch (v) {
+    case final String s:
+      return SizedBox(key: ValueKey(s));
+    case (final int menu, _):
+    case (_, final String menu):
+      return SizedBox(key: ValueKey(menu));
+  }
+  if (v case final int menu) {
+    return SizedBox(key: ValueKey(menu));
+  } else {
+    return SizedBox(key: ValueKey(menu));
+  }
+}
+'''),
+            {'home_title': 'unknown', 'home_menu': 'used'},
+          );
+          expect(
+            await check('''
+Widget a(Object v) {
+  try {
+    return const SizedBox();
+  } catch (e) {
+    return SizedBox(key: ValueKey(e));
+  }
+}
+'''),
+            {'home_title': 'unknown', 'home_menu': 'unknown'},
+          );
+          // The pattern variable hides a local of the same name around it.
+          expect(
+            await check('''
+Widget a(Object v) {
+  final int id = 1;
+  return switch (v) {
+    final String id => SizedBox(key: Key(id)),
+    _ => SizedBox(key: ValueKey(id)),
+  };
+}
+'''),
+            {'home_title': 'unknown', 'home_menu': 'unknown'},
+          );
+        },
+      );
+
+      test('a final field with a value, reached through an object', () async {
+        expect(
+          await check('''
+class Ids {
+  final title = 'home_title';
+  final int count = 1;
+}
+Widget a(Ids ids) => Column(children: [
+  SizedBox(key: Key(ids.title)),
+  SizedBox(key: ValueKey(ids.count)),
+]);
+'''),
+          {'home_title': 'used', 'home_menu': 'unused'},
+        );
+        // A subclass may override it, a field that is not final may
+        // change, and a class of another package is not known.
+        expect(
+          await check('''
+class Ids { final title = 'home_title'; }
+class Other extends Ids { @override String get title => readId(); }
+Widget a(Ids ids) => SizedBox(key: Key(ids.title));
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        expect(
+          await check('''
+class Ids {
+  final title = 'other';
+  Widget build() => SizedBox(key: Key(title));
+}
+class Other extends Ids { @override String get title => readId(); }
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        expect(
+          await check('''
+class Ids { String title = 'home_title'; }
+Widget a(Ids ids) => SizedBox(key: Key(ids.title));
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        expect(
+          await check('''
+Widget a(Product p) => SizedBox(key: Key(p.title));
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+      });
+
+      test('a class outside the app\'s lib is not followed', () async {
+        write('packages/ui/lib/ids.dart', '''
+class Ids { final title = 'home_title'; }
+Widget a(Ids ids) => SizedBox(key: Key(ids.title));
+''');
+        final (_, doc) = await _json([
+          'ids',
+          '--check',
+          '--dir',
+          'packages/ui/lib',
+        ], dir.path);
+        // Another package may extend Ids.
+        expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
+      });
+
+      test('the key type from the declared type', () async {
+        expect(
+          await check('''
+final ValueKey<Object> a = ValueKey('home_title');
+final ValueKey c = ValueKey('home_title');
+ValueKey<String?> b(bool f) => f ? ValueKey('home_menu') : (ValueKey('home_menu'));
+'''),
+          {'home_title': 'unused', 'home_menu': 'unused'},
+        );
+        // `Key`, a type that does not fix the type argument, and an
+        // `async` function's return type leave it a `ValueKey<String>`.
+        expect(
+          await check('''
+final ValueKey<Object> a = Key('home_title');
+final LocalKey b = ValueKey('home_menu');
+Future<ValueKey<Object>> c() async => ValueKey('home_menu');
+'''),
+          {'home_title': 'used', 'home_menu': 'used'},
+        );
+      });
+
+      test('a getter of the class hides a constant of the same name', () async {
+        // Members declared in the class come before the library's names;
+        // the value of a getter is not known.
+        expect(
+          await check('''
+const title = 'other';
+class A extends StatelessWidget {
+  String get title => readId();
+  Widget build(BuildContext context) => SizedBox(key: Key(title));
+}
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        // A conditional import is any of its files; `hide` leaves one out.
+        write('lib/a.dart', "const id = 'home_title';\n");
+        write('lib/b.dart', "const id = 'home_menu';\n");
+        expect(
+          await check('''
+import 'a.dart' if (dart.library.io) 'b.dart';
+final k = Key(id);
+'''),
+          {'home_title': 'used', 'home_menu': 'used'},
+        );
+        expect(
+          await check('''
+import 'a.dart' hide id;
+import 'b.dart';
+final k = Key(id);
+'''),
+          {'home_title': 'unused', 'home_menu': 'used'},
+        );
+      });
+
+      test('a var that is never assigned keeps its value', () async {
+        expect(
+          await check('''
+var _title = 'home_title';
+class Ids {
+  static var _menu = 'other';
+  Widget a() => SizedBox(key: Key(_menu));
+}
+Widget a() {
+  var menu = 'other';
+  return Column(children: [
+    SizedBox(key: Key(_title)),
+    SizedBox(key: Key(menu)),
+  ]);
+}
+'''),
+          {'home_title': 'used', 'home_menu': 'unused'},
+        );
+        // Assigned anywhere in its scope (in a closure, with `+=`, `++` or
+        // a pattern), or public, it is not known.
+        for (final code in [
+          '''
+Widget a() {
+  var title = 'home_';
+  void change() => title = readId();
+  return SizedBox(key: Key(title));
+}
+''',
+          '''
+Widget a() {
+  var title = 'home_';
+  title += readId();
+  return SizedBox(key: Key(title));
+}
+''',
+          '''
+var _title = 'home_';
+Widget a() => SizedBox(key: Key(_title));
+void change() => _title = readId();
+''',
+          '''
+Widget a() {
+  var title = 'home_';
+  (title, _) = (readId(), 1);
+  return SizedBox(key: Key(title));
+}
+''',
+          '''
+var title = 'home_';
+final k = Key(title);
+''',
+          '''
+class Ids {
+  static var _title = 'home_';
+  static void change() => _title = readId();
+  Widget a() => SizedBox(key: Key(_title));
+}
+''',
+        ]) {
+          expect(await check(code), {
+            'home_title': 'unknown',
+            'home_menu': 'unknown',
+          }, reason: code);
+        }
+      });
+
+      test('a wrapper widget takes its identifier from its callers', () async {
+        write('lib/button.dart', '''
+class AppButton extends StatelessWidget {
+  const AppButton({super.key, required this.testId, this.label = 'menu'});
+  final String testId;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    SizedBox(key: Key(testId)),
+    SizedBox(key: ValueKey('home_\$label')),
+  ]);
+}
+
+class Tile extends StatefulWidget {
+  const Tile(this.id, {super.key});
+  final String id;
+  @override
+  State<Tile> createState() => _TileState();
+}
+
+class _TileState extends State<Tile> {
+  @override
+  Widget build(BuildContext context) => SizedBox(key: Key(widget.id));
+}
+''');
+        expect(
+          await check('''
+import 'button.dart';
+final a = AppButton(testId: 'home_title');
+final b = const Tile('other');
+'''),
+          {'home_title': 'used', 'home_menu': 'used'},
+        );
+        // A caller that passes a value built at run time, or a tear-off of
+        // the constructor, leaves it unknown (the other key gives
+        // `home_x`).
+        expect(
+          await check('''
+import 'button.dart';
+final a = AppButton(testId: 'other', label: 'x');
+final b = Tile(readId());
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        expect(
+          await check('''
+import 'button.dart';
+final a = AppButton(testId: 'other', label: 'x');
+final b = ['x'].map(Tile.new);
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        // A subclass can call the constructor with `super`.
+        expect(
+          await check('''
+import 'button.dart';
+final a = AppButton(testId: 'other', label: 'x');
+final b = Tile('other');
+class Big extends Tile { const Big() : super('x'); }
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        // A named constructor, through an import prefix; a tear-off with
+        // type arguments.
+        write('lib/chip.dart', '''
+class AppChip extends StatelessWidget {
+  const AppChip.small(this.id, {super.key});
+  final String id;
+  @override
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+''');
+        expect(
+          await check('''
+import 'button.dart';
+import 'chip.dart' as ui;
+final a = AppButton(testId: 'other', label: 'x');
+final b = Tile('other');
+const c = ui.AppChip.small('home_title');
+final d = ui.AppChip.small('home_menu');
+'''),
+          {'home_title': 'used', 'home_menu': 'used'},
+        );
+        File(p.join(dir.path, 'lib', 'chip.dart')).deleteSync();
+        expect(
+          await check('''
+import 'button.dart';
+final a = AppButton(testId: 'other', label: 'x');
+final b = Tile('other');
+final c = ['x'].map(Tile<int>.new);
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        // Never called: nothing tells its value.
+        expect(
+          await check('''
+import 'button.dart';
+final a = AppButton(testId: 'other', label: 'x');
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        // A factory that redirects to the constructor passes on what it is
+        // given.
+        write('lib/chip.dart', '''
+class AppChip extends StatelessWidget {
+  const AppChip(this.id, {super.key});
+  const factory AppChip.make(String id) = AppChip;
+  final String id;
+  @override
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+''');
+        expect(
+          await check('''
+import 'button.dart';
+import 'chip.dart';
+final a = AppButton(testId: 'other', label: 'x');
+final b = Tile('other');
+final c = AppChip('other');
+final d = AppChip.make('home_title');
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
         );
       });
     });
