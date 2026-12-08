@@ -7,7 +7,7 @@ description: Write, fix and review scenario_patrol YAML scenarios (Patrol E2E te
 
 scenario_patrol turns YAML scenarios into Patrol tests. People who are not engineers write the YAML; engineers provide identifiers, custom steps, presets and the launch function. Your job here is the YAML. Generated Dart under the output directory (`patrol_test/generated/` by default) is never edited by hand: change the YAML and generate again.
 
-This skill describes the scenario_patrol version it ships with: 0.4.0-dev.1. Features marked *(0.3.0-dev.1+)* are not in 0.2.x, and those marked *(0.4.0-dev.1+)* are not in 0.3.x: check the `scenario_patrol` version in `pubspec.lock`, and do not use them with an older one (its `validate` reports unknown steps and keys as errors, and an unknown command fails). If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
+This skill describes the scenario_patrol version it ships with: 0.4.0-dev.1. Features marked *(0.3.0-dev.1+)* are not in 0.2.x, those marked *(0.4.0-dev.1+)* are not in 0.3.x, and those marked *(1.0+)* are not in 0.4.x (before 1.0, `notSee` did not wait, and `waitUntilGone` was called `waitGone`): check the `scenario_patrol` version in `pubspec.lock`, and do not use them with an older one (its `validate` reports unknown steps and keys as errors, and an unknown command fails). If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
 
 ## Before you write
 
@@ -108,16 +108,16 @@ Visible text is what the screen shows, never what was typed into a field. To typ
 | --- | --- |
 | Start | `launch` |
 | Touch and type | `tap`, `longPress`, `enterText: { target, text, hideKeyboard? }`, `clear`, `scrollTo`, `swipe: { target, direction, distance? }`, `pullToRefresh` |
-| Check | `see` (waits; the usual check), `notSee` (now, no wait), `waitGone` (waits until gone), `seeText: { target, text }` (exact text of one element, e.g. a field), `seeCount: { target, count }` (now), `seeEnabled` / `seeDisabled` *(0.3.0-dev.1+)* (waits until the element appears and is usable / greyed out) |
+| Check | `see` (waits until it appears; the usual check), `notSee` *(1.0+: waits until it is gone)*, `seeText: { target, text }` (exact text of one element, e.g. a field), `seeCount: { target, count }` (now), `seeEnabled` / `seeDisabled` *(0.3.0-dev.1+)* (waits until the element appears and is usable / greyed out) |
 | Navigate | `goBack` (in-app back, iOS and Android), `pressHome`, `pressBack` (Android only), `openUrl` |
 | OS | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText: { target, text }`, `platform: <method>` or `platform: { <method>: { args } }` |
 | Record | `screenshot: <name>`, `log: <text>` |
 | Repeat and branch *(0.3.0-dev.1+)* | `repeat: { times, steps }`, `ifVisible: { target, then, else? }` (checks now, no wait), `onPlatform: { android: [...], ios: [...] }`, `optional: [...]` (steps allowed to fail) |
 | Reuse *(0.3.0-dev.1+)* | `include: <flow>` or `include: { flow, <param>: <value> }` (see below) |
 | Custom | `step: <name>` or `step: { name, <arg>: <value> }` |
-| Engineer-only waits | `waitUntilVisible`, `waitUntilExists`, `pumpAndSettle`, `pump`: use `see` for checks |
+| Engineer-only waits | `waitUntilVisible`, `waitUntilExists`, `waitUntilGone` *(1.0+)*, `pumpAndSettle`, `pump`: use `see` and `notSee` for checks |
 
-Waiting: steps wait for their element (10 s by default). Give one step more time with `timeout: 30s` (`see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitGone`, `nativeTap`, `nativeEnterText`) or `visibleTimeout: 30s` (`tap`, `longPress`, `enterText`, `clear`), or a whole file with `config`. There is no fixed-time sleep; wait for what should happen.
+Waiting: steps wait for their element (10 s by default). Give one step more time with `timeout: 30s` (`see`, `notSee`, `seeText`, `seeEnabled`, `seeDisabled`, `nativeTap`, `nativeEnterText`) or `visibleTimeout: 30s` (`tap`, `longPress`, `enterText`, `clear`), or a whole file with `config`. There is no fixed-time sleep; wait for what should happen.
 
 Prefer plain steps to `repeat` / `ifVisible` / `optional`: a scenario that checks a fixed result is easier to trust. Use `ifVisible` and `optional` only for what the test cannot control (a one-time tutorial, a promotion banner), and wait for the screen first, since `ifVisible` does not wait. Under an `onPlatform` key, steps are checked as if `platforms` were that platform alone, so Android-only steps can go under `android`.
 
@@ -148,7 +148,7 @@ Use identifiers from the catalog freely. Use only the custom steps and presets t
 ## Common mistakes
 
 - `see: user@example.com` to check a text field: use `seeText` with the field's identifier.
-- `notSee` for something that disappears after loading or saving: use `waitGone`.
+- `waitGone`: it is `waitUntilGone` from 1.0, and checks that something disappeared are written with `notSee`, which waits.
 - `tap: Delete` when several match: narrow with `within`, `containing`, `index`, or ask for an identifier.
 - Tapping an element below the fold: `scrollTo` it first; steps do not scroll.
 - `pressBack` or an Android-only `platform:` method in a scenario that also runs on iOS: set `platforms: [android]`, put it under `onPlatform: { android: ... }`, or use `goBack`.

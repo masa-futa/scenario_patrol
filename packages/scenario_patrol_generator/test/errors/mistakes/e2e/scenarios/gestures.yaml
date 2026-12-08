@@ -19,3 +19,4 @@ scenarios:
       - screenshot: "${env.API_TOKEN}"
       - enterText: { target: Email, text: user@example.com }
       - clear: { textContains: Search, within: { id: login_submit } }
+      - waitGone: Loading

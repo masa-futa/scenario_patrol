@@ -40,10 +40,10 @@ dev_dependencies:
 
 ## 最初のファイルを作る
 
-Flutter プロジェクトのルートで `init` を1回実行します。テンプレートとメッセージは日本語になります。英語にするときは `--locale en` を付けます。
+Flutter プロジェクトのルートで `init` を1回実行します。日本語のテンプレートとメッセージにするには `--locale ja` を付けます（付けないと英語になります）。
 
 ```bash
-dart run scenario_patrol init   # 英語にするときは --locale en を付ける
+dart run scenario_patrol init --locale ja   # 付けないと英語になる
 ```
 
 `init` は次のファイルを作ります。すでにあるファイルには手を付けません。
@@ -60,33 +60,19 @@ dart run scenario_patrol init   # 英語にするときは --locale en を付け
 
 ## 起動関数を書く
 
-生成されたテストは、`patrol_test/launch.dart` の起動関数を呼んでアプリを起動します。`main()` と同じ初期化（Firebase、依存性の注入など）を行ってから、アプリを表示してください。`app.locale` の言語（`ctx.locale`）はアプリに渡します。渡し方はアプリしだいで、この例では `MaterialApp.locale` につながる `locale` 引数で渡しています。アプリを `ctx.wrap` で包むと、プリセットがテスト用の部品を差し込めます。`main()` を初期化と `runApp` に分けておくと、どちらからも同じコードを呼べます。テンプレートの `throw UnimplementedError(...)` を、次のように書き換えます。
+生成されたテストは、`patrol_test/launch.dart` の起動関数を呼んでアプリを起動します。`main()` と同じ初期化（Firebase、依存性の注入など）を行ってから、アプリを表示してください。`app.locale` の言語（`ctx.locale`。Flutter の `Locale`）はアプリに渡します。渡し方はアプリしだいで、この例では `MaterialApp.locale` につながる `locale` 引数で渡しています。アプリを `ctx.wrap` で包むと、プリセットがテスト用の部品を差し込めます。`main()` を初期化と `runApp` に分けておくと、どちらからも同じコードを呼べます。テンプレートの `throw UnimplementedError(...)` を、次のように書き換えます。
 
 ```dart
 // patrol_test/launch.dart
-import 'package:flutter/widgets.dart';               // Locale
 import 'package:patrol/patrol.dart';
-import 'package:scenario_patrol/annotations.dart';
-import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 import 'package:my_app/main.dart';                   // bootstrap と MyApp。my_app はアプリのパッケージ名にする
 
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // main() と共通の初期化
-  final locale = appLocale(ctx.locale);                 // app.locale（ja、en_US、zh-Hant-TW など）
-  await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap がプリセットを当てる
-}
-
-/// `app.locale`（`ja`、`en_US`、`zh-Hant-TW` など）を [Locale] にする。設定していなければ null。
-Locale? appLocale(String? tag) {
-  if (tag == null) return null;
-  final parts = tag.split(RegExp('[-_]'));
-  final subtags = parts.skip(1);
-  return Locale.fromSubtags(
-    languageCode: parts.first,
-    scriptCode: subtags.where((s) => s.length == 4).firstOrNull,  // Hant
-    countryCode: subtags.where((s) => s.length != 4).firstOrNull, // TW, US, 419
-  );
+  // ctx.locale は app.locale（ja、en-US、zh-Hant-TW など）の Locale。設定していなければ null
+  await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: ctx.locale)));   // ctx.wrap がプリセットを当てる
 }
 
 // lib/main.dart

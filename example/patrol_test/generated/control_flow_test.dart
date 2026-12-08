@@ -43,7 +43,7 @@ void main() {
       // control_flow.yaml:15  ifVisible: { target: home_greeting, then: [{ notSee: login_submit }], else: [{ see: login_submit }] }
       if ($(#home_greeting).visible) {
         // control_flow.yaml:18  notSee: login_submit
-        expect($(#login_submit), findsNothing);
+        await expectGone($(#login_submit));
       } else {
         // control_flow.yaml:20  see: login_submit
         await expectVisible($(#login_submit));

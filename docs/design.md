@@ -268,7 +268,7 @@ Future<void> loggedInUser(PresetContext ctx) async {
 ```
 
 - `given` can be set per file (all scenarios) and per scenario, as a name or a list of names. Unknown names are validation errors with close matches suggested
-- A preset is `Future<void> name(PresetContext ctx)`, annotated with `@ScenarioPreset('snake_case_name', description: ...)`. `PresetContext` offers `wrapApp` and `locale`. Presets are discovered and validated the same way as custom steps (annotations collected with `package:analyzer`), and listed by the `steps` command and in the JSON Schema
+- A preset is `Future<void> name(PresetContext ctx)`, annotated with `@ScenarioPreset('snake_case_name', description: ...)`. `PresetContext` offers `wrapApp`, `locale` and `args`. Presets are discovered and validated the same way as custom steps (annotations collected with `package:analyzer`), and listed by the `steps` command and in the JSON Schema
 - Order of execution: `given` (file, then scenario) → `background` → `steps`, so a preset always runs before `launch`. Files that use `given` can still put `launch` in `background`
 - In a file that uses presets, each test defines a `launchContext()` function, which `launch` (in `background`, `steps` or `teardown`) calls for its `LaunchContext`. A scenario with presets returns the one its presets registered wrappers on; a scenario without returns a new one each time, as `launch` does elsewhere. Files without presets generate the same code as before
 - Wrappers registered with `ctx.wrapApp` are applied by `ctx.wrap(...)` in the launch function. Right after each launch, generated code calls `expectWrapped()`, which fails the scenario if a preset registered a wrapper but `ctx.wrap(...)` was not called during that launch, instead of running without the preset's fakes. It checks that `wrap` was called, not that the widget it returned is the one started; wrappers the launch function registers itself are not checked
@@ -444,13 +444,13 @@ There are three kinds of steps. Flutter actions use Patrol's method names; asser
 | YAML | Description | Generated code | Stage |
 | --- | --- | --- | --- |
 | `see: T` | Is visible (waits until visible, then asserts) | `await expectVisible(T)` (runtime helper) | MVP |
-| `notSee: T` | Does not exist | `expect(T, findsNothing)` | MVP |
+| `notSee: T` | Does not exist (waits until gone, then asserts; fails after `timeout`, `existsTimeout` by default). Before 1.0 it checked once without waiting, which failed on elements that go away after loading or saving | `await expectGone(T)` (runtime helper: `waitUntilGone`, then `expect(T, findsNothing)`; passes at once, without pumping, when nothing is found) | MVP (waits from 1.0) |
 | `seeCount: { target, count }` | Exactly this many now (does not wait) | `expect(T, findsNWidgets(count))`; with `containing`, `distinctMatches(T)` so that an element holding several matches counts once | v0.2 |
 | `seeText: { target, text }` | Element's text matches (waits until visible). The text is read from the first match: a `Text`, `RichText` or text field, or else the first of those inside it, such as a button's label | `await expectText(T, text)` (runtime helper) | v0.2 |
 | `seeEnabled: T` / `seeDisabled: T` | Element is enabled / disabled, read from its semantics (waits until visible and in that state) | `await expectEnabled(T)` / `await expectDisabled(T)` (runtime helpers) | v0.3 |
 | `waitUntilVisible: T` | Wait until visible (for engineers) | `await T.waitUntilVisible(timeout: ...)` | MVP |
 | `waitUntilExists: T` | Wait until present, even off screen (for engineers) | `await T.waitUntilExists(timeout: ...)` | v0.2 |
-| `waitGone: T` | Wait until gone (our own name); fails after `timeout`, `existsTimeout` by default | `await waitUntilGone(T)` (runtime helper that pumps until `findsNothing`) | v0.2 |
+| `waitUntilGone: T` | Wait until gone (for engineers; our own name, after `waitUntilVisible` and `waitUntilExists`). Fails after `timeout`, `existsTimeout` by default. Called `waitGone` before 1.0; validation answers `waitGone` with the new name | `await waitUntilGone(T)` (runtime helper that pumps until `findsNothing`) | v0.2 (renamed in 1.0) |
 | `pumpAndSettle` | Wait until the screen settles (for engineers) | `await $.pumpAndSettle()` | MVP |
 | `pump: 500ms` | Advance a fixed time, for never-ending animations (for engineers) | `await $.pump(const Duration(milliseconds: 500))` | v0.2 |
 
@@ -549,7 +549,7 @@ Processing that built-in steps cannot express well is written by engineers as Da
 ```dart
 // patrol_test/steps/cart_steps.dart
 import 'package:patrol/patrol.dart';
-import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 
 @ScenarioStep('add_to_cart', description: 'Adds the given product to the cart from the product list')
 Future<void> addToCart(
@@ -626,7 +626,7 @@ commit:                             # whether generated files are committed
 
 app:
   launch: function                  # function (default): @ScenarioLaunch function / widget / main
-  locale: ja                        # app locale during tests (passed as ctx.locale)
+  locale: ja                        # app locale during tests, a language tag (passed as ctx.locale, a Locale)
   # only for the widget method
   # import: package:my_app/main.dart
   # widget: const MyApp()
@@ -636,7 +636,7 @@ config:                             # PatrolTesterConfig for every file (same ke
   settlePolicy: trySettle
 
 messages:
-  locale: ja                        # language of validation messages and schema descriptions (ja, the default / en)
+  locale: en                        # language of validation messages and schema descriptions (en, the default / ja)
 ```
 
 There is no timeout setting of our own: timeouts are always `PatrolTesterConfig` values under Patrol's names. A file's `config` overrides the project's `config` key by key, and a step's named parameters (`visibleTimeout`, ...) override both. `app.locale` (the app's language during tests) and `messages.locale` (the language of validation messages) are separate settings.
@@ -668,7 +668,7 @@ Future<void> main() async {
 }
 ```
 
-- `LaunchContext` carries the wrappers registered by presets (`wrap`), the locale (`locale`) and scenario arguments (`args`, from the file's and scenario's `app.args`; see "Launch arguments (app)")
+- `LaunchContext` carries the wrappers registered by presets (`wrap`), the locale (`locale`, a Flutter `Locale` read from the language tag in `app.locale`, such as `ja`, `en-US` or `zh-Hant-TW`; validation rejects anything else) and scenario arguments (`args`, from the file's and scenario's `app.args`; see "Launch arguments (app)")
 - A project has exactly one launch function, discovered like custom steps (`package:analyzer`, in the same directories). None, or more than one, is a validation error
 - Flavors and backends are switched inside the launch function by reading `--dart-define` values (for the whole run) or `ctx.args` (per file or scenario)
 
@@ -696,7 +696,7 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 
 | Command | Description |
 | --- | --- |
-| `init` | Create the config file, directories, a sample scenario, the identifier catalog, the launch function template and VS Code settings for completion (`--locale en` for English templates and messages) |
+| `init` | Create the config file, directories, a sample scenario, the identifier catalog, the launch function template and VS Code settings for completion (`--locale ja` for Japanese templates and messages) |
 | `generate` | Validate the YAML and generate test code, identifier constants and the JSON Schema (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
 | `validate` | Validate only, without generating (for PR CI; exits 1 on errors) |
 | `steps` | List available steps (built-in and custom) with descriptions |
@@ -837,7 +837,7 @@ e2e/scenarios/login.yaml:18:14 error
 - Always give the file, line and column, what is wrong, and how to fix it
 - Suggest similar names by edit distance
 - Do not stop at the first error; report every error in the file at once
-- Messages exist in English and Japanese, selected by `messages.locale` (`ja` by default). Problems in `scenario_patrol.yaml` itself are reported in that language too, when the file can be read far enough to find it. `init --locale en` writes English templates and `messages.locale: en`
+- Messages exist in English and Japanese, selected by `messages.locale` (`en` by default; `ja` until 1.0). Problems in `scenario_patrol.yaml` itself are reported in that language too, when the file can be read far enough to find it. `init` writes English templates and `messages.locale: en`, and `init --locale ja` Japanese ones and `messages.locale: ja`
 - `--format json` produces machine-readable output for CI, such as PR comments (see [JSON output](#json-output))
 
 ### JSON output
@@ -916,7 +916,7 @@ Generated code puts one thing first: an engineer can read it and follow a failin
 - A header with the source path, the generator version, a hash of the source YAML and a "do not edit" notice
 - `feature` becomes a `group`; each scenario becomes a `patrolTest`
 - Before each step, a comment with the source YAML line number and content, so a failure leads back to the YAML
-- Long sequences (permission dialog checks, `waitGone`, ...) call runtime helpers shipped with the package, keeping generated code short
+- Long sequences (permission dialog checks, `notSee`, ...) call runtime helpers shipped with the package, keeping generated code short
 - Format with `package:dart_style` before writing
 - No lint warnings under the project's `analysis_options.yaml` (an `ignore_for_file` header where needed)
 - The same YAML always produces the same code (no ordering or timestamp differences), so `generate --check` works for projects that commit generated files
@@ -1033,7 +1033,7 @@ The runtime part (depends on Flutter and Patrol) and the generator (pure Dart) a
 
 | Package | Contents | Main dependencies | Added to |
 | --- | --- | --- | --- |
-| `scenario_patrol` | `@ScenarioStep` / `@ScenarioPreset` / `@ScenarioLaunch` annotations, `LaunchContext`, runtime helpers, and the `scenario_patrol` executable that forwards to the generator | `patrol`, `flutter_test`, `scenario_patrol_generator` | `dev_dependencies` |
+| `scenario_patrol` | `@ScenarioStep` / `@ScenarioPreset` / `@ScenarioLaunch` annotations and `LaunchContext` / `PresetContext` (`scenario_patrol.dart`, also `annotations.dart` for the annotations alone), runtime helpers for generated code (`runtime.dart`), and the `scenario_patrol` executable that forwards to the generator | `patrol`, `flutter_test`, `scenario_patrol_generator` | `dev_dependencies` |
 | `scenario_patrol_generator` | Parsing, validation, code generation, JSON Schema, CLI, Builder | `yaml`, `analyzer`, `dart_style`, `args`, `build`, `watcher` | Pulled in by `scenario_patrol` |
 
 ### Repository layout
@@ -1043,7 +1043,7 @@ scenario_patrol/                       # a Dart pub workspace
 ├── packages/
 │   ├── scenario_patrol/
 │   │   ├── bin/scenario_patrol.dart   # `dart run scenario_patrol`, forwards to the generator
-│   │   └── lib/ (annotations.dart, runtime.dart)
+│   │   └── lib/ (scenario_patrol.dart, annotations.dart, runtime.dart)
 │   └── scenario_patrol_generator/
 │       ├── bin/scenario_patrol.dart   # CLI entry point
 │       ├── test/fixtures/             # snapshot projects: YAML and the expected Dart side by side
@@ -1100,10 +1100,32 @@ The compatibility tests are the `.github/workflows/patrol-compat.yaml` workflow.
 
 - Publish from a verified publisher
 - README and API docs in English; Japanese guides on a docs site or in articles
-- Start at 0.x and release 1.0 once the YAML spec is stable. Breaking YAML changes in 0.x always come with a CHANGELOG entry and migration steps
+- Start at 0.x and release 1.0 once the YAML spec is stable. Breaking YAML changes in 0.x always come with a CHANGELOG entry and migration steps, collected in [Upgrading](migration.md)
 - A Patrol / patrol_cli compatibility table in the README, in the same format as Patrol's own
 - Aim for full pub.dev points (documentation, example, static analysis)
 - Topics: `testing`, `patrol`, `e2e`, `integration-test`, `code-generation`
+
+### What 1.0 freezes
+
+From 1.0, the packages follow semantic versioning: a change that can make a valid project fail, or change what it does, needs a new major version ([#54](https://github.com/masa-futa/scenario_patrol/issues/54)). What that covers:
+
+| | Covered | Not covered |
+| --- | --- | --- |
+| YAML | The keys and their meaning in scenario files, flow files, the identifier catalog and `scenario_patrol.yaml`; built-in step names and arguments; selectors and the short form; `${name}`, `${env.NAME}` and `${example.column}` | `platform:` methods and their arguments, and the Patrol parameter names that steps accept (`settlePolicy`, `visibleTimeout`, ...): they follow the resolved patrol version, so a patrol release can change them |
+| CLI | Commands, options and exit codes; `--format json` with `"version": 1`, whose rules are in "JSON output" | The wording of text output, messages and hints, and new warnings, which never change the exit code |
+| Dart | `package:scenario_patrol/scenario_patrol.dart` and `annotations.dart`: the annotations, `LaunchContext` and `PresetContext` | `package:scenario_patrol/runtime.dart` and the generated code: `scenario_patrol` pins the generator to its own version, so the helpers and the code that calls them always change together, and a minor version may change them |
+
+Additions are minor versions: a new step, key, option, enum value or JSON key. Unknown keys and steps are errors, so an addition never changes the meaning of a file that was valid before. Some forms are left free so they can be added later without breaking anything, because they are errors today: an escape for a literal `${` (such as `${$}`), a default value for an env value (`${env.NAME:-value}`), a per-scenario `app.locale`, and `windows` in `platforms`. Public enums such as `ScenarioPlatform` may gain values, so code should not switch over them exhaustively.
+
+Before freezing, 1.0 makes five breaking changes, each with its migration in [Upgrading](migration.md):
+
+- **`notSee` waits** until the element is gone, like `see` waits until it appears. A check that passed still passes at once; one that failed because the element was still there now passes if it goes within `timeout`, and fails after `timeout` if it stays. Writers no longer need to know that an element that goes away after loading or saving needs another step
+- **`waitGone` is `waitUntilGone`**, after Patrol's `waitUntilVisible` and `waitUntilExists` and the runtime helper that was already called `waitUntilGone`. Validation answers `waitGone` with the new name in scenarios and the flows they include (a flow that no scenario includes is not checked, as before)
+- **Messages are in English by default** (`messages.locale`, `init --locale`). The README, `--help` and the documentation site are in English, and `init` writes `messages.locale` either way, so only projects without the key change; `messages.locale: ja` keeps Japanese
+- **`ctx.locale` is a `Locale`**, read from the language tag in `app.locale`, instead of the text every launch function had to parse
+- **The Dart API is split** into `scenario_patrol.dart` for code people write and `runtime.dart` for generated code, and the runtime no longer exports helpers that generated code does not call (`sendBack`, `textOf`, `enabledStateOf`, `currentScenarioPlatform`, `hasPermissionDialogs`)
+
+Kept as they are, after looking at them for 1.0: `key` as an alias of `id`; `paths.ids_dart` in snake_case, like the rest of the config file's own keys; `timeout` on checks and Patrol's `visibleTimeout` on actions; `ok` in JSON documents meaning "exit code 0"; `--check` on both `generate` and `ids`; the short form of native selectors being visible text (ADR 0003); `seeCount` and `ifVisible` not waiting; `include: { flow }` beside `step: { name }`; and `app:` taking `launch` and `locale` in the config file and `args` in scenario files.
 
 ## E2E requirements
 

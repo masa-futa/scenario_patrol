@@ -279,6 +279,15 @@ e2e/scenarios/gestures.yaml:21:16 error
   21 |       - clear: { textContains: Search, within: { id: login_submit } }
      |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+e2e/scenarios/gestures.yaml:22:9 error
+  "waitGone" was renamed to "waitUntilGone" in 1.0. Write "waitUntilGone" instead; its arguments are the same.
+  Did you mean: waitUntilGone
+  See "Upgrading" in the documentation: https://masa-futa.github.io/scenario_patrol/migration
+
+  21 |       - clear: { textContains: Search, within: { id: login_submit } }
+  22 |       - waitGone: Loading
+     |         ^^^^^^^^
+
 e2e/scenarios/login.yaml:2:22 error
   "iso" is not a platform. Use one of android / ios / web / macos.
 
@@ -593,4 +602,4 @@ patrol_test/steps/cart_steps.dart:13:50 error
   13 | Future<void> badName(PatrolIntegrationTester $, {Object? anything}) async {}
      |                                                  ^^^^^^^^^^^^^^^^
 
-77 errors, 5 warnings
+78 errors, 5 warnings

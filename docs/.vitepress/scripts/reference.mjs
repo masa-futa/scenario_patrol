@@ -249,7 +249,7 @@ const groups = {
   flutter: ['launch', 'tap', 'longPress', 'enterText', 'clear', 'scrollTo', 'swipe', 'pullToRefresh', 'goBack'],
   assert: [
     'see', 'notSee', 'seeCount', 'seeText', 'seeEnabled', 'seeDisabled',
-    'waitUntilVisible', 'waitUntilExists', 'waitGone', 'pumpAndSettle', 'pump',
+    'waitUntilVisible', 'waitUntilExists', 'waitUntilGone', 'pumpAndSettle', 'pump',
   ],
   native: ['permission', 'nativeTap', 'nativeEnterText', 'openUrl', 'pressHome', 'pressBack', 'platform'],
   record: ['screenshot', 'log'],

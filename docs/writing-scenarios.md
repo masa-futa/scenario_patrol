@@ -287,8 +287,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
 | Step | Use it to | Waits? | Example |
 | --- | --- | --- | --- |
 | `see` | Check that something is visible. **The usual way to check a result** | Yes, until it appears | `- see: Order placed` |
-| `notSee` | Check that something is not on the screen **now** | No | `- notSee: Error` |
-| `waitGone` | Wait until something disappears, such as a loading indicator or a closed dialog. Fails if it is still there after the waiting time | Yes, until it is gone | `- waitGone: Loading` |
+| `notSee` | Check that something is not on the screen, such as an error message, a loading indicator or a closed dialog. Fails if it is still there after the waiting time | Yes, until it is gone | `- notSee: Loading` |
 | `seeText` | Check the exact text an element shows, such as the value in a field or a total | Until the element appears, then reads its text once | see below |
 | `seeCount` | Check how many elements match **now** | No | see below |
 | `seeEnabled` | Check that a button, switch or field can be used | Yes, until it appears and can be used | `- seeEnabled: reset_button` |
@@ -313,7 +312,7 @@ Each step below shows the short way to write it. Steps that act on an element ta
 
 They read what the app tells screen readers, which Flutter's buttons, switches, checkboxes, list items and text fields always do. You can point at the element by its identifier or by the text of its label (`seeDisabled: Reset to default`). If the step says the element "has no enabled or disabled state", it is a custom widget that does not say; ask an engineer to add it (`Semantics(enabled: ...)` in the app). They wait like `see`, so a button that becomes usable a moment later (after a check with the server) passes once it does; if it never does, the step fails after the waiting time.
 
-`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field. `seeText` does not wait for the text to change: if the element is already there and its text updates a moment later (a total being recalculated), wait for the update first. When the new text appears nowhere else on the screen, `see` it before `seeText`. Otherwise `see` may find it elsewhere and pass too early: wait for a sign that the update has finished (`waitGone` on a loading indicator), or ask an engineer for a custom step that waits for that element.
+`see` versus `seeText`: `see: ¥1,200` passes if that text is anywhere on the screen. `seeText` checks that a particular element shows it, which matters when the same text could appear in several places, or when the element is a text field. `seeText` does not wait for the text to change: if the element is already there and its text updates a moment later (a total being recalculated), wait for the update first. When the new text appears nowhere else on the screen, `see` it before `seeText`. Otherwise `see` may find it elsewhere and pass too early: wait for a sign that the update has finished (`notSee` on a loading indicator), or ask an engineer for a custom step that waits for that element.
 
 ### Go somewhere else
 
@@ -368,7 +367,7 @@ These steps hold other steps. The steps inside are written and checked like any 
 | Step | Use it to | Example |
 | --- | --- | --- |
 | `repeat` | Run the steps under `steps` a number of times (`times`, 1 or more) | see below |
-| `ifVisible` | Run the steps under `then` if an element is visible **now**, else the steps under `else` (optional). It does not wait: an element still loading counts as not visible, so wait for the screen first (`see`, `waitGone`) | see below |
+| `ifVisible` | Run the steps under `then` if an element is visible **now**, else the steps under `else` (optional). It does not wait: an element still loading counts as not visible, so wait for the screen first (`see`, `notSee`) | see below |
 | `onPlatform` | Run different steps on each platform: `android`, `ios`, `web`, `macos`. On a platform without a key it does nothing | see below |
 | `optional` | Run steps that are allowed to fail, such as closing a banner that only sometimes appears. If one fails, the rest of them are skipped, a line naming the step that failed (its file and line) and the error goes to the test log, and the scenario goes on | see below |
 
@@ -448,7 +447,7 @@ The editor and `steps` list the flows of your project with their params. A flow 
 
 ### Waiting
 
-You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitGone`) and `nativeTap` / `nativeEnterText` take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
+You rarely need to wait yourself. `tap`, `see` and most other steps wait until their element is visible, and after an action they wait for the screen to stop moving. If something takes longer than the usual 10 seconds, give that step more time, or the whole file with `config`. The name of a step's waiting time depends on the step: checks and waits (`see`, `notSee`, `seeText`, `seeEnabled`, `seeDisabled`) and `nativeTap` / `nativeEnterText` take `timeout`, and `tap`, `longPress`, `enterText` and `clear` take `visibleTimeout`, as in Patrol. The editor suggests the names each step takes:
 
 ```yaml
 - see:
@@ -464,7 +463,7 @@ config:
   visibleTimeout: 20s
 ```
 
-There is no step that waits a fixed time: a fixed wait is either too short on a slow device or wastes time on a fast one. Wait for what you expect to happen instead (`see`, `waitGone`).
+There is no step that waits a fixed time: a fixed wait is either too short on a slow device or wastes time on a fast one. Wait for what you expect to happen instead (`see`, `notSee`).
 
 The steps `pumpAndSettle`, `pump`, `waitUntilVisible` and `waitUntilExists` are for engineers dealing with animations that never stop and similar cases. For checks, use `see`.
 
@@ -511,8 +510,6 @@ Never write a password, token or other secret in a scenario file. Write `${env.N
 ## Common mistakes
 
 **Checking what was typed with `see`.** Visible text means what the screen shows, not what was typed into a text field, so `see: user@example.com` does not look inside the email field. To check a field's contents, use `seeText` with the field's identifier. (This also means that after typing `Padding` into a search field, `tap: Padding` taps the search result, not the field.)
-
-**Checking that something has gone with `notSee`.** `notSee` checks the screen as it is at that moment. If the element goes away only after something finishes, such as loading or saving, the check runs too early and fails on some runs. When something should disappear because of what you just did, use `waitGone`, which waits for it.
 
 **Two elements with the same text.** `tap: Delete` taps the first one. Narrow it down with `within`, `containing` or `index`, or ask for an identifier.
 

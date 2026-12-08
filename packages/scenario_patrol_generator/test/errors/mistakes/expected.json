@@ -3,7 +3,7 @@
   "command": "validate",
   "ok": false,
   "summary": {
-    "errors": 77,
+    "errors": 78,
     "warnings": 5,
     "files": 6
   },
@@ -479,6 +479,20 @@
       "endLine": 21,
       "endColumn": 70,
       "source": "      - clear: { textContains: Search, within: { id: login_submit } }"
+    },
+    {
+      "severity": "error",
+      "message": "\"waitGone\" は 1.0 で \"waitUntilGone\" に名前が変わりました。\"waitUntilGone\" と書いてください。引数は同じです。",
+      "hint": "ドキュメントの「Upgrading」（移行ガイド）を見てください: https://masa-futa.github.io/scenario_patrol/ja/migration",
+      "suggestions": [
+        "waitUntilGone"
+      ],
+      "file": "e2e/scenarios/gestures.yaml",
+      "line": 22,
+      "column": 9,
+      "endLine": 22,
+      "endColumn": 17,
+      "source": "      - waitGone: Loading"
     },
     {
       "severity": "error",

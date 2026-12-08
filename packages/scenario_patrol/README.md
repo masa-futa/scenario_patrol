@@ -9,8 +9,8 @@ Runtime support for [scenario_patrol](https://github.com/masa-futa/scenario_patr
 
 This package provides:
 
-- `@ScenarioStep` and `@ScenarioLaunch` annotations (`package:scenario_patrol/annotations.dart`)
-- `LaunchContext` and the helpers that generated tests call (`package:scenario_patrol/runtime.dart`)
+- For the Dart code you write: the `@ScenarioStep`, `@ScenarioPreset` and `@ScenarioLaunch` annotations and the `LaunchContext` / `PresetContext` those functions receive (`package:scenario_patrol/scenario_patrol.dart`). This is the API that semantic versioning covers
+- The helpers that generated tests call (`package:scenario_patrol/runtime.dart`). They change together with the generator, which is always the same version, so do not call them from your own code
 - The `scenario_patrol` command: `dart run scenario_patrol <init|generate|validate|schema|steps>`
 
 ## Getting started
@@ -29,7 +29,7 @@ dev_dependencies:
 It brings in the matching `scenario_patrol_generator`. Then:
 
 ```bash
-dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
+dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale ja for Japanese)
 dart run scenario_patrol generate   # write the Patrol tests and the JSON Schema for completion
 dart run scenario_patrol generate --watch   # generate again on every save (Ctrl+C to stop)
 dart run scenario_patrol test       # validate and generate, then run them with patrol test (needs patrol_cli)
@@ -45,6 +45,9 @@ The [Example tab](https://pub.dev/packages/scenario_patrol/example) walks throug
 
 
 ```dart
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
+
 @ScenarioStep('add_to_cart', description: 'Adds a product to the cart')
 Future<void> addToCart(
   PatrolIntegrationTester $, {
@@ -56,5 +59,9 @@ Future<void> addToCart(
 ```
 
 For AI coding agents, this package ships a skill for writing scenarios (`skills/scenario-patrol-write-scenarios/SKILL.md`); install it with `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios` (from 0.3.0-dev.1). See [Using scenario_patrol with AI agents and patrol_mcp](https://github.com/masa-futa/scenario_patrol/blob/main/docs/patrol-mcp.md).
+
+## Upgrading
+
+Upgrade `scenario_patrol` only; it brings the generator of the same version. Then run `dart run scenario_patrol doctor` and `validate`, and `generate`, and commit the generated files it changed that your project commits ([step 4](https://masa-futa.github.io/scenario_patrol/migration#upgrading-in-general)), or `generate --check` fails in CI. [Upgrading](https://masa-futa.github.io/scenario_patrol/migration) lists every breaking change since 0.1 with what to change.
 
 The [documentation site](https://masa-futa.github.io/scenario_patrol/) has a getting started guide, [Writing scenarios](https://masa-futa.github.io/scenario_patrol/writing-scenarios), a guide to writing scenario files, the [step reference](https://masa-futa.github.io/scenario_patrol/reference/steps), and the [design document](https://masa-futa.github.io/scenario_patrol/design) with the full YAML format. The guides are also in [Japanese](https://masa-futa.github.io/scenario_patrol/ja/).

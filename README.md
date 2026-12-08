@@ -45,7 +45,7 @@ dev_dependencies:
 ```
 
 ```bash
-dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
+dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale ja for Japanese)
 dart run scenario_patrol validate   # check the YAML (for PR CI)
 dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart, lib/test_ids.g.dart and the JSON Schema
 dart run scenario_patrol generate --watch   # generate again on every save (Ctrl+C to stop)
@@ -113,14 +113,14 @@ The output is the same as `generate`'s. Some differences:
 | Kind | Steps |
 | --- | --- |
 | Flutter actions | `launch`, `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `swipe`, `pullToRefresh`, `goBack` |
-| Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
+| Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitUntilGone`, `pumpAndSettle`, `pump` |
 | Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version, including `$.platform.web` and `$.platform.macos` in scenarios for those platforms |
 | Recording | `screenshot`, `log` |
 | Control flow | `repeat: { times, steps }`, `ifVisible: { target, then, else }` (checks now, does not wait), `onPlatform: { android, ios, web, macos }`, `optional` (continues after a failure, with a log line) |
 | Reuse | `include: { flow, ...args }` runs the steps of a flow file (`e2e/flows/`), generated once per test file as a function |
 | Custom | `step` for custom steps written in Dart, and `given:` (file or scenario) for presets that set up a starting state before the app is launched |
 
-Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in Japanese or English (`messages.locale`).
+Steps that call a Patrol method with named parameters accept them under the same names (`settlePolicy`, `visibleTimeout`, `timeout`, ...): `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `see`, `notSee`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitUntilGone`, `nativeTap` and `nativeEnterText`. `dart run scenario_patrol steps` lists them all with descriptions. Validation messages are in English, or in Japanese with `messages.locale: ja`.
 
 ### Going back
 
@@ -164,6 +164,10 @@ Inside a flow, a parameter that some caller in the test file passes an env value
 
 Failure messages hide the value by leaving out the whole message; rerun with a value that is not secret to see it. Some output stays outside these helpers: Flutter's warning when a tap lands on another widget, which lists the widget found, and the device's own logs (logcat, the Xcode console). `--dart-define` values are compiled into the test build, so treat the built app as secret too.
 
+## Upgrading
+
+Upgrade `scenario_patrol` only; it brings the generator of the same version. Then run `dart run scenario_patrol doctor` and `validate`, fix what they report, and run `generate`, then commit the generated files it changed that your project commits ([step 4 of Upgrading](docs/migration.md#upgrading-in-general)), or `generate --check` fails in CI. [Upgrading](docs/migration.md) lists every breaking change since 0.1 with what to change, including those of 1.0: `notSee` waits, `waitGone` is `waitUntilGone`, messages are in English unless `messages.locale: ja` is set, `ctx.locale` is a `Locale`, and Dart code imports `package:scenario_patrol/scenario_patrol.dart`.
+
 ## Patrol compatibility
 
 scenario_patrol supports patrol `>=4.10.0 <6.0.0` with patrol_cli 4.8.0 or later. The [Patrol compatibility](.github/workflows/patrol-compat.yaml) workflow runs the generated tests of [example/](example/) on each version below, weekly and on pull requests that touch the runtime or the generator; it resolves the example like a user's app, pins patrol with `dependency_overrides`, and uses the patrol_cli released with it.
@@ -191,6 +195,7 @@ The [documentation site](https://masa-futa.github.io/scenario_patrol/) has the p
 - [Getting started](docs/getting-started.md): from adding the package to a first test running on a device
 - [Writing scenarios](docs/writing-scenarios.md): a guide for the people who write scenarios
 - [Configuration](docs/configuration.md): every key of `scenario_patrol.yaml`
+- [Upgrading](docs/migration.md): breaking changes and how to migrate, version by version
 - [AI agents and patrol_mcp](docs/patrol-mcp.md): the skill for AI agents that write scenarios, and running generated tests through Patrol's MCP server
 - [Design](docs/design.md): the YAML format, generated code and roadmap
 - [Architecture decision records](docs/adr/)

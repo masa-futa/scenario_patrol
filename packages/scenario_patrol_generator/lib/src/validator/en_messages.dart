@@ -80,6 +80,12 @@ class EnMessages implements Messages {
   @override
   String unknownStep(String name) => 'There is no step named "$name".';
   @override
+  String renamedStep(String name, String renamed) =>
+      '"$name" was renamed to "$renamed" in 1.0. Write "$renamed" instead; its arguments are the same.';
+  @override
+  String get renamedStepHint =>
+      'See "Upgrading" in the documentation: https://masa-futa.github.io/scenario_patrol/migration';
+  @override
   String plannedStep(String name, String stage) =>
       '"$name" is planned for $stage and is not available in this version.';
   @override
@@ -187,7 +193,7 @@ class EnMessages implements Messages {
         'Swipe on an element. direction is the way the finger moves (up / down / left / right)',
     'pullToRefresh': 'Pull a list down to refresh it',
     'see': 'Check that an element is visible (waits until it is)',
-    'notSee': 'Check that an element does not exist (does not wait)',
+    'notSee': 'Check that an element is not there (waits until it is gone)',
     'seeCount': 'Check that exactly count elements exist (does not wait)',
     'seeText': 'Check that the text an element shows equals text',
     'seeEnabled': 'Check that a button or field is enabled (waits until it is)',
@@ -197,7 +203,8 @@ class EnMessages implements Messages {
         'Wait until an element is visible (for engineers; use see otherwise)',
     'waitUntilExists':
         'Wait until an element exists, even off screen (for engineers)',
-    'waitGone': 'Wait until an element is gone (a loading indicator, ...)',
+    'waitUntilGone':
+        'Wait until an element is gone (for engineers; use notSee otherwise)',
     'goBack':
         'Go back one screen (iOS and Android). Like the OS back action, it also closes a dialog',
     'pumpAndSettle': 'Wait until the screen settles (for engineers)',
@@ -496,6 +503,12 @@ class EnMessages implements Messages {
   @override
   String get configMissingHint =>
       'Create it with dart run scenario_patrol init.';
+  @override
+  String invalidAppLocale(String value) =>
+      '"$value" in app.locale is not a language tag.';
+  @override
+  String get invalidAppLocaleHint =>
+      'Write a language, then optionally a script (4 letters) and a region (2 letters or 3 digits), joined by - or _ (ja, en-US, zh-Hant-TW, es-419). The launch function gets it as a Locale.';
   @override
   String widgetLaunchNeeds(String key) =>
       'app.$key is required when app.launch is widget / main.';

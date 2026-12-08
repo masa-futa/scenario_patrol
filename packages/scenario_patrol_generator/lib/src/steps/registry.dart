@@ -30,7 +30,7 @@ import 'see_text.dart';
 import 'step_definition.dart';
 import 'swipe.dart';
 import 'tap.dart';
-import 'wait_gone.dart';
+import 'wait_until_gone.dart';
 import 'wait_until_exists.dart';
 import 'wait_until_visible.dart';
 
@@ -54,7 +54,7 @@ final Map<String, StepDefinition> builtInSteps = {
     SeeEnabledDefinition(enabled: false),
     WaitUntilVisibleDefinition(),
     WaitUntilExistsDefinition(),
-    WaitGoneDefinition(),
+    WaitUntilGoneDefinition(),
     PumpAndSettleDefinition(),
     PumpDefinition(),
     PermissionDefinition(),
@@ -80,8 +80,13 @@ final Map<String, StepDefinition> builtInSteps = {
 /// so validation can say "not yet" instead of "unknown".
 const Map<String, String> plannedSteps = {};
 
+/// Steps renamed before 1.0, by old name, with the name to use instead.
+/// Validation names the new step rather than suggesting close names.
+const Map<String, String> renamedSteps = {'waitGone': 'waitUntilGone'};
+
 /// Names custom steps must not use.
 Set<String> get reservedStepNames => {
   ...builtInSteps.keys,
   ...plannedSteps.keys,
+  ...renamedSteps.keys,
 };

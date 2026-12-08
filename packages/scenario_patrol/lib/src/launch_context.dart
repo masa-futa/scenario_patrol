@@ -5,13 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 class LaunchContext {
   /// Creates a context. Generated code fills it from `scenario_patrol.yaml`
   /// and the scenario's `app.args`.
-  LaunchContext({this.locale, this.args = const {}});
+  ///
+  /// [locale] is a language tag as written in `app.locale` (`ja`, `en-US`,
+  /// `zh-Hant-TW`; `_` works too), which validation has checked.
+  LaunchContext({String? locale, this.args = const {}})
+    : locale = locale == null ? null : _localeFromTag(locale);
 
   /// The app locale configured with `app.locale`, or null when not set.
   ///
   /// The launch function decides how to apply it, for example by passing it
-  /// to `MaterialApp.locale`.
-  final String? locale;
+  /// to `MaterialApp.locale`: `MaterialApp(locale: ctx.locale, ...)`.
+  final Locale? locale;
 
   /// Arguments for the launch function, from `app.args` in the scenario
   /// file: the file's values, then the scenario's, which win key by key.
@@ -74,7 +78,7 @@ class PresetContext {
   final LaunchContext _launch;
 
   /// The app locale configured with `app.locale`, or null when not set.
-  String? get locale => _launch.locale;
+  Locale? get locale => _launch.locale;
 
   /// The scenario's launch arguments (`app.args`), the same values the
   /// launch function receives as [LaunchContext.args].
@@ -89,4 +93,23 @@ class PresetContext {
       .._fromPresets = true
       ..wrapApp(wrapper);
   }
+}
+
+/// The [Locale] of a language tag such as `ja`, `en-US`, `zh-Hant-TW` or
+/// `en_US`: a language, then optionally a script (four letters) and a region
+/// (two letters or three digits).
+///
+/// The case of each part is normalized (language lowercase, script title
+/// case, region uppercase), since [Locale] compares its codes as written.
+Locale _localeFromTag(String tag) {
+  final parts = tag.split(RegExp('[-_]'));
+  final subtags = parts.skip(1);
+  final script = subtags.where((s) => s.length == 4).firstOrNull;
+  return Locale.fromSubtags(
+    languageCode: parts.first.toLowerCase(),
+    scriptCode: script == null
+        ? null
+        : script[0].toUpperCase() + script.substring(1).toLowerCase(),
+    countryCode: subtags.where((s) => s.length != 4).firstOrNull?.toUpperCase(),
+  );
 }

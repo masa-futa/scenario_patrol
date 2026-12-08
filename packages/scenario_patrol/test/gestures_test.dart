@@ -89,6 +89,50 @@ void main() {
     );
   });
 
+  patrolWidgetTest('expectGone passes at once when nothing is found', (
+    $,
+  ) async {
+    var builds = 0;
+    await $.pumpWidget(
+      _app(
+        Builder(
+          builder: (_) {
+            builds++;
+            return const Text('Done');
+          },
+        ),
+      ),
+    );
+    final before = builds;
+
+    await expectGone($('Loading'));
+    expect(builds, before);
+  });
+
+  patrolWidgetTest('expectGone waits until the element is gone', ($) async {
+    await $.pumpWidget(
+      _app(
+        FutureBuilder(
+          future: Future<void>.delayed(const Duration(milliseconds: 500)),
+          builder: (_, s) => s.connectionState == ConnectionState.done
+              ? const Text('Done')
+              : const Text('Loading'),
+        ),
+      ),
+    );
+
+    await expectGone($('Loading'));
+    expect($('Done'), findsOneWidget);
+  });
+
+  patrolWidgetTest('expectGone fails after the timeout', ($) async {
+    await $.pumpWidget(_app(const Text('Loading')));
+
+    await _expectFailure(
+      () => expectGone($('Loading'), timeout: const Duration(seconds: 1)),
+    );
+  });
+
   patrolWidgetTest('expectText reads text, labels and fields', ($) async {
     await $.pumpWidget(
       _app(

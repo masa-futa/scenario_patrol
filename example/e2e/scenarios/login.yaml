@@ -57,7 +57,7 @@ scenarios:
           target: login_password
           text: "${env.PASSWORD}"
       - tap: login_submit
-      - waitGone: login_submit
+      - waitUntilGone: login_submit
       - seeText:
           target: home_greeting
           text: "Welcome, ${env.EMAIL}"

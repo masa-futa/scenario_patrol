@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
 
+import 'gestures.dart';
 import 'platform.dart';
 
 /// Waits until [finder] is visible, then asserts that it is.
@@ -13,6 +14,16 @@ import 'platform.dart';
 Future<void> expectVisible(PatrolFinder finder, {Duration? timeout}) async {
   await finder.waitUntilVisible(timeout: timeout);
   expect(finder.visible, isTrue);
+}
+
+/// Waits until [finder] finds nothing, then asserts it, failing after
+/// [timeout] (`PatrolTesterConfig.existsTimeout` by default). When it finds
+/// nothing already, it passes at once, without pumping.
+///
+/// Generated for the `notSee` step, the counterpart of [expectVisible].
+Future<void> expectGone(PatrolFinder finder, {Duration? timeout}) async {
+  await waitUntilGone(finder, timeout: timeout);
+  expect(finder, findsNothing);
 }
 
 /// Runs [steps] and, if one of them fails, writes a line to [log] instead

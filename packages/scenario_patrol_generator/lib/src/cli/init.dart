@@ -18,7 +18,7 @@ class InitCommand extends Command<int> {
     argParser.addOption(
       'locale',
       allowed: Messages.locales,
-      defaultsTo: 'ja',
+      defaultsTo: 'en',
       help:
           'Language of the templates and of validation messages '
           '(written as messages.locale).',
@@ -208,7 +208,7 @@ commit:
 
 app:
   launch: function                  # patrol_test/launch.dart の起動関数を呼ぶ
-  # locale: ja                      # テスト中のアプリの言語（ctx.locale で渡る）
+  # locale: ja                      # テスト中のアプリの言語（ja、en-US など。ctx.locale に Locale で渡る）
 
 # Patrol の待ち時間（PatrolTesterConfig と同じ名前）。省略すると Patrol の既定値
 # config:
@@ -249,8 +249,7 @@ const _testIds = '''
 String _launch(String appPackage) =>
     '''
 import 'package:patrol/patrol.dart';
-import 'package:scenario_patrol/annotations.dart';
-import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 
 // import 'package:$appPackage/main.dart';
 
@@ -259,6 +258,7 @@ import 'package:scenario_patrol/runtime.dart';
 /// main() と同じ初期化（Firebase、DI など）を呼んでから、アプリを表示する。
 /// main() を「初期化」と「runApp」に分けておくと、ここから初期化だけ呼べる。
 /// シナリオの app.args で渡した値は ctx.args で読める（例: ctx.args['flavor']）。
+/// app.locale の言語は ctx.locale（Locale）で届く。MaterialApp.locale などに渡す。
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester \$, LaunchContext ctx) async {
   // await bootstrap();                                    // main() と共通の初期化
@@ -285,7 +285,7 @@ commit:
 
 app:
   launch: function                  # calls the launch function in patrol_test/launch.dart
-  # locale: en                      # app language during tests (passed as ctx.locale)
+  # locale: en                      # app language during tests (en-US, ja, ...; passed as ctx.locale, a Locale)
 
 # Patrol timeouts (the same names as PatrolTesterConfig). Patrol's defaults when omitted
 # config:
@@ -326,8 +326,7 @@ const _testIdsEn = '''
 String _launchEn(String appPackage) =>
     '''
 import 'package:patrol/patrol.dart';
-import 'package:scenario_patrol/annotations.dart';
-import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 
 // import 'package:$appPackage/main.dart';
 
@@ -337,6 +336,8 @@ import 'package:scenario_patrol/runtime.dart';
 /// app. Splitting main() into initialization and runApp lets this function
 /// call the initialization alone. Values a scenario passes with app.args are
 /// in ctx.args (for example ctx.args['flavor']).
+/// The language of app.locale arrives as ctx.locale (a Locale); pass it to
+/// the app, for example to MaterialApp.locale.
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester \$, LaunchContext ctx) async {
   // await bootstrap();                                    // initialization shared with main()

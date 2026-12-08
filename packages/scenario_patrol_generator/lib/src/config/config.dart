@@ -33,7 +33,7 @@ class ScenarioPatrolConfig {
     this.appImport,
     this.appWidget,
     TesterConfig? testerConfig,
-    this.messagesLocale = 'ja',
+    this.messagesLocale = 'en',
     this.usable = true,
   }) : testerConfig = testerConfig ?? TesterConfig();
 
@@ -101,7 +101,7 @@ class ScenarioPatrolConfig {
         readError = e;
       }
     }
-    var msgLocale = messagesLocale ?? 'ja';
+    var msgLocale = messagesLocale ?? 'en';
     var msg = Messages.forLocale(msgLocale);
     if (text == null) {
       if (readError == null) {
@@ -132,7 +132,7 @@ class ScenarioPatrolConfig {
       diags,
       msg,
       messagesFor: (root) {
-        msgLocale = messagesLocale ?? _localeOf(root) ?? 'ja';
+        msgLocale = messagesLocale ?? _localeOf(root) ?? 'en';
         return msg = Messages.forLocale(msgLocale);
       },
     );
@@ -246,6 +246,16 @@ class ScenarioPatrolConfig {
         }
         if (nodeFor(m, 'locale') case final v?) {
           locale = read.string(v, 'app.locale');
+          if (locale != null && !_languageTag.hasMatch(locale)) {
+            diags.error(
+              msg.invalidAppLocale(locale),
+              span: spanOf(v),
+              hint: msg.invalidAppLocaleHint,
+            );
+            locale = null;
+          } else if (locale != null) {
+            locale = canonicalLanguageTag(locale);
+          }
         }
         if (nodeFor(m, 'import') case final v?) {
           appImport = read.string(v, 'app.import');
@@ -331,5 +341,28 @@ TesterConfig? readTesterConfig(
 }
 
 const settlePolicies = ['settle', 'trySettle', 'noSettle'];
+
+/// A language tag `app.locale` can name: a language, then optionally a
+/// script (four letters) and a region (two letters or three digits),
+/// separated by `-` or `_`. The runtime turns it into a Flutter `Locale`.
+final _languageTag = RegExp(
+  r'^[a-zA-Z]{2,3}([-_][a-zA-Z]{4})?([-_]([a-zA-Z]{2}|[0-9]{3}))?$',
+);
+
+/// [tag], already matched by `_languageTag`, with `-` between its parts and
+/// each part in its usual case: the language in lowercase, the script in
+/// title case, the region in uppercase (`EN_us` → `en-US`, `zh-hant-tw` →
+/// `zh-Hant-TW`). Flutter's `Locale` compares its codes as written, so
+/// `EN` and `en` have to give the same tag.
+String canonicalLanguageTag(String tag) {
+  final parts = tag.split(RegExp('[-_]'));
+  return [
+    parts.first.toLowerCase(),
+    for (final part in parts.skip(1))
+      part.length == 4
+          ? part[0].toUpperCase() + part.substring(1).toLowerCase()
+          : part.toUpperCase(),
+  ].join('-');
+}
 
 String _normalize(String path) => p.posix.normalize(path.replaceAll(r'\', '/'));

@@ -1,4 +1,4 @@
-# scenario_patrol の設定
+# scenario_patrol configuration
 paths:
   scenarios: e2e/scenarios
   flows: e2e/flows
@@ -16,4 +16,4 @@ app:
   locale: en
 
 messages:
-  locale: ja
+  locale: en                        # the default; write ja for Japanese messages

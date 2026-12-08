@@ -50,6 +50,7 @@ scenarios:
       - see: Thanks
       - see: { target: checkout, timeout: 2s }
       - notSee: Error
+      - notSee: { target: Error, timeout: 2s }
       - waitUntilVisible: checkout
       - waitUntilVisible: { target: checkout, timeout: 1m }
       - pumpAndSettle
@@ -86,8 +87,8 @@ scenarios:
       - seeEnabled: "${env.PRODUCT}"
       - waitUntilExists: product_list
       - waitUntilExists: { target: product_list, timeout: 2s }
-      - waitGone: Loading
-      - waitGone: { target: Loading, timeout: 30s }
+      - waitUntilGone: Loading
+      - waitUntilGone: { target: Loading, timeout: 30s }
       - pump: 500ms
       - pump: 2s
       - screenshot: cart_filled
@@ -201,7 +202,7 @@ scenarios:
       - optional:
           - seeEnabled: "${env.PRODUCT}"
           - tap: Close
-          - waitGone: { target: Close, timeout: 2s }
+          - waitUntilGone: { target: Close, timeout: 2s }
       - onPlatform:
           android:
             - pressBack

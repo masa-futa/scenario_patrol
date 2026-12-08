@@ -18,7 +18,7 @@ void main() {
       Directory('test/errors').listSync().whereType<Directory>().toList()
         ..sort((a, b) => a.path.compareTo(b.path));
 
-  // expected.txt is Japanese (the default), expected.en.txt English.
+  // expected.txt is Japanese, expected.en.txt English.
   for (final dir in cases) {
     for (final (locale, file) in [
       ('ja', 'expected.txt'),

@@ -7,6 +7,8 @@
 //     --dart-define=PATROL_TEST_DISCOVERY_PLATFORM=ios
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/src/platform.dart'
+    show currentScenarioPlatform, hasPermissionDialogs;
 
 const _discoveryPlatform = String.fromEnvironment(
   'PATROL_TEST_DISCOVERY_PLATFORM',

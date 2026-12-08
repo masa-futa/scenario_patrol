@@ -1,5 +1,4 @@
-import 'package:scenario_patrol/annotations.dart';
-import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 import 'package:scenario_patrol_example/main.dart';
 
 /// Starts signed in, on the home screen.
