@@ -1,0 +1,4 @@
+flow: open_settings
+description: Opens the settings
+steps:
+  - tap: switch

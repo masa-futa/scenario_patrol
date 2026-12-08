@@ -1,0 +1,6 @@
+feature: Settings
+scenarios:
+  - name: toggles notifications
+    steps:
+      - launch
+      - include: open_settings

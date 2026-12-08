@@ -190,6 +190,8 @@ auth:
 
 An identifier keeps working when the wording or language of the screen changes, and it tells similar elements apart. Text fields usually need one. If an element you need has none, ask an engineer to add it (see [What to ask an engineer for](#what-to-ask-an-engineer-for)).
 
+`dart run scenario_patrol ids` lists the identifiers with their descriptions. An identifier in `test_ids.yaml` only works once the element in the app has it as its key; `dart run scenario_patrol ids --check` warns about identifiers that no element in the app has yet, and says which scenarios use them.
+
 ### By visible text
 
 ```yaml

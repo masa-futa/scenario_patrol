@@ -1,0 +1,13 @@
+auth:
+  login_email: Email field (TestIds.loginEmail)
+  login_submit: Login button (TestIds with an import prefix)
+  login_password: Password field (a Key literal)
+  forgot_password: Forgot password link (no widget, but a scenario uses it)
+settings:
+  switch: Notifications switch (TestIds.switchId)
+  dark_mode: Dark mode switch (a string constant)
+  legacy_banner: Banner that was removed (no widget, no scenario)
+list:
+  item_apple: Apple row (an interpolated key)
+  row_first: First row (a key built with +)
+  promo_card: Promotion card (no widget; keys that are not strings do not count)

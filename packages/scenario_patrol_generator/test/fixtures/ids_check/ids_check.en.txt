@@ -1,0 +1,47 @@
+e2e/test_ids.yaml:5:3 warning
+  No widget in lib has the identifier "forgot_password" as its key (neither TestIds.forgotPassword nor Key('forgot_password') was found). It is used by e2e/scenarios/login.yaml: unless a widget outside lib (in a package not given with --dir) has this key, their tests will not find the element and fail.
+  Give the widget key: TestIds.forgotPassword (an engineer's job). If the identifier is no longer needed, remove it from e2e/test_ids.yaml.
+
+  4 |   login_password: Password field (a Key literal)
+  5 |   forgot_password: Forgot password link (no widget, but a scenario uses it)
+    |   ^^^^^^^^^^^^^^^
+
+e2e/test_ids.yaml:9:3 warning
+  No widget in lib has the identifier "legacy_banner" as its key (neither TestIds.legacyBanner nor Key('legacy_banner') was found).
+  Give the widget key: TestIds.legacyBanner (an engineer's job). If the identifier is no longer needed, remove it from e2e/test_ids.yaml.
+
+  8 |   dark_mode: Dark mode switch (a string constant)
+  9 |   legacy_banner: Banner that was removed (no widget, no scenario)
+    |   ^^^^^^^^^^^^^
+
+e2e/test_ids.yaml:13:3 warning
+  No widget in lib has the identifier "promo_card" as its key (neither TestIds.promoCard nor Key('promo_card') was found).
+  Give the widget key: TestIds.promoCard (an engineer's job). If the identifier is no longer needed, remove it from e2e/test_ids.yaml.
+
+  12 |   row_first: First row (a key built with +)
+  13 |   promo_card: Promotion card (no widget; keys that are not strings do not count)
+     |   ^^^^^^^^^^
+
+0 errors, 3 warnings
+---
+auth
+  ✓ login_email      Email field (TestIds.loginEmail)
+  ✓ login_submit     Login button (TestIds with an import prefix)  (no scenario uses it)
+  ✓ login_password   Password field (a Key literal)  (no scenario uses it)
+  ✗ forgot_password  Forgot password link (no widget, but a scenario uses it)
+
+settings
+  ✓ switch           Notifications switch (TestIds.switchId)
+  ✓ dark_mode        Dark mode switch (a string constant)  (no scenario uses it)
+  ✗ legacy_banner    Banner that was removed (no widget, no scenario)  (no scenario uses it)
+
+list
+  ? item_apple       Apple row (an interpolated key)  (no scenario uses it)
+  ✓ row_first        First row (a key built with +)  (no scenario uses it)
+  ✗ promo_card       Promotion card (no widget; keys that are not strings do not count)  (no scenario uses it)
+
+Could not check (a key built at run time might be one of these):
+  item_apple
+    lib/widgets/settings.dart:31  Key('item_${item.name}')
+
+Checked 10 identifiers against the keys in lib: 6 used, 3 unused, 1 could not be checked.
