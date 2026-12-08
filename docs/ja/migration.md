@@ -11,7 +11,11 @@
 1. `pubspec.yaml` の `scenario_patrol` の版を変えて、`flutter pub get` を実行します。上げるのは `scenario_patrol` だけです。`scenario_patrol_generator` は、`scenario_patrol` と同じ版がいっしょに入ります。`pubspec.yaml` に `scenario_patrol_generator` も書いているときは、消すか、同じ版にしてください。
 2. `dart run scenario_patrol doctor` を実行します。ジェネレーターの版のずれや、新しい版で要る設定を知らせます。
 3. `dart run scenario_patrol validate` を実行し、出た問題を直します。下の各節に、検証が何と言うかを書いています。
-4. `dart run scenario_patrol generate` を実行し、変わった生成ファイルをコミットします。識別子の定数（`lib/test_ids.g.dart`）は既定でコミットするファイル（`commit.ids: true`）で、先頭に版が書かれているので版を上げると変わります。生成したテストをコミットしている（`commit.tests: true`）なら、テストもコミットします。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通ります。しかし CI はコミットされた内容を取り出して確かめるので、作り直したファイルをコミットするまで CI では失敗します（[生成コードとコミットしたテスト](#生成コードとコミットしたテスト)）。
+4. `dart run scenario_patrol generate` を実行し、変わった生成ファイルのうち、プロジェクトでコミットしているものをコミットします。
+   - `paths.ids_dart`（既定は `lib/test_ids.g.dart`）の識別子の定数。`commit.ids` が true（既定）のとき
+   - `paths.output`（既定は `patrol_test/generated`）の生成したテスト。`commit.tests` が true のとき
+
+   生成したファイルの先頭にはジェネレーターの版が書かれているので、YAML を変えていなくても、版を上げると変わります。`generate --check` は、コミットしているファイルだけを、ディスク上の内容で YAML と比べます。作り直せば手元では通りますが、CI はコミットされた内容を取り出して確かめるので、コミットするまで CI では失敗します。コミットしていないファイル（`commit.ids: false`、または既定の `commit.tests: false`）は比べないので、コミットは要りません。
 5. AI エージェント向けのスキルを使っているなら、使う版に合わせて入れ直します: `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios`
 
 ## 0.4 から 1.0
@@ -168,6 +172,6 @@ import 'package:scenario_patrol/scenario_patrol.dart';
 
 ## 生成コードとコミットしたテスト
 
-**関係する人**: 生成したファイルをコミットしているプロジェクト（識別子の定数は既定でコミットする `commit.ids: true`、テストは `commit.tests: true` のとき）、生成したテストを手で直している人。
+**関係する人**: 生成したファイルをコミットしているプロジェクト（[Configuration](../configuration.md#commit)（英語）の `commit`）、生成したテストを手で直している人。
 
-生成するテストと、それが呼ぶランタイムの関数は、どの版でもいっしょに変わることがあります。生成したファイルは YAML から作り直すものなので、これ自体は破壊的な変更ではありません。生成したファイルの先頭にはジェネレーターの版が書かれているので、カタログを変えていなくても、版を上げると `lib/test_ids.g.dart` も変わります。版を上げたら `generate` を実行し、変わったファイル（`lib/test_ids.g.dart` と、`commit.tests: true` ならテスト）をコミットしてください。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通りますが、CI はコミットされた内容を取り出すので、コミットするまで CI で失敗します。生成したテストは手で直さないでください。次の `generate` で置き換わります。
+生成するファイルと、生成したテストが呼ぶランタイムの関数は、どの版でもいっしょに変わることがあります。生成したファイルは YAML から作り直すものなので、これ自体は破壊的な変更ではありません。版を上げたら作り直し、変わったものを[バージョンを上げる手順](#バージョンを上げる手順)の 4 のとおりコミットしてください。生成したテストは手で直さないでください。次の `generate` で置き換わります。

@@ -62,6 +62,6 @@ For AI coding agents, this package ships a skill for writing scenarios (`skills/
 
 ## Upgrading
 
-Upgrade `scenario_patrol` only; it brings the generator of the same version. Then run `dart run scenario_patrol doctor` and `validate`, and `generate`, and commit the generated files it changed (`lib/test_ids.g.dart`, and the tests with `commit.tests: true`), or `generate --check` fails in CI. [Upgrading](https://masa-futa.github.io/scenario_patrol/migration) lists every breaking change since 0.1 with what to change.
+Upgrade `scenario_patrol` only; it brings the generator of the same version. Then run `dart run scenario_patrol doctor` and `validate`, and `generate`, and commit the generated files it changed that your project commits ([step 4](https://masa-futa.github.io/scenario_patrol/migration#upgrading-in-general)), or `generate --check` fails in CI. [Upgrading](https://masa-futa.github.io/scenario_patrol/migration) lists every breaking change since 0.1 with what to change.
 
 The [documentation site](https://masa-futa.github.io/scenario_patrol/) has a getting started guide, [Writing scenarios](https://masa-futa.github.io/scenario_patrol/writing-scenarios), a guide to writing scenario files, the [step reference](https://masa-futa.github.io/scenario_patrol/reference/steps), and the [design document](https://masa-futa.github.io/scenario_patrol/design) with the full YAML format. The guides are also in [Japanese](https://masa-futa.github.io/scenario_patrol/ja/).

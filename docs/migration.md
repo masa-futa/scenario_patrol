@@ -9,7 +9,11 @@ From 1.0, scenario_patrol follows semantic versioning; [What 1.0 freezes](design
 1. Change the version of `scenario_patrol` in `pubspec.yaml` and run `flutter pub get`. Upgrade `scenario_patrol` only: it depends on `scenario_patrol_generator` of exactly the same version. If `scenario_patrol_generator` is in your `pubspec.yaml` too, remove it, or give it the same version.
 2. Run `dart run scenario_patrol doctor`. It reports a generator of another version, and setup that the new version needs.
 3. Run `dart run scenario_patrol validate` and fix what it reports. Each breaking change below says what validation tells you, when it can tell.
-4. Run `dart run scenario_patrol generate` and commit the generated files it changed: the identifier constants (`lib/test_ids.g.dart`), which are committed by default (`commit.ids: true`) and whose header names the version, and the generated tests if you commit them (`commit.tests: true`). `generate --check` compares the files on disk with the YAML, so it passes on your machine as soon as you regenerate, but it fails in CI, which checks out what is committed, until you commit the regenerated files (see [Generated code and committed tests](#generated-code-and-committed-tests)).
+4. Run `dart run scenario_patrol generate`, and commit the generated files it changed that your project commits:
+   - the identifier constants at `paths.ids_dart` (by default `lib/test_ids.g.dart`), when `commit.ids` is true, which is the default;
+   - the generated tests under `paths.output` (by default `patrol_test/generated`), when `commit.tests` is true.
+
+   Their header names the generator version, so an upgrade changes them even when the YAML did not change. `generate --check` compares only the files your project commits, as they are on disk, with the YAML: it passes on your machine as soon as you regenerate, but fails in CI, which checks out what is committed, until you commit them. Files your project does not commit (`commit.ids: false`, or `commit.tests: false`, the default for tests) are not compared, and need no commit.
 5. If you use the skill for AI agents, install it again, so that it describes the version you use: `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios`.
 
 ## 0.4 to 1.0
@@ -183,6 +187,6 @@ A `see` of typed text does not fail validation; it fails when the test runs, bec
 
 ## Generated code and committed tests
 
-**Concerns** projects that commit generated files: the identifier constants by default (`commit.ids: true`), the generated tests with `commit.tests: true`. Also anyone who edits generated tests.
+**Concerns** projects that commit generated files (see `commit` in [Configuration](configuration.md#commit)), and anyone who edits generated tests.
 
-Every version can change the generated tests and the runtime helpers they call, together; this is not a breaking change in itself, since generated files are made again from the YAML. Every generated file's header names the generator version, so an upgrade changes `lib/test_ids.g.dart` too, even when the catalog did not change. After upgrading, run `generate` and commit what it changed: `lib/test_ids.g.dart`, and the generated tests with `commit.tests: true`. `generate --check` compares the files on disk with the YAML, so it passes locally once you regenerate, but CI's clean checkout fails it until the regenerated files are committed. Do not edit generated tests: the next `generate` replaces them.
+Every version can change the generated files and the runtime helpers that generated tests call, together; this is not a breaking change in itself, since generated files are made again from the YAML. After upgrading, regenerate and commit what changed, as step 4 of [Upgrading in general](#upgrading-in-general) says. Do not edit generated tests: the next `generate` replaces them.

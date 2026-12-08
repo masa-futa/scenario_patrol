@@ -166,7 +166,7 @@ Failure messages hide the value by leaving out the whole message; rerun with a v
 
 ## Upgrading
 
-Upgrade `scenario_patrol` only; it brings the generator of the same version. Then run `dart run scenario_patrol doctor` and `validate`, fix what they report, and run `generate`. Commit what it changed: `lib/test_ids.g.dart` (committed by default; its header names the version) and the generated tests if `commit.tests: true`, or `generate --check` fails in CI. [Upgrading](docs/migration.md) lists every breaking change since 0.1 with what to change, including those of 1.0: `notSee` waits, `waitGone` is `waitUntilGone`, messages are in English unless `messages.locale: ja` is set, `ctx.locale` is a `Locale`, and Dart code imports `package:scenario_patrol/scenario_patrol.dart`.
+Upgrade `scenario_patrol` only; it brings the generator of the same version. Then run `dart run scenario_patrol doctor` and `validate`, fix what they report, and run `generate`, then commit the generated files it changed that your project commits ([step 4 of Upgrading](docs/migration.md#upgrading-in-general)), or `generate --check` fails in CI. [Upgrading](docs/migration.md) lists every breaking change since 0.1 with what to change, including those of 1.0: `notSee` waits, `waitGone` is `waitUntilGone`, messages are in English unless `messages.locale: ja` is set, `ctx.locale` is a `Locale`, and Dart code imports `package:scenario_patrol/scenario_patrol.dart`.
 
 ## Patrol compatibility
 
