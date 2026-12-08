@@ -38,11 +38,10 @@ Then run `flutter pub get`. `scenario_patrol` brings in the generator (`scenario
 
 ## Create the starting files
 
-In the root of the Flutter project:
+In the root of the Flutter project, run `init` once. The templates and messages are in Japanese by default; for English, add `--locale en`:
 
 ```bash
-dart run scenario_patrol init               # templates and messages in Japanese
-dart run scenario_patrol init --locale en   # in English
+dart run scenario_patrol init --locale en   # English (leave out --locale en for Japanese)
 ```
 
 `init` creates these files, and leaves any that already exist alone:
@@ -59,10 +58,16 @@ dart run scenario_patrol init --locale en   # in English
 
 ## Write the launch function
 
-Generated tests start the app by calling the launch function in `patrol_test/launch.dart`. Run the same initialization as `main()` (Firebase, dependency injection, ...), then show the app. Pass the app the language from `app.locale` (`ctx.locale`; the app decides how, here through a `locale` parameter that goes to `MaterialApp.locale`), and wrap it with `ctx.wrap` so that presets can inject fakes. Splitting `main()` into initialization and `runApp` lets both call the same code:
+Generated tests start the app by calling the launch function in `patrol_test/launch.dart`. Run the same initialization as `main()` (Firebase, dependency injection, ...), then show the app. Pass the app the language from `app.locale` (`ctx.locale`; the app decides how, here through a `locale` parameter that goes to `MaterialApp.locale`), and wrap it with `ctx.wrap` so that presets can inject fakes. Splitting `main()` into initialization and `runApp` lets both call the same code. Replace the template's `throw UnimplementedError(...)`:
 
 ```dart
 // patrol_test/launch.dart
+import 'package:flutter/widgets.dart';               // Locale
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/runtime.dart';
+import 'package:my_app/main.dart';                   // bootstrap and MyApp; use your app's package name
+
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // initialization shared with main()
@@ -106,6 +111,8 @@ auth:
 `generate` turns the catalog into constants in `lib/test_ids.g.dart`. Use them as the widgets' keys:
 
 ```dart
+import 'package:my_app/test_ids.g.dart';
+
 TextField(key: TestIds.loginEmail, ...)
 ```
 
@@ -115,6 +122,7 @@ Then write the scenario:
 # e2e/scenarios/login.yaml
 feature: Login
 platforms: [android, ios]
+tags: [smoke]
 
 background:
   - launch
@@ -128,7 +136,7 @@ scenarios:
       - see: Welcome
 ```
 
-`login_submit` is an identifier from the catalog; `Welcome` is text on the screen. [Writing scenarios](writing-scenarios.md) explains every part, and the [step reference](https://masa-futa.github.io/scenario_patrol/reference/steps) lists every step.
+`login_submit` is an identifier from the catalog; `Welcome` is text on the screen. `${env.EMAIL}` and `${env.PASSWORD}` are values given when the tests run, and `tags` lets CI run only some scenarios. [Writing scenarios](writing-scenarios.md) explains every part, and the [step reference](https://masa-futa.github.io/scenario_patrol/reference/steps) lists every step.
 
 ## Check, generate and run
 
@@ -141,20 +149,21 @@ dart run scenario_patrol test --dart-define=EMAIL=user@example.com --dart-define
 Mistakes are reported before any code is generated, with the file, the line and a fix. With `tap: login_sumbit` in the scenario above:
 
 ```text
-e2e/scenarios/login.yaml:12:14 error
+e2e/scenarios/login.yaml:14:14 error
   The identifier "login_sumbit" is not in e2e/test_ids.yaml.
   Did you mean: login_submit
   Strings of only lowercase letters, digits and _ are identifiers. To use "login_sumbit" as visible text, write { text: login_sumbit }.
 
-  11 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
-  12 |       - tap: login_sumbit
+  13 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
+  14 |       - tap: login_sumbit
      |              ^^^^^^^^^^^^
 ```
 
-`test` validates and generates, then runs `patrol test` on the generated tests. Give it scenario files or folders to run only those; arguments for `patrol test` (`--flavor`, `--dart-define`, `--tags`, `-d`, ...) go after them and are passed on unchanged:
+`test` validates and generates, then runs `patrol test` on the generated tests. Give it scenario files or folders to run only those; arguments for `patrol test` (`--flavor`, `--dart-define`, `--tags`, `-d`, ...) go after them and are passed on unchanged. This runs only `login.yaml`, on the device `emulator-5554` (`flutter devices` lists yours):
 
 ```bash
-dart run scenario_patrol test e2e/scenarios/login.yaml --flavor dev -d emulator-5554
+dart run scenario_patrol test e2e/scenarios/login.yaml -d emulator-5554 \
+  --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 ```
 
 While you edit, `dart run scenario_patrol generate --watch` generates again on every save. Projects that already use build_runner can generate with it instead: see [Generating on save, or with build_runner](../README.md#generating-on-save-or-with-build_runner).
@@ -176,8 +185,11 @@ dart run scenario_patrol doctor
 ```bash
 dart run scenario_patrol validate                # every pull request; no device, a few seconds
 dart run scenario_patrol generate --check        # lib/test_ids.g.dart matches e2e/test_ids.yaml
-dart run scenario_patrol test --tags smoke       # generate, then patrol test on a device
+dart run scenario_patrol test --tags smoke \
+  --dart-define=EMAIL="$E2E_EMAIL" --dart-define=PASSWORD="$E2E_PASSWORD"   # generate, then patrol test on a device
 ```
+
+`--tags smoke` runs the scenarios tagged `smoke`, such as `login.yaml` above. `E2E_EMAIL` and `E2E_PASSWORD` stand for the CI's secrets.
 
 `validate`, `generate`, `schema`, `steps` and `doctor` take `--format json` and then print one JSON document with each problem's file, line, message and hint; [JSON output](design.md#json-output) has an example that turns the problems into GitHub Actions annotations. Whether generated tests are committed is a setting: see `commit` in [Configuration](configuration.md#commit).
 

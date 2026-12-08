@@ -40,11 +40,10 @@ dev_dependencies:
 
 ## 最初のファイルを作る
 
-Flutter プロジェクトのルートで実行します。
+Flutter プロジェクトのルートで `init` を1回実行します。テンプレートとメッセージは日本語になります。英語にするときは `--locale en` を付けます。
 
 ```bash
-dart run scenario_patrol init               # テンプレートとメッセージが日本語
-dart run scenario_patrol init --locale en   # 英語
+dart run scenario_patrol init   # 英語にするときは --locale en を付ける
 ```
 
 `init` は次のファイルを作ります。すでにあるファイルには手を付けません。
@@ -61,10 +60,16 @@ dart run scenario_patrol init --locale en   # 英語
 
 ## 起動関数を書く
 
-生成されたテストは、`patrol_test/launch.dart` の起動関数を呼んでアプリを起動します。`main()` と同じ初期化（Firebase、依存性の注入など）を行ってから、アプリを表示してください。`app.locale` の言語（`ctx.locale`）はアプリに渡します。渡し方はアプリしだいで、この例では `MaterialApp.locale` につながる `locale` 引数で渡しています。アプリを `ctx.wrap` で包むと、プリセットがテスト用の部品を差し込めます。`main()` を初期化と `runApp` に分けておくと、どちらからも同じコードを呼べます。
+生成されたテストは、`patrol_test/launch.dart` の起動関数を呼んでアプリを起動します。`main()` と同じ初期化（Firebase、依存性の注入など）を行ってから、アプリを表示してください。`app.locale` の言語（`ctx.locale`）はアプリに渡します。渡し方はアプリしだいで、この例では `MaterialApp.locale` につながる `locale` 引数で渡しています。アプリを `ctx.wrap` で包むと、プリセットがテスト用の部品を差し込めます。`main()` を初期化と `runApp` に分けておくと、どちらからも同じコードを呼べます。テンプレートの `throw UnimplementedError(...)` を、次のように書き換えます。
 
 ```dart
 // patrol_test/launch.dart
+import 'package:flutter/widgets.dart';               // Locale
+import 'package:patrol/patrol.dart';
+import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/runtime.dart';
+import 'package:my_app/main.dart';                   // bootstrap と MyApp。my_app はアプリのパッケージ名にする
+
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // main() と共通の初期化
@@ -108,6 +113,8 @@ auth:
 `generate` を実行すると、カタログから `lib/test_ids.g.dart` に定数が作られます。これをウィジェットの key に使います。
 
 ```dart
+import 'package:my_app/test_ids.g.dart';
+
 TextField(key: TestIds.loginEmail, ...)
 ```
 
@@ -117,6 +124,7 @@ TextField(key: TestIds.loginEmail, ...)
 # e2e/scenarios/login.yaml
 feature: ログイン
 platforms: [android, ios]
+tags: [smoke]
 
 background:
   - launch
@@ -130,7 +138,7 @@ scenarios:
       - see: ようこそ
 ```
 
-`login_submit` はカタログの識別子で、`ようこそ` は画面に表示される文字です。それぞれの部分の意味は[シナリオの書き方](./writing-scenarios.md)で、すべてのステップは[ステップ一覧](https://masa-futa.github.io/scenario_patrol/ja/reference/steps)で説明しています。
+`login_submit` はカタログの識別子で、`ようこそ` は画面に表示される文字です。`${env.EMAIL}` と `${env.PASSWORD}` には、テストを動かすときに値を渡します。`tags` を付けておくと、CI で一部のシナリオだけを動かせます。それぞれの部分の意味は[シナリオの書き方](./writing-scenarios.md)で、すべてのステップは[ステップ一覧](https://masa-futa.github.io/scenario_patrol/ja/reference/steps)で説明しています。
 
 ## 確かめる・生成する・動かす
 
@@ -143,20 +151,21 @@ dart run scenario_patrol test --dart-define=EMAIL=user@example.com --dart-define
 書き間違いは、コードを生成する前に、ファイル・行・直し方とともに表示されます。上のシナリオで `tap: login_sumbit` と書いた場合は次のようになります。
 
 ```text
-e2e/scenarios/login.yaml:12:14 error
+e2e/scenarios/login.yaml:14:14 error
   識別子 "login_sumbit" は e2e/test_ids.yaml にありません。
   もしかして: login_submit
   小文字・数字・_ だけの文字列は識別子として扱われます。表示テキスト "login_sumbit" を指定する場合は { text: login_sumbit } と書いてください。
 
-  11 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
-  12 |       - tap: login_sumbit
+  13 |       - enterText: { target: login_password, text: "${env.PASSWORD}" }
+  14 |       - tap: login_sumbit
      |              ^^^^^^^^^^^^
 ```
 
-`test` は検証と生成を行ってから、生成したテストで `patrol test` を実行します。シナリオのファイルかフォルダを指定すると、それだけを動かします。`patrol test` に渡す引数（`--flavor`、`--dart-define`、`--tags`、`-d` など）はそのあとに書き、そのまま渡されます。
+`test` は検証と生成を行ってから、生成したテストで `patrol test` を実行します。シナリオのファイルかフォルダを指定すると、それだけを動かします。`patrol test` に渡す引数（`--flavor`、`--dart-define`、`--tags`、`-d` など）はそのあとに書き、そのまま渡されます。次の例は `login.yaml` だけを、端末 `emulator-5554` で動かします（使える端末は `flutter devices` で分かります）。
 
 ```bash
-dart run scenario_patrol test e2e/scenarios/login.yaml --flavor dev -d emulator-5554
+dart run scenario_patrol test e2e/scenarios/login.yaml -d emulator-5554 \
+  --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 ```
 
 編集している間は、`dart run scenario_patrol generate --watch` を動かしておくと保存のたびに生成し直します。build_runner を使っているプロジェクトなら、build_runner で生成することもできます。[Generating on save, or with build_runner](../../README.md#generating-on-save-or-with-build_runner)（英語）を見てください。
@@ -178,8 +187,11 @@ dart run scenario_patrol doctor
 ```bash
 dart run scenario_patrol validate                # プルリクエストごとに。端末不要、数秒で終わる
 dart run scenario_patrol generate --check        # lib/test_ids.g.dart が e2e/test_ids.yaml と合っているか
-dart run scenario_patrol test --tags smoke       # 生成してから、端末で patrol test
+dart run scenario_patrol test --tags smoke \
+  --dart-define=EMAIL="$E2E_EMAIL" --dart-define=PASSWORD="$E2E_PASSWORD"   # 生成してから、端末で patrol test
 ```
+
+`--tags smoke` は、上の `login.yaml` のように `smoke` のタグを付けたシナリオだけを動かします。`E2E_EMAIL` と `E2E_PASSWORD` は、CI のシークレットに置いた値です。
 
 `validate`・`generate`・`schema`・`steps`・`doctor` に `--format json` を付けると、問題ごとのファイル・行・メッセージ・ヒントを1つの JSON で出力します。問題を GitHub Actions の注釈にする例が [JSON output](../design.md#json-output)（英語）にあります。生成したテストをコミットするかどうかは設定で決めます。[Configuration](../configuration.md#commit)（英語）の `commit` を見てください。
 
