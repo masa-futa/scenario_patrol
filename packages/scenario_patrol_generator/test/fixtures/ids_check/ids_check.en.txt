@@ -1,5 +1,5 @@
 e2e/test_ids.yaml:5:3 warning
-  No widget in lib has the identifier "forgot_password" as its key (neither TestIds.forgotPassword nor Key('forgot_password') was found). It is used by e2e/scenarios/login.yaml, whose tests will not find the element and fail.
+  No widget in lib has the identifier "forgot_password" as its key (neither TestIds.forgotPassword nor Key('forgot_password') was found). It is used by e2e/scenarios/login.yaml: unless a widget outside lib (in a package not given with --dir) has this key, their tests will not find the element and fail.
   Give the widget key: TestIds.forgotPassword (an engineer's job). If the identifier is no longer needed, remove it from e2e/test_ids.yaml.
 
   4 |   login_password: Password field (a Key literal)

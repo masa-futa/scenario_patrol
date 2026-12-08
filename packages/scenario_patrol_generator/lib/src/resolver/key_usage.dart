@@ -230,8 +230,9 @@ List<String> _dartFiles(
     }
   }
 
-  final start = Directory(p.join(root, dir));
-  if (start.existsSync()) walk(start);
+  // A directory that is gone by now (moved while the check ran) is
+  // recorded like one that cannot be listed.
+  walk(Directory(p.join(root, dir)));
   return result;
 }
 
@@ -258,6 +259,14 @@ const _maxSteps = 2000;
 /// field. Null [value] when it has none or can change.
 typedef _Decl = ({Expression? value});
 
+/// An import of a file: its prefix, the file (null for one that was not
+/// read), and whether it shows a name.
+typedef _Import = ({
+  String? prefix,
+  String? path,
+  bool Function(String name) shows,
+});
+
 /// A parsed Dart file.
 class _File {
   _File(this.path, this.unit, this.source);
@@ -272,6 +281,9 @@ class _File {
 
   /// Top-level variables by name and static fields by `Class.name`.
   final decls = <String, List<_Decl>>{};
+
+  /// Classes, mixins and enums it declares.
+  final classes = <String>{};
 }
 
 /// The files read, and how their names refer to each other: a name is
@@ -291,15 +303,76 @@ class _Program {
   /// Library file → files of the library.
   final _members = <String, List<String>>{};
 
-  /// Library file → imported files that were read, with their prefix.
+  /// Library file → imported files that were read, with their prefix and
+  /// the names they show.
   /// A null path is a file that was not read.
-  final _imports = <String, List<(String?, String?)>>{};
+  final _imports = <String, List<_Import>>{};
 
   void add(String path, CompilationUnit unit, SourceFile source) {
     final file = _File(path, unit, source);
     files[path] = file;
     _byUnit[unit] = file;
     unit.accept(_Declarations(file.decls));
+    for (final member in unit.declarations) {
+      if (_className(member) case final name?) file.classes.add(name);
+    }
+    classes.addAll(file.classes);
+  }
+
+  /// Every class, mixin and enum the files read declare. An extension type
+  /// is left out: its value may be a string.
+  final classes = <String>{};
+
+  /// The name [member] declares if it is a class, mixin or enum.
+  static String? _className(CompilationUnitMember member) {
+    const modifiers = {
+      'abstract',
+      'base',
+      'final',
+      'interface',
+      'sealed',
+      'macro',
+      'augment',
+    };
+    var t = member.firstTokenAfterCommentAndMetadata;
+    while (modifiers.contains(t.lexeme)) {
+      t = t.next!;
+    }
+    if (t.lexeme == 'mixin' && t.next?.lexeme == 'class') t = t.next!;
+    if (t.lexeme != 'class' && t.lexeme != 'mixin' && t.lexeme != 'enum') {
+      return null;
+    }
+    return t.next?.lexeme;
+  }
+
+  /// Whether a value of Dart [type] may be a string. A name that is not
+  /// known (a type alias, a class of another package not listed here) may
+  /// be one.
+  bool maybeString(String type) {
+    final t = type.replaceAll('?', '').trim();
+    // A record or a function.
+    if (t.startsWith('(') || RegExp(r'\bFunction\b').hasMatch(t)) return false;
+    final base = t
+        .replaceFirst(RegExp(r'<.*$', dotAll: true), '')
+        .split('.')
+        .last;
+    return !_notStrings.contains(base) && !classes.contains(base);
+  }
+
+  /// Whether `ValueKey<type>` is surely another type than `ValueKey<String>`,
+  /// which a scenario finds: keys are equal only with the same type.
+  bool otherKeyType(String type) {
+    final t = type.trim();
+    if (t == 'String' || _typeParameter.hasMatch(t)) return false;
+    final base = t.replaceAll('?', '');
+    return t.endsWith('?') ||
+        const {
+          'Object',
+          'dynamic',
+          'Comparable',
+          'Pattern',
+        }.contains(base.replaceFirst(RegExp(r'<.*$', dotAll: true), '')) ||
+        !maybeString(t);
   }
 
   /// The file [node] is in.
@@ -332,18 +405,34 @@ class _Program {
   /// files: one that was not read is a null path, whose names are any
   /// value. A plain import of a file not read is left out, as a name found
   /// in a file read cannot also come from it.
-  static Iterable<(String?, String?)> _importsOf(
+  static Iterable<_Import> _importsOf(
     ImportDirective d,
     String from,
     _Program program,
   ) sync* {
+    // `show a, b` and `hide c`, read from the source: the nodes differ
+    // between analyzer versions.
+    final combinators = [
+      for (final c in d.combinators)
+        (
+          show: c.toSource().startsWith('show'),
+          names: c
+              .toSource()
+              .replaceFirst(RegExp(r'^(show|hide)\s*'), '')
+              .split(',')
+              .map((n) => n.trim())
+              .toSet(),
+        ),
+    ];
+    bool shows(String name) =>
+        combinators.every((c) => c.show == c.names.contains(name));
     final conditional = d.configurations.isNotEmpty;
     for (final uri in [d.uri, for (final c in d.configurations) c.uri]) {
       final path = program._resolve(uri.stringValue, from);
       if (path != null && program.files.containsKey(path)) {
-        yield (d.prefix?.name, path);
+        yield (prefix: d.prefix?.name, path: path, shows: shows);
       } else if (conditional) {
-        yield (d.prefix?.name, null);
+        yield (prefix: d.prefix?.name, path: null, shows: shows);
       }
     }
   }
@@ -368,6 +457,7 @@ class _Program {
   /// With [prefix], only the files imported with it are searched.
   List<_Decl>? lookup(String key, _File from, {String? prefix}) {
     final library = from.library;
+    final wanted = prefix;
     if (prefix == null) {
       final own = [
         for (final path in _members[library] ?? [from.path])
@@ -379,8 +469,11 @@ class _Program {
     if (key.startsWith('_')) return null;
     final imported = <_Decl>[];
     var unread = false;
-    for (final (p, path) in _imports[library] ?? const <(String?, String?)>[]) {
-      if (p != prefix) continue;
+    // `Class.name` is shown or hidden by its class name.
+    final shown = key.split('.').first;
+    for (final (:prefix, :path, :shows)
+        in _imports[library] ?? const <_Import>[]) {
+      if (prefix != wanted || !shows(shown)) continue;
       if (path == null) {
         unread = true;
       } else {
@@ -481,6 +574,10 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   /// What is left of [_maxSteps] for the key being read.
   var _steps = 0;
 
+  /// Whether a union left out a value that is not a string, since it was
+  /// last cleared.
+  var _dropped = false;
+
   KeySite _site(AstNode node) => KeySite(
     file.path,
     file.source.getLine(node.offset) + 1,
@@ -515,8 +612,20 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final target = node.target;
-    if (target == null || target is SimpleIdentifier) {
-      _key(node.methodName.name, node.typeArguments, node.argumentList, node);
+    final method = node.methodName.name;
+    if (method == 'new') {
+      // `Key.new('x')` and `foundation.Key.new('x')`: the unnamed
+      // constructor.
+      final type = switch (target) {
+        SimpleIdentifier() => target.name,
+        PrefixedIdentifier() => target.identifier.name,
+        _ => null,
+      };
+      if (type != null) {
+        _key(type, node.typeArguments, node.argumentList, node);
+      }
+    } else if (target == null || target is SimpleIdentifier) {
+      _key(method, node.typeArguments, node.argumentList, node);
     }
     super.visitMethodInvocation(node);
   }
@@ -524,7 +633,8 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     final constructor = node.constructorName;
-    if (constructor.name == null) {
+    // `Key.new(...)` is the unnamed constructor too.
+    if (constructor.name == null || constructor.name!.name == 'new') {
       final type = constructor.type;
       // `Key`, or `foundation.Key` with a prefix.
       final name = type
@@ -558,13 +668,15 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     // Keys are equal only with the same type: `ValueKey<int>(1)` and
     // `ValueKey<Object>('a')` are never the `ValueKey<String>` a scenario
     // finds. A type parameter (`ValueKey<T>`) may be `String`.
-    if (types != null && types.length == 1) {
-      final type = types.single.toSource();
-      if (type != 'String' && !_typeParameter.hasMatch(type)) return;
+    if (types != null &&
+        types.length == 1 &&
+        program.otherKeyType(types.single.toSource())) {
+      return;
     }
     // `Key(...)` only takes a string; `ValueKey(...)` takes anything, so a
     // value that is not a string is not a key a scenario can name.
     _steps = _maxSteps;
+    _dropped = false;
     final strings = _strings(value);
     if (strings == null) return;
     keys.add(KeyUse(_site(node), strings));
@@ -594,9 +706,19 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       case ParenthesizedExpression():
         return _strings(e.expression);
       case ConditionalExpression():
-        return _union([_strings(e.thenExpression), _strings(e.elseExpression)]);
+        return _unionOf([
+          _strings(e.thenExpression),
+          _strings(e.elseExpression),
+        ]);
       case BinaryExpression() when e.operator.lexeme == '+':
+        final outer = _dropped;
+        _dropped = false;
         final left = _strings(e.leftOperand);
+        // A branch of the left side that is not a string (`(f ? text :
+        // builder) + 'x'`) may run another `+`.
+        final mixed = _dropped;
+        _dropped = outer || mixed;
+        if (mixed && !_isStringLiteral(e.leftOperand)) return _anyString;
         if (left == null) {
           // `1 + i` is a number; a class of the app may define `+` to
           // give anything.
@@ -611,7 +733,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         }
         return _concat([left, _strings(e.rightOperand) ?? _anyString]);
       case BinaryExpression() when e.operator.lexeme == '??':
-        return _union([_strings(e.leftOperand), _strings(e.rightOperand)]);
+        return _unionOf([_strings(e.leftOperand), _strings(e.rightOperand)]);
       case IntegerLiteral() ||
           DoubleLiteral() ||
           BooleanLiteral() ||
@@ -623,11 +745,19 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
           FunctionExpression():
         return null;
       case InstanceCreationExpression():
-        // `ValueKey(const Item(...))`: an object, not a string.
-        return null;
-      case MethodInvocation() when _capitalized.hasMatch(e.methodName.name):
+        // `ValueKey(const Item(...))`: an object of the app's class, not a
+        // string; `String.fromEnvironment(...)` or a type alias's
+        // constructor may be one.
+        final type = e.constructorName.type.toSource().replaceFirst(
+          RegExp(r'<.*$', dotAll: true),
+          '',
+        );
+        return program.maybeString(type) ? _anyString : null;
+      case MethodInvocation()
+          when _capitalized.hasMatch(e.methodName.name) &&
+              !program.maybeString(e.methodName.name):
         // `ValueKey(Item(...))` without `const` or `new` is a call to the
-        // parser; a class name starts with a capital letter.
+        // parser.
         return null;
       case SimpleIdentifier():
         return _named(e.name, e);
@@ -678,8 +808,25 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       final local = _local(name, node, use);
       if (local != null) return local.$1;
     }
+    // A pattern variable (`case final String id:`), a catch parameter or a
+    // declaration this lookup does not follow may hide the library's: its
+    // value is not known.
+    if (_declaresLocally(name, use)) return _anyString;
     final from = program.fileOf(use);
     return from == null ? _anyString : _declared(program.lookup(name, from));
+  }
+
+  /// Whether the top-level declaration [use] is in declares [name] inside
+  /// it, anywhere.
+  static bool _declaresLocally(String name, AstNode use) {
+    AstNode? member = use;
+    while (member != null && member is! CompilationUnitMember) {
+      member = member.parent;
+    }
+    if (member == null || member is TopLevelVariableDeclaration) return false;
+    final finder = _LocalNames(name);
+    member.accept(finder);
+    return finder.found;
   }
 
   /// Whether [name] is declared around [use] (a parameter, a local
@@ -710,7 +857,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         _following.remove(value);
       }
     }
-    return _union(values);
+    return _unionOf(values);
   }
 
   /// A declaration of [name] directly in [scope], if any; the record holds
@@ -779,7 +926,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     for (final v in list.variables) {
       if (v.name.lexeme != name) continue;
       final type = list.type?.toSource();
-      if (type != null && !_maybeString(type)) return (null,);
+      if (type != null && !program.maybeString(type)) return (null,);
       final init = v.initializer;
       // A variable that can change, or has no value here: not known.
       if (init == null || (!list.isConst && !list.isFinal)) {
@@ -796,7 +943,14 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   }
 
   _Strings _typed(String? type) =>
-      type == null || _maybeString(type) ? _anyString : null;
+      type == null || program.maybeString(type) ? _anyString : null;
+
+  /// A union that notes when a branch that is not a string was left out,
+  /// for `+`.
+  _Strings _unionOf(List<_Strings> parts) {
+    if (parts.contains(null) && parts.any((p) => p != null)) _dropped = true;
+    return _union(parts);
+  }
 
   /// The fields declared in class [node], found without naming the nodes
   /// between, which differ between analyzer versions.
@@ -862,18 +1016,61 @@ final _namedArgument = RegExp(r'^[A-Za-z_$][\w$]*\s*:');
 /// The class of the generated constants (`emitTestIds`).
 const _constantsClass = 'TestIds';
 
-/// Whether a value of Dart [type] may be a string.
-bool _maybeString(String type) {
-  final t = type.replaceAll('?', '').trim();
-  return const {
-        'String',
-        'Object',
-        'dynamic',
-        'Comparable',
-        'Comparable<String>',
-        'Pattern',
-      }.contains(t) ||
-      _typeParameter.hasMatch(t);
+/// Types of Dart and Flutter whose values are never strings.
+const _notStrings = {
+  'int',
+  'double',
+  'num',
+  'bool',
+  'Null',
+  'void',
+  'Never',
+  'List',
+  'Map',
+  'Set',
+  'Iterable',
+  'Record',
+  'Enum',
+  'Type',
+  'Symbol',
+  'Duration',
+  'DateTime',
+  'Uri',
+  'BigInt',
+  'RegExp',
+  'Future',
+  'Stream',
+  'Widget',
+  'Color',
+  'Key',
+  'BuildContext',
+};
+
+/// Names of variables declared inside a declaration: parameters, local and
+/// pattern variables, loop and catch variables.
+class _LocalNames extends GeneralizingAstVisitor<void> {
+  _LocalNames(this.name);
+
+  final String name;
+  var found = false;
+
+  @override
+  void visitNode(AstNode node) {
+    if (found) return;
+    final declared = switch (node) {
+      DeclaredVariablePattern() => node.name,
+      CatchClauseParameter() => node.name,
+      DeclaredIdentifier() => node.name,
+      VariableDeclaration() => node.name,
+      FormalParameter() => node.name,
+      _ => null,
+    };
+    if (declared?.lexeme == name) {
+      found = true;
+      return;
+    }
+    super.visitNode(node);
+  }
 }
 
 _Strings _concat(List<_Strings> parts) {

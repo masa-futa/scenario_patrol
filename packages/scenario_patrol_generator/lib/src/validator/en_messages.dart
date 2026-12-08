@@ -316,7 +316,7 @@ class EnMessages implements Messages {
     String dirs,
     String scenarios,
   ) =>
-      'No widget in $dirs has the identifier "$id" as its key (neither $constant nor Key(\'$id\') was found). It is used by $scenarios, whose tests will not find the element and fail.';
+      'No widget in $dirs has the identifier "$id" as its key (neither $constant nor Key(\'$id\') was found). It is used by $scenarios: unless a widget outside $dirs (in a package not given with --dir) has this key, their tests will not find the element and fail.';
   @override
   String idUnusedHint(String constant, String catalog) =>
       'Give the widget key: $constant (an engineer\'s job). If the identifier is no longer needed, remove it from $catalog.';

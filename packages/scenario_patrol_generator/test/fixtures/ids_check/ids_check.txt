@@ -1,5 +1,5 @@
 e2e/test_ids.yaml:5:3 warning
-  識別子 "forgot_password" を Key に付けたウィジェットが lib にありません（TestIds.forgotPassword も Key('forgot_password') も見つかりません）。e2e/scenarios/login.yaml で使っているので、そのテストは要素を見つけられず失敗します。
+  識別子 "forgot_password" を Key に付けたウィジェットが lib にありません（TestIds.forgotPassword も Key('forgot_password') も見つかりません）。e2e/scenarios/login.yaml で使っています。lib の外（--dir で渡していないパッケージなど）にもこの Key がなければ、そのテストは要素を見つけられず失敗します。
   目的のウィジェットに key: TestIds.forgotPassword を付けてください（エンジニアの作業です）。もう要らない識別子なら e2e/test_ids.yaml から消してください。
 
   4 |   login_password: Password field (a Key literal)

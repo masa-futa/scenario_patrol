@@ -718,7 +718,7 @@ class JaMessages implements Messages {
     String dirs,
     String scenarios,
   ) =>
-      '識別子 "$id" を Key に付けたウィジェットが $dirs にありません（$constant も Key(\'$id\') も見つかりません）。$scenarios で使っているので、そのテストは要素を見つけられず失敗します。';
+      '識別子 "$id" を Key に付けたウィジェットが $dirs にありません（$constant も Key(\'$id\') も見つかりません）。$scenarios で使っています。$dirs の外（--dir で渡していないパッケージなど）にもこの Key がなければ、そのテストは要素を見つけられず失敗します。';
   @override
   String idUnusedHint(String constant, String catalog) =>
       '目的のウィジェットに key: $constant を付けてください（エンジニアの作業です）。もう要らない識別子なら $catalog から消してください。';

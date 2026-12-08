@@ -334,6 +334,94 @@ final a = Key(title);
       testOn: '!windows',
     );
 
+    group('what cannot be made sure of is never unused:', () {
+      Future<Map<String, Object?>> check(String code) async {
+        write('lib/main.dart', code);
+        final (_, doc) = await _json(['ids', '--check'], dir.path);
+        return _usage(doc);
+      }
+
+      test('Key.new is the unnamed constructor', () async {
+        expect(
+          await check('''
+final a = Key.new('home_title');
+const b = ValueKey<String>.new('home_menu');
+'''),
+          {'home_title': 'used', 'home_menu': 'used'},
+        );
+      });
+
+      test("String's own constructors", () async {
+        expect(
+          await check('''
+final a = Key(const String.fromEnvironment('ID', defaultValue: 'x'));
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+      });
+
+      test('a type the app does not declare as a class', () async {
+        expect(
+          await check('''
+typedef ScreenId = String;
+Widget a(ScreenId id) => SizedBox(key: Key(id));
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+        // An enum of the app is never a string.
+        expect(
+          await check('''
+enum Screen { home }
+Widget a(Screen s) => SizedBox(key: ValueKey(s));
+const c = ValueKey<Screen>(Screen.home);
+'''),
+          {'home_title': 'unused', 'home_menu': 'unused'},
+        );
+      });
+
+      test('a pattern variable hides a constant of the same name', () async {
+        expect(
+          await check('''
+const id = 'home_title';
+Widget a(Object v) => switch (v) {
+  final String id => SizedBox(key: Key(id)),
+  _ => const SizedBox(),
+};
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+      });
+
+      test('+ after a value that may not be a string', () async {
+        expect(
+          await check(r'''
+Widget a(bool f) => SizedBox(key: Key((f ? 'other_' : 1) + 'x'));
+'''),
+          {'home_title': 'unknown', 'home_menu': 'unknown'},
+        );
+      });
+
+      test('show and hide decide what a prefix gives', () async {
+        write('lib/a.dart', "const id = 'home_title';\n");
+        write('lib/b.dart', "const id = 'home_menu';\n");
+        expect(
+          await check('''
+import 'a.dart' as data hide id;
+import 'b.dart' as data;
+final k = Key(data.id);
+'''),
+          {'home_title': 'unused', 'home_menu': 'used'},
+        );
+        expect(
+          await check('''
+import 'a.dart' as data show id;
+final k = Key(data.id);
+'''),
+          {'home_title': 'used', 'home_menu': 'unused'},
+        );
+      });
+    });
+
     test('+ joins texts only when the left side is a string', () async {
       write('lib/main.dart', r'''
 class Builder {}
@@ -512,6 +600,15 @@ void broken( {
         'g_one': IdUsage.unknown,
         'h_one': IdUsage.unknown,
       });
+    });
+
+    test('a directory gone before it is read is not checked', () {
+      final scan = scanKeys(dir.path, ['gone'], catalog);
+      expect(scan.unreadable.keys, ['gone']);
+      expect(
+        checkIds(catalog, scan).map((c) => c.usage),
+        everyElement(IdUsage.unknown),
+      );
     });
 
     test('keys that cannot be strings are left out', () {
