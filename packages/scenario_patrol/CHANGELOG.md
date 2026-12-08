@@ -1,3 +1,7 @@
+## Unreleased
+
+- The generated tests of the example app now run on patrol 4.10.0, 4.12.0 and 5.0.0-dev.2 in CI ([#57](https://github.com/masa-futa/scenario_patrol/issues/57)), and the README links to the resulting [Patrol compatibility table](https://github.com/masa-futa/scenario_patrol#patrol-compatibility).
+
 ## 0.4.0-dev.1
 
 - Depend on `scenario_patrol_generator` 0.4.0-dev.1, which adds the `test`, `doctor` and `generate --watch` commands, a build_runner Builder and `--format json`. The runtime helpers are unchanged.

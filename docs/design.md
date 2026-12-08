@@ -1057,6 +1057,15 @@ We support patrol >=4.10.0 <6.0.0 with patrol_cli >=4.8.0 ([ADR 0006](adr/0006-s
 
 5.0 removes the `$.native` APIs deprecated in 4.0. Generated code only uses `$.platform`, so the same code is expected to work on 4.x and 5.x. 5.0 requires Flutter 3.44 / Dart 3.12, so 5.x compatibility tests run on a separate SDK. Sources: [patrol changelog](https://pub.dev/packages/patrol/changelog), [compatibility table](https://github.com/leancodepl/patrol/blob/master/docs/documentation/compatibility-table.mdx) (checked 2026-12-02).
 
+The compatibility tests are the `.github/workflows/patrol-compat.yaml` workflow. For each version, `.github/scripts/pin_patrol.sh` takes `example/` out of the pub workspace, so it resolves like a user's app (the workspace's dev dependencies such as `test` and `build_test` need a newer Dart than 3.8, and patrol 5 needs patrol_finders 4), pins patrol and this checkout's generator in `example/pubspec_overrides.yaml`, and checks that `pubspec.lock` resolved that version. The job then installs the patrol_cli released with it, runs `generate` (not `--check`, since the available steps follow the resolved version) and `flutter analyze`, then runs the example's tests on an Android emulator. It runs weekly (Mondays 03:00 UTC), by hand, and on pull requests that change the runtime, the generator (`lib/` and `bin/`), the example, the dependencies or the workflow. iOS runs only weekly and by hand, because macOS runners are scarce. The entry on the lowest Flutter (3.32) stops after `flutter analyze`: the example's Android project uses Gradle 9.5 and AGP 9.3, and Flutter 3.32's Gradle plugin does not compile on Gradle 9 (`Unresolved reference 'fileMode'`), so a device run there would test the example's build setup rather than scenario_patrol. Each job writes its row to the run summary; the table below is updated from those results. The first iOS results (2026-12-08) come from local runs on an iOS 26.4 simulator with Xcode 27.1; 4.12.0 is also what the `e2e-ios` job in `ci.yaml` resolves.
+
+| patrol | patrol_cli | Flutter | Android | iOS | Checked |
+| --- | --- | --- | --- | --- | --- |
+| 5.0.0-dev.2 (prerelease) | 5.0.0-dev.2 | 3.50 | ✅ 8/8 | ✅ 8/8 | 2026-12-08, 0.4.0-dev.1 |
+| 4.12.0 (latest 4.x) | 4.10.0 | 3.50 | ✅ 8/8 | ✅ 8/8 | 2026-12-08, 0.4.0-dev.1 |
+| 4.10.0 (lowest) | 4.8.0 | 3.50 | ✅ 8/8 | ✅ 8/8 | 2026-12-08, 0.4.0-dev.1 |
+| 4.10.0 (lowest) | 4.8.0 | 3.32 | ✅ resolves, generates, analyzes | – | 2026-12-08, 0.4.0-dev.1 |
+
 ### Quality
 
 - **Unit tests**: parser, variable expansion, selector resolution, code output per step
