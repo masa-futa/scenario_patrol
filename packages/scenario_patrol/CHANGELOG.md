@@ -1,6 +1,7 @@
-## Unreleased
+## 0.4.0-dev.1
 
-- The README and the bundled skill run the tests with the new `dart run scenario_patrol test` command ([#51](https://github.com/masa-futa/scenario_patrol/issues/51)).
+- Depend on `scenario_patrol_generator` 0.4.0-dev.1, which adds the `test`, `doctor` and `generate --watch` commands, a build_runner Builder and `--format json`. The runtime helpers are unchanged.
+- The README and the bundled skill run the tests with the new `dart run scenario_patrol test` command ([#51](https://github.com/masa-futa/scenario_patrol/issues/51)). The skill now describes 0.4.0-dev.1, marks `test` and `doctor` as *(0.4.0-dev.1+)*, and runs `doctor` when the tests do not start at all.
 - Correct the skill install command in the README: `dart run skills@ get scenario_patrol` only lists the skill; add `--skill scenario-patrol-write-scenarios` to install it.
 
 ## 0.3.0-dev.1

@@ -7,7 +7,7 @@ description: Write, fix and review scenario_patrol YAML scenarios (Patrol E2E te
 
 scenario_patrol turns YAML scenarios into Patrol tests. People who are not engineers write the YAML; engineers provide identifiers, custom steps, presets and the launch function. Your job here is the YAML. Generated Dart under the output directory (`patrol_test/generated/` by default) is never edited by hand: change the YAML and generate again.
 
-This skill describes the scenario_patrol version it ships with: 0.3.0-dev.1. Features marked *(0.3.0-dev.1+)* are not in 0.2.x: check the `scenario_patrol` version in `pubspec.lock`, and do not use them with an older one (its `validate` reports them as errors). If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
+This skill describes the scenario_patrol version it ships with: 0.4.0-dev.1. Features marked *(0.3.0-dev.1+)* are not in 0.2.x, and those marked *(0.4.0-dev.1+)* are not in 0.3.x: check the `scenario_patrol` version in `pubspec.lock`, and do not use them with an older one (its `validate` reports unknown steps and keys as errors, and an unknown command fails). If the project's version is newer, `dart run scenario_patrol steps` and validation are the source of truth. Full reference: [Writing scenarios](https://github.com/masa-futa/scenario_patrol/blob/main/docs/writing-scenarios.md) (read it before writing anything non-trivial) and the [design document](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md).
 
 ## Before you write
 
@@ -21,10 +21,13 @@ This skill describes the scenario_patrol version it ships with: 0.3.0-dev.1. Fea
 ```bash
 dart run scenario_patrol validate   # every mistake with file:line:column and a fix; exit 1 on errors
 dart run scenario_patrol generate   # validate, then write the tests, test_ids.g.dart and the JSON Schema
-dart run scenario_patrol test <paths.scenarios>/<path>.yaml   # validate, generate, then patrol test on that file's test
+dart run scenario_patrol test <paths.scenarios>/<path>.yaml   # (0.4.0-dev.1+) validate, generate, then patrol test on that file's test
+dart run scenario_patrol doctor     # (0.4.0-dev.1+) check the project setup: versions, patrol_cli, Patrol's Android and iOS setup
 ```
 
-A scenario file's test is at the same relative path under `paths.output` (default `patrol_test/generated`) as the YAML under `paths.scenarios`, with `_test.dart` in place of `.yaml`: `e2e/scenarios/cart/checkout.yaml` becomes `patrol_test/generated/cart/checkout_test.dart` with the defaults. `test` takes scenario files or folders first; the arguments after them go to `patrol test` unchanged (`--dart-define`, `--tags`, `-d <device>`).
+A scenario file's test is at the same relative path under `paths.output` (default `patrol_test/generated`) as the YAML under `paths.scenarios`, with `_test.dart` in place of `.yaml`: `e2e/scenarios/cart/checkout.yaml` becomes `patrol_test/generated/cart/checkout_test.dart` with the defaults. `test` takes scenario files or folders first; the arguments after them go to `patrol test` unchanged (`--dart-define`, `--tags`, `-d <device>`). With an older version, run `generate`, then `patrol test --target <that test>`.
+
+- When the tests do not start at all (the build fails, Patrol finds no tests, the runner is missing), run `doctor` before changing any scenario: it names the setting that is wrong and where. Setting up the project is an engineer's task; report what `doctor` says instead of changing Android or iOS files unless you were asked to.
 
 - Run `validate` after every edit. Fix every error; errors stop generation. Read every warning and decide: fix it, or keep the scenario as it is when the warning describes something intended (for example a step that does nothing on one of the scenario's platforms), and say so. Do not work around a message: it names the fix.
 - If generated files are committed (`commit.tests: true`), run `generate` and commit them with the YAML; `generate --check` in CI fails otherwise.
