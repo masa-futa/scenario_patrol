@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its runs that are still going, so
+# outdated runs do not hold the scarce macOS runners. On main each commit gets
+# its own group, so no run there is cancelled or replaced while it waits.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -102,16 +109,59 @@ jobs:
           working-directory: example
           script: dart run scenario_patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
 
+  ios-changes:
+    # Decides whether e2e-ios runs. It always runs on main. On a pull request
+    # it runs only when something that can change the app on iOS changed:
+    # the runtime, the example app and its generated tests (a generator change
+    # that alters the output shows up there, as `generate --check` enforces),
+    # the command the job runs, the dependencies, or the workflows.
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # --no-renames lists both sides of a move, so moving a file out of
+          # a watched folder still counts. core.quotePath=false prints
+          # non-ASCII names as they are, so the pattern below matches them.
+          changed=$(git -c core.quotePath=false diff --name-only --no-renames "$BASE...$HEAD")
+          echo "$changed"
+          pattern='^(packages/scenario_patrol/|example/|\.github/workflows/|pubspec\.(yaml|lock)$|packages/[^/]+/pubspec\.yaml$|packages/scenario_patrol_generator/bin/|packages/scenario_patrol_generator/lib/src/cli/test_command\.dart$)'
+          if echo "$changed" | grep -qE "$pattern"; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          fi
+
   e2e-ios:
     # Runs the generated Patrol tests in example/ on an iOS simulator.
     # The Xcode version and the simulator must exist on the runner image:
     # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
+    needs: ios-changes
+    if: needs.ios-changes.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     env:
       XCODE_VERSION: "26.6"
       SIMULATOR_DEVICE: iPhone 17
       SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+      # Must match SIMULATOR_RUNTIME. Patrol asks xcodebuild for OS=latest by
+      # default, which no longer matches the simulator once the image ships a
+      # newer iOS runtime than the one the simulator was created with.
+      SIMULATOR_OS: "26.5"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,9 +178,11 @@ jobs:
           xcrun simctl boot "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
+        # No cache here: on macOS the cached SDK is about 2 GB and restoring it
+        # took as long as installing Flutter without it (four to five minutes),
+        # while it used a fifth of the repository's cache storage.
         with:
           channel: stable
-          cache: true
       - run: flutter pub get
       - name: Install patrol_cli
         run: |
@@ -146,6 +198,7 @@ jobs:
         run: >-
           dart run scenario_patrol test --verbose
           --device "${{ steps.simulator.outputs.udid }}"
+          --ios="$SIMULATOR_OS"
           --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
       - name: Upload test results
         if: failure()
