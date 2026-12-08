@@ -1,3 +1,7 @@
+## Unreleased
+
+- Link the new documentation site (https://masa-futa.github.io/scenario_patrol/) from the README and as `documentation` in pubspec.yaml ([#56](https://github.com/masa-futa/scenario_patrol/issues/56)).
+
 ## 0.4.0-dev.1
 
 - Depend on `scenario_patrol_generator` 0.4.0-dev.1, which adds the `test`, `doctor` and `generate --watch` commands, a build_runner Builder and `--format json`. The runtime helpers are unchanged.

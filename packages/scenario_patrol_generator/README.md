@@ -9,7 +9,7 @@ It is pure Dart and does not depend on Flutter. Apps do not add it themselves:
 | [scenario_patrol](https://pub.dev/packages/scenario_patrol) | Runtime helpers, annotations and the `dart run scenario_patrol` command | Yes, in `dev_dependencies` |
 | [scenario_patrol_generator](https://pub.dev/packages/scenario_patrol_generator) | Reads, validates and turns YAML scenarios into Patrol tests | No: `scenario_patrol` depends on the exact matching version |
 
-See the [scenario_patrol example](https://pub.dev/packages/scenario_patrol/example) for how scenarios look.
+See the [scenario_patrol example](https://pub.dev/packages/scenario_patrol/example) for how scenarios look. The [documentation site](https://masa-futa.github.io/scenario_patrol/) has the guides and a [step reference](https://masa-futa.github.io/scenario_patrol/reference/steps) generated from this package's step catalog.
 
 ## Pipeline
 

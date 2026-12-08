@@ -1,3 +1,7 @@
+## Unreleased
+
+- Link the new documentation site (https://masa-futa.github.io/scenario_patrol/) from the README and as `documentation` in pubspec.yaml ([#56](https://github.com/masa-futa/scenario_patrol/issues/56)).
+
 ## 0.4.0-dev.1
 
 - Add `generate --watch` ([#49](https://github.com/masa-futa/scenario_patrol/issues/49)): it generates once, then again whenever a scenario, a flow, the identifier catalog, a custom step, preset or launch function, a Dart file under `lib/` (for the `type` selector), `scenario_patrol.yaml`, `pubspec.yaml` or `pubspec.lock` changes, until Ctrl+C. A burst of saves gives one run. A run with errors, or one that could not read a file, prints why and keeps the files generated last time; it never leaves a half-written output. It cannot be combined with `--check` or `--format json`.
