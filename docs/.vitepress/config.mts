@@ -34,7 +34,8 @@ function repositoryLinks(md: any) {
         // the build checks them like any other.
         if (href.startsWith(site)) {
           const [path, hash] = href.slice(site.length).split('#');
-          const target = `${path.replace(/\/$/, '/index')}.md`;
+          // The site's root (`…/scenario_patrol/`) and folders are index pages.
+          const target = `${path === '' || path.endsWith('/') ? `${path}index` : path}.md`;
           const rel = posix.relative(posix.dirname(page), target);
           token.attrSet('href', `${rel}${hash ? `#${hash}` : ''}`);
           continue;

@@ -110,6 +110,7 @@ const text = {
     method: 'Method',
     platforms: 'Platforms',
     arguments: 'Arguments',
+    or: '; or ',
     all: 'all',
     platformShort: 'method name, for a method without required arguments',
     platformLong: '`{ method: arguments }`, with the arguments in the [table below](#platform-methods)',
@@ -199,6 +200,7 @@ const text = {
     method: 'メソッド',
     platforms: 'プラットフォーム',
     arguments: '引数',
+    or: '／または ',
     all: 'すべて',
     platformShort: 'メソッド名（必須の引数がないメソッド）',
     platformLong: '`{ メソッド: 引数 }`。引数は[下の表](#platform-methods)のとおり',
@@ -291,17 +293,40 @@ function keyTable(object, t, context) {
   return [`| ${t.key} | ${t.type} | ${t.required} | ${t.description} |`, '| --- | --- | --- | --- |', ...rows].join('\n');
 }
 
-/** The arguments of a `platform:` method, required ones marked with `*`. */
+/**
+ * The forms a value can take, with nested `anyOf` (one per platform for some
+ * `platform:` methods) read through. Each form keeps its own `required`.
+ */
+function formsOf(schema) {
+  if (schema.anyOf && Object.keys(schema).every((k) => k === 'anyOf' || k === 'description')) {
+    return schema.anyOf.flatMap(formsOf);
+  }
+  return [schema];
+}
+
+const isObjectForm = (f) => f.type === 'object' && f.properties;
+
+/** Distinct values, in order, by their text. */
+const distinct = (list) => [...new Set(list)];
+
+/**
+ * The arguments of a `platform:` method: its short forms, then the keys of
+ * each mapping form, required ones marked with `*`. Forms that differ by
+ * platform are separated with "; or".
+ */
 function methodArguments(schema, t) {
   if (!schema) return '';
-  const forms = schema.anyOf ?? [schema];
-  const object = forms.find((f) => f.type === 'object' && f.properties);
-  const short = forms.find((f) => !(f.type === 'object' && f.properties));
-  const required = new Set(object?.required ?? []);
-  const keys = Object.keys(object?.properties ?? {}).map((k) => `\`${k}\`${required.has(k) ? '*' : ''}`);
+  const forms = formsOf(schema);
+  const shorts = distinct(forms.filter((f) => !isObjectForm(f)).map((f) => describeValue(f, t)));
+  const objects = distinct(
+    forms.filter(isObjectForm).map((o) => {
+      const required = new Set(o.required ?? []);
+      return Object.keys(o.properties).map((k) => `\`${k}\`${required.has(k) ? '*' : ''}`).join(', ');
+    }),
+  ).filter((keys) => keys !== '');
   const parts = [];
-  if (short) parts.push(`${t.shortForm}: ${describeValue(short, t)}`);
-  if (keys.length) parts.push(keys.join(', '));
+  if (shorts.length) parts.push(`${t.shortForm}: ${shorts.join(', ')}`);
+  if (objects.length) parts.push(objects.join(t.or));
   return parts.join('; ');
 }
 
@@ -313,12 +338,10 @@ function stepSection(name, description, schema, bare, t) {
     return out.join('\n');
   }
   if (bare) out.push(t.alsoNoArgs.replace('NAME', name), '');
-  const forms = schema.anyOf ?? [schema];
-  const objects = forms.filter((f) => f.type === 'object' && f.properties);
-  const shorts = forms.filter((f) => !(f.type === 'object' && f.properties));
-  if (shorts.length > 0) {
-    out.push(`- ${t.shortForm}: ${shorts.map((s) => describeValue(s, t)).join(', ')}`, '');
-  }
+  const forms = formsOf(schema);
+  const objects = forms.filter(isObjectForm);
+  const shorts = distinct(forms.filter((f) => !isObjectForm(f)).map((f) => describeValue(f, t)));
+  if (shorts.length > 0) out.push(`- ${t.shortForm}: ${shorts.join(', ')}`, '');
   for (const o of objects) out.push(`${t.longForm}:`, '', keyTable(o, t, name), '');
   return out.join('\n');
 }

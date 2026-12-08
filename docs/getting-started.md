@@ -64,7 +64,8 @@ Generated tests start the app by calling the launch function in `patrol_test/lau
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // initialization shared with main()
-  final locale = ctx.locale == null ? null : Locale(ctx.locale!); // app.locale, if set
+  final tag = ctx.locale?.split(RegExp('[-_]'));                 // app.locale, such as ja or en_US
+  final locale = tag == null ? null : Locale(tag[0], tag.length > 1 ? tag[1] : null);
   await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap applies the presets
 }
 
