@@ -113,7 +113,7 @@ The output is the same as `generate`'s. Some differences:
 | --- | --- |
 | Flutter actions | `launch`, `tap`, `longPress`, `enterText`, `clear`, `scrollTo`, `swipe`, `pullToRefresh`, `goBack` |
 | Assertions and waits | `see`, `notSee`, `seeCount`, `seeText`, `seeEnabled`, `seeDisabled`, `waitUntilVisible`, `waitUntilExists`, `waitGone`, `pumpAndSettle`, `pump` |
-| Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version |
+| Native (OS UI) | `permission: allow \| allowOnce \| deny \| { location: fine \| coarse }`, `nativeTap`, `nativeEnterText`, `openUrl`, `pressHome`, `pressBack`, and `platform:` for any `$.platform` method of your patrol version, including `$.platform.web` and `$.platform.macos` in scenarios for those platforms |
 | Recording | `screenshot`, `log` |
 | Control flow | `repeat: { times, steps }`, `ifVisible: { target, then, else }` (checks now, does not wait), `onPlatform: { android, ios, web, macos }`, `optional` (continues after a failure, with a log line) |
 | Reuse | `include: { flow, ...args }` runs the steps of a flow file (`e2e/flows/`), generated once per test file as a function |

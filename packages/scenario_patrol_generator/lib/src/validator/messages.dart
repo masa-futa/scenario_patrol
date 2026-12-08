@@ -64,6 +64,7 @@ abstract class Messages {
   String nativeShortLooksLikeId(String raw);
   String get nativeSelectorMixed;
   String get nativeSelectorNeedsOne;
+  String webSelectorNeedsOne(String fields);
   String nativeSelectorMissingPlatform(String platform);
   String unknownSelectorField(String field, String platform);
   String get patrolNotFound;
@@ -77,6 +78,7 @@ abstract class Messages {
   String seeEnabledOption(String key);
   String pressBackUseGoBack();
   String platformMethodPerPlatform(String name);
+  String platformMethodWebOrMacos(String name);
 
   // JSON Schema and the steps command
   String? stepDescription(String step);
@@ -97,6 +99,7 @@ abstract class Messages {
   String get schemaTextContains;
   String get schemaType;
   String get schemaNativeText;
+  String get schemaWebText;
   String get schemaNativeId;
   String schemaPlatformOnly(String platform);
   String schemaWritten(String path);
@@ -525,6 +528,9 @@ class JaMessages implements Messages {
   String get nativeSelectorNeedsOne =>
       '要素の指定には text / textContains / id のどれか、または android / ios を書いてください。';
   @override
+  String webSelectorNeedsOne(String fields) =>
+      'web の要素の指定には $fields のどれかを書いてください。';
+  @override
   String nativeSelectorMissingPlatform(String platform) =>
       '$platform 用の指定がありません。$platform: { ... } を追加するか、シナリオの platforms から $platform を外してください。';
   @override
@@ -562,6 +568,9 @@ class JaMessages implements Messages {
   @override
   String platformMethodPerPlatform(String name) =>
       '"$name" は android と ios で引数が違うため、どちらか一方のシナリオでだけ使えます。platforms を [android] か [ios] にしてください。';
+  @override
+  String platformMethodWebOrMacos(String name) =>
+      '"$name" は web と macos で別のメソッドなので、どちらか一方のシナリオでだけ使えます。platforms を [web] か [macos] にするか、onPlatform で分けてください。';
   static const _stepDescriptions = {
     'launch': 'アプリを起動する。シナリオの最初に書く',
     'tap': '要素をタップする（表示されるまで待つ）',
@@ -640,6 +649,8 @@ class JaMessages implements Messages {
       'ウィジェットのクラス名（エンジニア向け。Flutter の widgets / material / cupertino か、アプリの lib/ のクラス）';
   @override
   String get schemaNativeText => 'OS の画面の表示テキスト（短い書き方は常に表示テキスト）';
+  @override
+  String get schemaWebText => 'web ページの要素の表示テキスト（短い書き方は常に表示テキスト）';
   @override
   String get schemaNativeId => 'Android の resource ID / iOS の identifier';
   @override

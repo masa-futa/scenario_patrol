@@ -63,6 +63,35 @@ abstract interface class IOSAutomator implements MobileAutomator {
 }
 ''';
 
+const _webAutomator = '''
+abstract interface class WebAutomator {
+  Future<void> configure();
+  /// Taps on the web element specified by [selector].
+  Future<void> tap(WebSelector selector, {WebSelector? iframeSelector});
+  Future<void> pressKeyCombo({required List<String> keys});
+  Future<void> switchToPage({required String pageId});
+  Future<String> getCurrentPage();
+}
+
+class WebSelector {
+  final String? role;
+  final String? testId;
+}
+''';
+
+const _webNative = '''
+class WebAutomator implements web_automator.WebAutomator {
+  Future<void> nativeOnly() async {}
+}
+''';
+
+const _macosAutomator = '''
+abstract interface class MacOSAutomator {
+  Future<void> markPatrolAppServiceReady();
+  Future<void> tapMenu(List<String> path, {Duration? timeout});
+}
+''';
+
 const _contracts = '''
 class AndroidSelector with Equatable {
   final String? resourceName;
@@ -104,6 +133,9 @@ void main() {
     );
     write(p.join(platform, 'ios', 'ios_automator.dart'), _iosAutomator);
     write(p.join(platform, 'contracts', 'contracts.dart'), _contracts);
+    write(p.join(platform, 'web', 'web_automator.dart'), _webAutomator);
+    write(p.join(platform, 'web', 'web_automator_native.dart'), _webNative);
+    write(p.join(platform, 'macos', 'macos_automator.dart'), _macosAutomator);
   });
 
   tearDown(() => dir.deleteSync(recursive: true));
@@ -142,6 +174,41 @@ void main() {
       'isEnabled': NativeParamKind.boolean,
     });
     expect(api.iosSelectorFields, {'label': NativeParamKind.string});
+  });
+
+  test('reads \$.platform.web and \$.platform.macos from their interfaces', () {
+    final api = PatrolApi.read(lib, version: '9.9.9');
+
+    // Not the native implementation's own methods, and not methods that
+    // need a page ID, which only a method's return value gives.
+    expect(api.web.keys, unorderedEquals(['tap', 'pressKeyCombo']));
+    expect(api.web['tap']!.params.map((x) => x.kind), [
+      NativeParamKind.webSelector,
+      NativeParamKind.webSelector,
+    ]);
+    expect(
+      api.web['tap']!.description,
+      'Taps on the web element specified by [selector].',
+    );
+    expect(
+      api.web['pressKeyCombo']!.params.single.kind,
+      NativeParamKind.stringList,
+    );
+    expect(api.webSelectorFields, {
+      'role': NativeParamKind.string,
+      'testId': NativeParamKind.string,
+    });
+
+    expect(api.macos.keys, ['tapMenu']);
+    expect(api.macos['tapMenu']!.params.first.positional, isTrue);
+    expect(api.allMethods, containsAll(['pressKeyCombo', 'tapMenu']));
+  });
+
+  test('has no macOS methods before patrol 4.11 added the automator', () {
+    Directory(
+      p.join(lib, 'src', 'platform', 'macos'),
+    ).deleteSync(recursive: true);
+    expect(PatrolApi.read(lib).macos, isEmpty);
   });
 
   test('finds patrol through package_config.json in a parent directory', () {

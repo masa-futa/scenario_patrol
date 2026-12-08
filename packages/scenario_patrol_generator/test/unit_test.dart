@@ -856,6 +856,265 @@ scenarios:
     });
   });
 
+  group('platform: on web and macOS (#59)', () {
+    late Directory dir;
+    final out = IOSink(_Discard());
+    const ja = JaMessages();
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('scenario_patrol_');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('name: shop\n');
+      await runCli(['init'], root: dir.path, out: out, err: out);
+      // A stand-in patrol package shaped like patrol 4.12.
+      void write(String name, String content) =>
+          File(p.join(dir.path, 'patrol_pkg', 'lib', 'src', 'platform', name))
+            ..createSync(recursive: true)
+            ..writeAsStringSync(content);
+      write('mobile.dart', '''
+class MobileAutomator {
+  Future<void> enableDarkMode({String? appId}) async {}
+  Future<void> tap(CompoundSelector selector, {Duration? timeout}) async {}
+  Future<void> openNotifications() async {}
+}
+''');
+      write('android.dart', '''
+abstract interface class AndroidAutomator {
+  Future<void> pressBack();
+}
+''');
+      write('web/web_automator.dart', '''
+abstract interface class WebAutomator {
+  Future<void> initialize();
+  Future<void> configure();
+  Future<void> enableDarkMode();
+  /// Taps on the web element specified by [selector].
+  Future<void> tap(WebSelector selector, {WebSelector? iframeSelector});
+  Future<void> enterText(
+    WebSelector selector, {
+    required String text,
+    WebSelector? iframeSelector,
+  });
+  Future<void> grantPermissions({required List<String> permissions});
+  Future<void> pressKey({required String key});
+  Future<void> pressKeyCombo({required List<String> keys});
+  Future<String> openNewPage({required String url});
+  Future<void> closePage({required String pageId});
+  Future<void> switchToPage({required String pageId});
+  Future<void> switchToInitialPage();
+  Future<void> resizeWindow({required Size size});
+}
+''');
+      write('web/web_automator_native.dart', '''
+class WebAutomator implements web_automator.WebAutomator {
+  Future<void> nativeOnly() async {}
+}
+''');
+      write('web/web_selector.dart', '''
+class WebSelector {
+  final String? role;
+  final String? label;
+  final String? text;
+  final String? testId;
+}
+''');
+      write('macos/macos_automator.dart', '''
+abstract interface class MacOSAutomator {
+  Future<void> configure();
+  Future<void> markPatrolAppServiceReady();
+  Future<void> tap(IOSSelector selector, {String? appId, Duration? timeout});
+  Future<bool> isAlertVisible({Duration? timeout});
+  Future<void> tapAlertButton(String label, {String? appId, Duration? timeout});
+  Future<void> tapMenu(List<String> path, {Duration? timeout});
+  Future<void> pressKey({required String key});
+}
+''');
+      write('contracts.dart', '''
+class IOSSelector {
+  final String? text;
+  final String? identifier;
+  final int? instance;
+}
+''');
+      File(
+        p.join(dir.path, 'patrol_pkg', 'pubspec.yaml'),
+      ).writeAsStringSync('name: patrol\nversion: 4.12.0\n');
+      File(p.join(dir.path, '.dart_tool', 'package_config.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {'name': 'patrol', 'rootUri': '../patrol_pkg'},
+            ],
+          }),
+        );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    GenerationResult run(String steps, {required String platforms}) {
+      File(
+        p.join(dir.path, 'e2e', 'scenarios', 'sample.yaml'),
+      ).writeAsStringSync('''
+feature: Browser
+platforms: $platforms
+scenarios:
+  - name: one
+    steps:
+      - launch
+$steps
+''');
+      return runPipeline(dir.path);
+    }
+
+    String code(String steps, {required String platforms}) {
+      final result = run(steps, platforms: platforms);
+      expect(
+        result.ok,
+        isTrue,
+        reason: '${result.diags.all.map((d) => d.message)}',
+      );
+      return result.tests.values.single;
+    }
+
+    List<String> errors(String steps, {required String platforms}) => [
+      for (final d in run(steps, platforms: platforms).diags.all)
+        if (d.severity == Severity.error) d.message,
+    ];
+
+    test('a scenario for web calls \$.platform.web', () {
+      final dart = code('''
+      - platform: { tap: Sign in }
+      - platform: { tap: { role: button, label: Close } }
+      - platform:
+          enterText: { selector: { testId: email }, text: "\${env.USER}" }
+      - platform: { grantPermissions: { permissions: [clipboard-read] } }
+      - platform: { pressKeyCombo: { keys: [Control, a] } }
+      - platform: switchToInitialPage
+      - platform: enableDarkMode
+''', platforms: '[web]');
+      expect(
+        dart,
+        allOf([
+          contains("await \$.platform.web.tap(WebSelector(text: 'Sign in'));"),
+          contains(
+            "await \$.platform.web.tap(WebSelector(role: 'button', "
+            "label: 'Close'));",
+          ),
+          contains('await \$.platform.web.enterText(\n'),
+          contains("WebSelector(testId: 'email'),"),
+          contains(
+            "await \$.platform.web.grantPermissions(permissions: ['clipboard-read']);",
+          ),
+          contains(
+            "await \$.platform.web.pressKeyCombo(keys: ['Control', 'a']);",
+          ),
+          contains('await \$.platform.web.switchToInitialPage();'),
+          // `$.platform.mobile` has it too; a scenario for web calls web.
+          contains('await \$.platform.web.enableDarkMode();'),
+        ]),
+      );
+    });
+
+    test('a scenario for macOS calls \$.platform.macos', () {
+      final dart = code('''
+      - platform: { tapMenu: [File, Export] }
+      - platform: { tap: { text: OK } }
+      - platform: { tapAlertButton: { label: Cancel, timeout: 5s } }
+''', platforms: '[macos]');
+      expect(
+        dart,
+        allOf(
+          contains("await \$.platform.macos.tapMenu(['File', 'Export']);"),
+          contains("await \$.platform.macos.tap(IOSSelector(text: 'OK'));"),
+          contains(
+            "await \$.platform.macos.tapAlertButton(\n"
+            "        'Cancel',\n"
+            '        timeout: Duration(seconds: 5),',
+          ),
+        ),
+      );
+    });
+
+    test('onPlatform picks the automator of each key', () {
+      final dart = code('''
+      - onPlatform:
+          android: [platform: enableDarkMode]
+          web: [platform: enableDarkMode]
+''', platforms: '[android, web]');
+      expect(
+        dart,
+        allOf(
+          contains('await \$.platform.mobile.enableDarkMode();'),
+          contains('await \$.platform.web.enableDarkMode();'),
+        ),
+      );
+    });
+
+    test('a method of one platform needs platforms to be that one', () {
+      expect(
+        errors('      - platform: { tapMenu: [File] }', platforms: '[web]'),
+        [ja.platformOnlyStep('platform: tapMenu', 'macos')],
+      );
+      expect(
+        errors(
+          '      - platform: { grantPermissions: { permissions: [a] } }',
+          platforms: '[android, ios]',
+        ),
+        [ja.platformOnlyStep('platform: grantPermissions', 'web')],
+      );
+      expect(
+        errors(
+          '      - platform: { pressKey: { key: Enter } }',
+          platforms: '[web, macos]',
+        ),
+        [ja.platformMethodWebOrMacos('pressKey')],
+      );
+      // A method only $.platform.mobile has drives Android and iOS UI.
+      expect(
+        errors('      - platform: openNotifications', platforms: '[web]'),
+        [ja.nativeNotOnPlatform('platform: openNotifications', 'web')],
+      );
+    });
+
+    test('web selectors and lists are checked', () {
+      final result = run('''
+      - platform: { tap: { testid: email } }
+      - platform: { tap: {} }
+      - platform: { pressKeyCombo: { keys: Control } }
+''', platforms: '[web]');
+      final errors = [
+        for (final d in result.diags.all)
+          if (d.severity == Severity.error) d,
+      ];
+      expect(errors.map((d) => d.message), [
+        ja.unknownSelectorField('testid', 'web'),
+        ja.webSelectorNeedsOne('role / label / text / testId'),
+        ja.expectedList('keys'),
+      ]);
+      expect(errors.first.suggestions, ['testId']);
+    });
+
+    test('methods YAML cannot use are not offered', () {
+      for (final method in [
+        // A page ID only comes from a method that returns it.
+        'closePage',
+        'switchToPage',
+        // Returns a value, or takes one YAML cannot write.
+        'openNewPage',
+        'resizeWindow',
+        'isAlertVisible',
+        // Plumbing, and the native implementation's own methods.
+        'initialize',
+        'markPatrolAppServiceReady',
+        'nativeOnly',
+      ]) {
+        expect(errors('      - platform: $method', platforms: '[web]'), [
+          ja.unknownPlatformMethod(method, '4.12.0'),
+        ], reason: method);
+      }
+    });
+  });
+
   group('goBack (#26)', () {
     late Directory dir;
     final out = IOSink(_Discard());
