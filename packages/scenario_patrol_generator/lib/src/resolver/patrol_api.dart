@@ -19,11 +19,20 @@ enum NativeParamKind {
   /// A selector for both platforms (`CompoundSelector`, `MobileSelector`, ...).
   mobileSelector,
   androidSelector,
-  iosSelector;
+  iosSelector,
+
+  /// A `WebSelector`, for `$.platform.web`.
+  webSelector,
+
+  /// A list of strings (`List<String>`).
+  stringList;
 
   /// Whether YAML writes the value as a map.
   bool get isSelector =>
-      this == mobileSelector || this == androidSelector || this == iosSelector;
+      this == mobileSelector ||
+      this == androidSelector ||
+      this == iosSelector ||
+      this == webSelector;
 }
 
 /// A parameter of a `$.platform` method.
@@ -64,6 +73,9 @@ class PatrolApi {
     required this.ios,
     required this.androidSelectorFields,
     required this.iosSelectorFields,
+    this.web = const {},
+    this.macos = const {},
+    this.webSelectorFields = const {},
   });
 
   /// The resolved patrol version, or null if its pubspec has none.
@@ -76,13 +88,28 @@ class PatrolApi {
   final Map<String, NativeMethod> android;
   final Map<String, NativeMethod> ios;
 
+  /// Methods of `$.platform.web` / `$.platform.macos`. Empty when the
+  /// resolved patrol has no such automator (`$.platform.macos` came in
+  /// patrol 4.11).
+  final Map<String, NativeMethod> web;
+  final Map<String, NativeMethod> macos;
+
   /// Fields of `AndroidSelector` / `IOSSelector` that YAML can set, with
   /// their kind (string, integer or boolean).
   final Map<String, NativeParamKind> androidSelectorFields;
   final Map<String, NativeParamKind> iosSelectorFields;
 
+  /// Fields of `WebSelector` that YAML can set.
+  final Map<String, NativeParamKind> webSelectorFields;
+
   /// Every method name a `platform:` step may use.
-  Set<String> get allMethods => {...mobile.keys, ...android.keys, ...ios.keys};
+  Set<String> get allMethods => {
+    ...mobile.keys,
+    ...android.keys,
+    ...ios.keys,
+    ...web.keys,
+    ...macos.keys,
+  };
 
   /// Methods that are plumbing for Patrol itself, not test actions.
   static const _internal = {
@@ -92,6 +119,11 @@ class PatrolApi {
     // Needs an app id of type Object, which YAML cannot write.
     'openPlatformApp',
   };
+
+  /// `$.platform.web` methods that take a page ID. Only methods that return
+  /// a value (`openNewPage`, `waitForPopup`, ...) give one, and YAML cannot
+  /// keep a returned value, so a scenario could only pass a made-up ID.
+  static const _webNeedsPageId = {'closePage', 'switchToPage'};
 
   /// Reads the patrol package from its `lib/` directory.
   static PatrolApi read(String libDir, {String? version}) {
@@ -125,6 +157,9 @@ class PatrolApi {
         for (final m in info.methods)
           if (!_internal.contains(m.name)) m.name: m,
     };
+    // The interface, not the native and empty implementations.
+    Map<String, NativeMethod> interfaceOf(String name) =>
+        methodsOf((classes[name] ?? const []).where((c) => c.isAbstract));
     Map<String, NativeMethod> platformMethods(String name) => {
       ...methodsOf(shared),
       ...methodsOf((classes[name] ?? const []).where((c) => c.isAbstract)),
@@ -145,6 +180,10 @@ class PatrolApi {
       ios: platformMethods('IOSAutomator'),
       androidSelectorFields: fieldsOf('AndroidSelector'),
       iosSelectorFields: fieldsOf('IOSSelector'),
+      web: interfaceOf('WebAutomator')
+        ..removeWhere((name, _) => _webNeedsPageId.contains(name)),
+      macos: interfaceOf('MacOSAutomator'),
+      webSelectorFields: fieldsOf('WebSelector'),
     );
   }
 }
@@ -315,6 +354,8 @@ class _Collector extends RecursiveAstVisitor<void> {
     'PlatformSelector': NativeParamKind.mobileSelector,
     'AndroidSelector': NativeParamKind.androidSelector,
     'IOSSelector': NativeParamKind.iosSelector,
+    'WebSelector': NativeParamKind.webSelector,
+    'List<String>': NativeParamKind.stringList,
   };
 
   static bool _unstable(NodeList<Annotation> metadata) => metadata.any(

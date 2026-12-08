@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `platform:` calls `$.platform.web` and `$.platform.macos` ([#59](https://github.com/masa-futa/scenario_patrol/issues/59)). A scenario whose `platforms` is `[web]` or `[macos]` alone (or an `onPlatform` key) calls that automator, also for a name `$.platform.mobile` has; a web-only or macOS-only method elsewhere is an error that names the platform, and a method both have needs one of them. `WebSelector` arguments take visible text or a map of its fields (unknown fields are errors with close names suggested), `$.platform.macos` takes an `IOSSelector` as on iOS, and `List<String>` arguments (`grantPermissions`, `pressKeyCombo`, `tapMenu`) are YAML lists. `closePage` and `switchToPage` are left out, since their page ID only comes from a returned value. They are read from the installed patrol like the other methods, so macOS methods need patrol 4.11 or later, and are listed by `steps` (with their platforms; `--format json` gives `platforms` for methods beyond Android and iOS) and in the JSON Schema. Experimental methods such as the foldable `setFoldPosture` stay out. Scenarios for Android and iOS generate the same code as before.
 - Link the new documentation site (https://masa-futa.github.io/scenario_patrol/) from the README and as `documentation` in pubspec.yaml ([#56](https://github.com/masa-futa/scenario_patrol/issues/56)).
 
 ## 0.4.0-dev.1

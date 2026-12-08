@@ -411,6 +411,7 @@ class SchemaBuilder {
         'identifier': _identifiers(),
         'target': _target(),
         'nativeTarget': _nativeTarget(),
+        'webTarget': _webTarget(),
       },
     };
   }
@@ -506,6 +507,28 @@ class SchemaBuilder {
     };
   }
 
+  /// An element of a web page, for `$.platform.web`. The short form is
+  /// visible text.
+  Json _webTarget() => {
+    'anyOf': [
+      {
+        'type': ['string', 'number'],
+        'description': msg.schemaWebText,
+      },
+      {
+        'type': 'object',
+        if (patrol case final api?) ...{
+          'properties': {
+            for (final e in api.webSelectorFields.entries)
+              e.key: _kind(e.value),
+          },
+          'additionalProperties': false,
+        },
+        'minProperties': 1,
+      },
+    ],
+  };
+
   Json _kind(NativeParamKind kind) => switch (kind) {
     NativeParamKind.string => {'type': textTypes},
     NativeParamKind.integer => {'type': 'integer'},
@@ -515,6 +538,11 @@ class SchemaBuilder {
     NativeParamKind.mobileSelector ||
     NativeParamKind.androidSelector ||
     NativeParamKind.iosSelector => ref('nativeTarget'),
+    NativeParamKind.webSelector => ref('webTarget'),
+    NativeParamKind.stringList => {
+      'type': 'array',
+      'items': {'type': textTypes},
+    },
   };
 
   /// `platform:`: a method name, or `{ method: arguments }`.
@@ -528,9 +556,11 @@ class SchemaBuilder {
         ],
       };
     }
-    final methods = <String, (NativeMethod, String?)>{};
+    // Each name with its definitions (one per automator that has it, with
+    // its own arguments) and the platforms it is limited to, if any.
+    final methods = <String, (List<NativeMethod>, String?)>{};
     for (final m in api.mobile.values) {
-      methods[m.name] = (m, null);
+      methods[m.name] = ([m], null);
     }
     for (final (platform, map) in [
       ('android', api.android),
@@ -540,12 +570,23 @@ class SchemaBuilder {
         if (api.mobile.containsKey(m.name)) continue;
         final other = methods[m.name];
         // In both but not in $.platform.mobile: one platform at a time.
-        methods[m.name] = (m, other == null ? platform : 'android / ios');
+        methods[m.name] = other == null
+            ? ([m], platform)
+            : ([...other.$1, m], 'android / ios');
+      }
+    }
+    for (final (platform, map) in [('web', api.web), ('macos', api.macos)]) {
+      for (final m in map.values) {
+        final other = methods[m.name];
+        methods[m.name] = other == null
+            ? ([m], platform)
+            : ([...other.$1, m], '${other.$2 ?? 'android / ios'} / $platform');
       }
     }
     final names = methods.keys.toList()..sort();
-    String? describe(NativeMethod m, String? only) {
-      final text = m.description;
+    String? describe(String n) {
+      final (defs, only) = methods[n]!;
+      final text = defs.first.description;
       if (only == null) return text;
       final prefix = msg.schemaPlatformOnly(only);
       return text == null ? prefix : '$prefix $text';
@@ -568,20 +609,26 @@ class SchemaBuilder {
       };
     }
 
+    Json argsOf(List<NativeMethod> defs) => defs.length == 1
+        ? args(defs.single)
+        : {
+            'anyOf': [
+              for (final m in defs)
+                if (m.params.isNotEmpty) args(m),
+            ],
+          };
+
     return {
       'anyOf': [
         for (final n in names)
-          if (!methods[n]!.$1.params.any((p) => p.required))
-            _const(n, describe(methods[n]!.$1, methods[n]!.$2)),
+          if (methods[n]!.$1.any((m) => !m.params.any((p) => p.required)))
+            _const(n, describe(n)),
         {
           'type': 'object',
           'properties': {
             for (final n in names)
-              if (methods[n]!.$1.params.isNotEmpty)
-                n: described(
-                  args(methods[n]!.$1),
-                  describe(methods[n]!.$1, methods[n]!.$2),
-                ),
+              if (methods[n]!.$1.any((m) => m.params.isNotEmpty))
+                n: described(argsOf(methods[n]!.$1), describe(n)),
           },
           'minProperties': 1,
           'maxProperties': 1,
