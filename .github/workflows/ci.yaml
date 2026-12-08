@@ -9,9 +9,10 @@ permissions:
   contents: read
 
 # A new push to a pull request cancels its runs that are still going, so
-# outdated runs do not hold the scarce macOS runners. Runs on main finish.
+# outdated runs do not hold the scarce macOS runners. On main each commit gets
+# its own group, so no run there is cancelled or replaced while it waits.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -133,9 +134,11 @@ jobs:
             echo "ios=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "$BASE...$HEAD")
+          # --no-renames lists both sides of a move, so moving a file out of
+          # a watched folder still counts.
+          changed=$(git diff --name-only --no-renames "$BASE...$HEAD")
           echo "$changed"
-          pattern='^(packages/scenario_patrol/|example/|\.github/workflows/|pubspec\.(yaml|lock)$|packages/scenario_patrol_generator/lib/src/cli/test_command\.dart$)'
+          pattern='^(packages/scenario_patrol/|example/|\.github/workflows/|pubspec\.(yaml|lock)$|packages/[^/]+/pubspec\.yaml$|packages/scenario_patrol_generator/bin/|packages/scenario_patrol_generator/lib/src/cli/test_command\.dart$)'
           if echo "$changed" | grep -qE "$pattern"; then
             echo "ios=true" >> "$GITHUB_OUTPUT"
           else
