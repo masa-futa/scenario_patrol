@@ -50,6 +50,7 @@ dart run scenario_patrol validate   # check the YAML (for PR CI)
 dart run scenario_patrol generate   # write patrol_test/generated/*_test.dart, lib/test_ids.g.dart and the JSON Schema
 dart run scenario_patrol generate --watch   # generate again on every save (Ctrl+C to stop)
 dart run scenario_patrol steps      # list the steps a scenario can use
+dart run scenario_patrol ids --check   # list the identifiers; warn about those no widget in lib/ has as its key
 dart run scenario_patrol test       # validate and generate, then run the generated tests with patrol test
 ```
 
@@ -62,7 +63,7 @@ dart run scenario_patrol test --tags smoke --dart-define=EMAIL=user@example.com
 
 Each scenario file runs as its generated test, at the same relative path under `paths.output` as the YAML under `paths.scenarios`: `e2e/scenarios/cart/add.yaml` runs `patrol_test/generated/cart/add_test.dart`. Without files, every generated test runs (hand-written tests next to them do not, unless you pass `--target` yourself). The command ends with the exit code of `patrol test`.
 
-For CI, `validate`, `generate` (and `generate --check`), `schema`, `steps` and `doctor` take `--format json` and then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
+For CI, `validate`, `generate` (and `generate --check`), `schema`, `steps`, `ids` and `doctor` take `--format json` and then print one JSON document with each problem's file, line, message and hint, and what the command did. [JSON output](docs/design.md#json-output) describes it, with an example that turns the problems into GitHub Actions annotations.
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
@@ -162,6 +163,19 @@ Pass passwords and tokens with `--dart-define` and write them as `${env.NAME}`, 
 Inside a flow, a parameter that some caller in the test file passes an env value to is treated as an env value, so the steps above protect it the same way.
 
 Failure messages hide the value by leaving out the whole message; rerun with a value that is not secret to see it. Some output stays outside these helpers: Flutter's warning when a tap lands on another widget, which lists the widget found, and the device's own logs (logcat, the Xcode console). `--dart-define` values are compiled into the test build, so treat the built app as secret too.
+
+## Patrol compatibility
+
+scenario_patrol supports patrol `>=4.10.0 <6.0.0` with patrol_cli 4.8.0 or later. The [Patrol compatibility](.github/workflows/patrol-compat.yaml) workflow runs the generated tests of [example/](example/) on each version below, weekly and on pull requests that touch the runtime or the generator; it resolves the example like a user's app, pins patrol with `dependency_overrides`, and uses the patrol_cli released with it.
+
+| patrol | patrol_cli | Flutter | Android | iOS | Checked |
+| --- | --- | --- | --- | --- | --- |
+| 5.0.0-dev.2 (prerelease) | 5.0.0-dev.2 | 3.50 | ✅ 8/8 | ✅ 8/8 | 2026-12-08, 0.4.0-dev.1 |
+| 4.12.0 (latest 4.x) | 4.10.0 | 3.50 | ✅ 8/8 | ✅ 8/8 | 2026-12-08, 0.4.0-dev.1 |
+| 4.10.0 (lowest) | 4.8.0 | 3.50 | ✅ 8/8 | ✅ 8/8 | 2026-12-08, 0.4.0-dev.1 |
+| 4.10.0 (lowest) | 4.8.0 | 3.32 | ✅ resolves, generates, analyzes | – | 2026-12-08, 0.4.0-dev.1 |
+
+Android runs on an API 34 emulator, iOS on an iOS 26 simulator; the iOS results above come from the first local run, before the weekly CI run. On Flutter 3.32 only resolution, generation and analysis are checked: the example's Android project uses Gradle 9, which Flutter 3.32 cannot build (an app on Flutter 3.32 has an older Gradle setup). The generated code is the same for every version. patrol 5.0 needs Flutter 3.44 or later, and patrol 5 support is announced once 5.0.0 is stable and passes these tests. For which patrol_cli works with which patrol, see [Patrol's compatibility table](https://patrol.leancode.co/documentation/compatibility-table).
 
 ## Packages
 

@@ -21,6 +21,8 @@ scenario_patrol generates [Patrol](https://patrol.leancode.co/) tests, so Patrol
 - `patrol_cli` 4.8.0 or later, installed with `dart pub global activate patrol_cli`
 - Patrol's native configuration for Android and iOS, as in [Patrol's setup guide](https://patrol.leancode.co/documentation)
 
+scenario_patrol supports patrol `>=4.10.0 <6.0.0`; the versions tested on devices are in the [Patrol compatibility](../README.md#patrol-compatibility) table.
+
 ## Add the package
 
 Add `patrol` and `scenario_patrol` to `dev_dependencies`:

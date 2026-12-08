@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
@@ -13,13 +14,25 @@ import 'values.dart';
 final identifierPattern = RegExp(r'^[a-z][a-z0-9_]*$');
 
 class IdEntry {
-  IdEntry(this.name, this.description, this.category, this.location);
+  IdEntry(
+    this.name,
+    this.description,
+    this.category,
+    this.location, {
+    this.span,
+  });
   final String name;
   final String description;
   final String category;
 
   /// `path:line`, for "already defined" messages.
   final String location;
+
+  /// The name in the catalog, for diagnostics about the identifier.
+  final FileSpan? span;
+
+  /// 1-based line in the catalog.
+  int get line => int.parse(location.substring(location.lastIndexOf(':') + 1));
 }
 
 /// `test_ids.yaml`: the single source of identifiers.
@@ -34,6 +47,15 @@ class IdCatalog {
   late final Map<String, IdEntry> byName = {for (final e in entries) e.name: e};
 
   bool contains(String name) => byName.containsKey(name);
+
+  /// The scenario and flow files whose steps name each identifier, filled in
+  /// while scenarios are resolved (for `ids`).
+  final Map<String, Set<String>> usedBy = {};
+
+  /// Records that a step in [file] names identifier [name].
+  void markUsed(String name, String? file) {
+    if (file != null) (usedBy[name] ??= {}).add(file);
+  }
 
   static IdCatalog load(
     ScenarioPatrolConfig config,
@@ -99,6 +121,7 @@ class IdCatalog {
           description,
           category,
           '${config.ids}:$line',
+          span: spanOf(keyNode),
         );
         // `switch` and `switch_id` both become `TestIds.switchId`.
         final constName = testIdConstName(name);

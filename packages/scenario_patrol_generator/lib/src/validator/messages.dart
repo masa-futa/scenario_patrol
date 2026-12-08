@@ -108,6 +108,30 @@ abstract class Messages {
   String get stepsCustom;
   String stepsPlatform(String? version);
 
+  // ids
+  String idsEmpty(String catalog);
+  String get idsNoScenario;
+  String get idsUnknownHeader;
+  String idsChecked(
+    int total,
+    String dirs, {
+    required int used,
+    required int unused,
+    required int unknown,
+  });
+  String idUnused(String id, String constant, String dirs);
+  String idUnusedInScenarios(
+    String id,
+    String constant,
+    String dirs,
+    String scenarios,
+  );
+  String idUnusedHint(String constant, String catalog);
+  String idsDirMissing(String dir);
+  String get idsDirHint;
+  String idsDartUnreadable(String file, String reason);
+  String idsScenariosUnreadable(String path, String reason);
+
   // Selectors and values
   String unknownIdentifier(String id, String catalog);
   String newIdentifierHint(String id, String catalog, {required bool orText});
@@ -667,6 +691,47 @@ class JaMessages implements Messages {
   @override
   String stepsPlatform(String? version) =>
       'platform: で呼べるメソッド${version == null ? '' : '（patrol $version）'}';
+
+  // ids
+  @override
+  String idsEmpty(String catalog) => '$catalog に識別子がありません。';
+  @override
+  String get idsNoScenario => '（どのシナリオも使っていない）';
+  @override
+  String get idsUnknownHeader => '確かめられなかった識別子（実行時に組み立てる Key がこれかもしれません）:';
+  @override
+  String idsChecked(
+    int total,
+    String dirs, {
+    required int used,
+    required int unused,
+    required int unknown,
+  }) =>
+      '$dirs の Key と識別子 $total 個を照らし合わせました: 使われている $used 個、使われていない $unused 個、確かめられなかった $unknown 個。';
+  @override
+  String idUnused(String id, String constant, String dirs) =>
+      '識別子 "$id" を Key に付けたウィジェットが $dirs にありません（$constant も Key(\'$id\') も見つかりません）。';
+  @override
+  String idUnusedInScenarios(
+    String id,
+    String constant,
+    String dirs,
+    String scenarios,
+  ) =>
+      '識別子 "$id" を Key に付けたウィジェットが $dirs にありません（$constant も Key(\'$id\') も見つかりません）。$scenarios で使っています。$dirs の外（--dir で渡していないパッケージなど）にもこの Key がなければ、そのテストは要素を見つけられず失敗します。';
+  @override
+  String idUnusedHint(String constant, String catalog) =>
+      '目的のウィジェットに key: $constant を付けてください（エンジニアの作業です）。もう要らない識別子なら $catalog から消してください。';
+  @override
+  String idsDirMissing(String dir) => 'ディレクトリ $dir がないため、アプリの Key を探せませんでした。';
+  @override
+  String get idsDirHint => 'アプリの Dart コードがあるディレクトリを --dir で渡してください（既定は lib）。';
+  @override
+  String idsDartUnreadable(String file, String reason) =>
+      '$file を読めなかったため（$reason）、その中の Key は確かめていません。';
+  @override
+  String idsScenariosUnreadable(String path, String reason) =>
+      '$path を読めなかったため（$reason）、どのシナリオが識別子を使っているかは分かりません。カタログの一覧と照らし合わせは続けます。';
   @override
   String unknownIdentifier(String id, String catalog) =>
       '識別子 "$id" は $catalog にありません。';

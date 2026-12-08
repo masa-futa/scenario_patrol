@@ -117,7 +117,7 @@ WidgetTypes? locateWidgetTypes(String root) {
       if (flutterLib == null || !Directory(flutterLib).existsSync()) {
         return null;
       }
-      final package = _packageName(root);
+      final package = packageNameOf(root);
       final app = _readApp(root, package);
       return WidgetTypes(
         flutter: _FlutterReader(packages).read([
@@ -186,7 +186,8 @@ Map<String, String> _packages(File config) {
   }
 }
 
-String? _packageName(String root) {
+/// The package name in the `pubspec.yaml` at [root], or null.
+String? packageNameOf(String root) {
   final pubspec = File(p.join(root, 'pubspec.yaml'));
   if (!pubspec.existsSync()) return null;
   try {

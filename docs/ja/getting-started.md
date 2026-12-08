@@ -23,6 +23,8 @@ scenario_patrol は [Patrol](https://patrol.leancode.co/) のテストを生成�
 - `patrol_cli` 4.8.0 以降。`dart pub global activate patrol_cli` で入れます
 - Android と iOS の、Patrol のネイティブ側の設定。[Patrol のセットアップガイド](https://patrol.leancode.co/documentation)（英語）のとおりに行います
 
+scenario_patrol が対応する patrol は `>=4.10.0 <6.0.0` です。端末で確かめた版は [Patrol compatibility](../../README.md#patrol-compatibility)（英語）の表にあります。
+
 ## パッケージを追加する
 
 `dev_dependencies` に `patrol` と `scenario_patrol` を追加します。

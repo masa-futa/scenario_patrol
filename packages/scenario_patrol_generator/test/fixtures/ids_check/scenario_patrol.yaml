@@ -1,0 +1,6 @@
+# Used by ids_test.dart: `ids --check` on an app that uses its keys in
+# every way the check knows about.
+app:
+  launch: function
+messages:
+  locale: en
