@@ -10,5 +10,6 @@ Each record captures one design decision: the context, the decision, why, and th
 | [0004](0004-default-launch-function.md) | The default launch method is a launch function | Accepted | 2026-12-02 |
 | [0005](0005-generated-files-commit-policy.md) | Projects choose whether to commit generated files; tests are not committed by default | Accepted | 2026-12-02 |
 | [0006](0006-supported-patrol-versions.md) | Supported versions are patrol >=4.10.0 <6.0.0 and patrol_cli >=4.8.0 | Accepted | 2026-12-02 |
+| [0007](0007-documentation-site.md) | The documentation site is built with VitePress from docs/ | Accepted | 2026-12-08 |
 
 New records use the next number and the same sections: Context, Decision, Consequences, Alternatives considered.

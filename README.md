@@ -186,10 +186,16 @@ Android runs on an API 34 emulator, iOS on an iOS 26 simulator; the iOS results 
 
 ## Documentation
 
+The [documentation site](https://masa-futa.github.io/scenario_patrol/) has the pages below, a step reference and a CLI reference generated from the generator, search, and Japanese translations of the guides ([日本語](https://masa-futa.github.io/scenario_patrol/ja/)). Their Markdown is in [docs/](docs/):
+
+- [Getting started](docs/getting-started.md): from adding the package to a first test running on a device
 - [Writing scenarios](docs/writing-scenarios.md): a guide for the people who write scenarios
+- [Configuration](docs/configuration.md): every key of `scenario_patrol.yaml`
 - [AI agents and patrol_mcp](docs/patrol-mcp.md): the skill for AI agents that write scenarios, and running generated tests through Patrol's MCP server
 - [Design](docs/design.md): the YAML format, generated code and roadmap
 - [Architecture decision records](docs/adr/)
+
+To build the site locally (Node.js 20 or later, after `flutter pub get`): `cd docs && npm ci && npm run dev`.
 
 ## Development
 

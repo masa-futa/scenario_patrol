@@ -1,0 +1,8 @@
+# The documentation site (see adr/0007-documentation-site.md)
+node_modules/
+.vitepress/cache/
+.vitepress/dist/
+# Written by .vitepress/scripts/reference.mjs on every build
+.vitepress/.reference/
+reference/
+ja/reference/

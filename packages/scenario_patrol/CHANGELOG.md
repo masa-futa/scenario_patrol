@@ -1,6 +1,7 @@
 ## Unreleased
 
 - The generated tests of the example app now run on patrol 4.10.0, 4.12.0 and 5.0.0-dev.2 in CI ([#57](https://github.com/masa-futa/scenario_patrol/issues/57)), and the README links to the resulting [Patrol compatibility table](https://github.com/masa-futa/scenario_patrol#patrol-compatibility).
+- Link the new documentation site (https://masa-futa.github.io/scenario_patrol/) from the README and as `documentation` in pubspec.yaml ([#56](https://github.com/masa-futa/scenario_patrol/issues/56)).
 
 ## 0.4.0-dev.1
 

@@ -1,0 +1,17 @@
+{
+  "name": "scenario-patrol-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "reference": "node .vitepress/scripts/reference.mjs",
+    "dev": "npm run reference && vitepress dev",
+    "build": "npm run reference && vitepress build && node .vitepress/scripts/check-anchors.mjs",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  },
+  "overrides": {
+    "vite": "^6.4.6"
+  }
+}

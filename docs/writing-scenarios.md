@@ -1,6 +1,6 @@
 # Writing scenarios
 
-This guide is for the people who write scenarios: what goes in a scenario file, how to point at things on the screen, which step to use for what you want to do, and what to ask an engineer for. It covers what you can write in the current version (`0.2.0-dev`). [The design document](design.md) has the full specification.
+This guide is for the people who write scenarios: what goes in a scenario file, how to point at things on the screen, which step to use for what you want to do, and what to ask an engineer for. It covers what you can write in the current version. [The design document](design.md) has the full specification.
 
 - [How you work](#how-you-work)
 - [A scenario file](#a-scenario-file)
