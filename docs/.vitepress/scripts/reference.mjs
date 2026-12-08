@@ -86,6 +86,7 @@ const text = {
     values: {
       target: '[selector](#selectors)',
       nativeTarget: '[native selector](#native-selectors)',
+      webTarget: 'web selector (Patrol `WebSelector` keys)',
       identifier: 'identifier',
       duration: '[duration](#durations)',
       nestedSteps: 'list of steps',
@@ -175,6 +176,7 @@ const text = {
     values: {
       target: '[セレクター](#セレクター)',
       nativeTarget: '[ネイティブのセレクター](#ネイティブのセレクター)',
+      webTarget: 'Web のセレクター（Patrol の `WebSelector` のキー）',
       identifier: '識別子',
       duration: '[時間](#時間)',
       nestedSteps: 'ステップのリスト',
