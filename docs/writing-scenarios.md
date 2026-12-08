@@ -123,6 +123,7 @@ Presets run before anything else in the scenario: the file's `given`, then the s
 When the same steps should be checked with different values, such as each kind of wrong input on a form, write the values as rows under `examples` instead of copying the scenario. Each row becomes its own test, and `${example.column}` puts in that row's value:
 
 ```yaml
+feature: Login
 scenarios:
   - name: "shows an error for ${example.case}"
     examples:
@@ -488,6 +489,7 @@ Inside `{ }` on one line, commas separate values, so text with a comma needs quo
 `vars` names values you use several times in a file, and `${name}` puts them in:
 
 ```yaml
+feature: Cart
 vars:
   product: Limited set
 

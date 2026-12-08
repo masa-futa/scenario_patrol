@@ -247,6 +247,7 @@ A sub-flow is generated once as a Dart function and called from each caller. Cir
 Building preconditions such as "logged in" or "items in the cart" through the UI in every scenario makes scenarios long, slow and flaky. Engineers instead write presets in Dart that run before the app starts, and scenarios refer to them by name.
 
 ```yaml
+feature: Checkout
 scenarios:
   - name: buys from the cart
     given: [logged_in_user, cart_has_items]   # applied in order before launch
@@ -278,6 +279,7 @@ Future<void> loggedInUser(PresetContext ctx) async {
 A scenario sometimes needs the app started differently: against another backend, with a feature flag on, offline. The launch function (see "Launching the app") already decides how the app starts, so a scenario passes it values instead of choosing another launch method:
 
 ```yaml
+feature: Offline
 app:
   args: { flavor: staging }        # every scenario in the file
 
@@ -497,6 +499,7 @@ Native actions without an alias are called by writing the `$.platform` method na
 ```
 
 ```yaml
+feature: Sign in
 platforms: [web]
 scenarios:
   - name: sign in from the browser
