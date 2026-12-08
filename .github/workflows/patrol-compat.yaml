@@ -49,10 +49,14 @@ jobs:
           - patrol: 4.10.0
             patrol_cli: 4.8.0
             flutter: any # the latest stable
-          # The same on the lowest supported Flutter.
+          # The same on the lowest supported Flutter, without the device run:
+          # the example's Android project uses Gradle 9, which Flutter 3.32's
+          # Gradle plugin cannot build. It checks that the packages resolve
+          # and the generated tests analyze cleanly on Dart 3.8.
           - patrol: 4.10.0
             patrol_cli: 4.8.0
             flutter: 3.32.x
+            analyze_only: true
           # The latest 4.x.
           - patrol: 4.12.0
             patrol_cli: 4.10.0
@@ -72,6 +76,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Gradle cache
+        if: ${{ !matrix.analyze_only }}
+        # The jobs start together and each downloads the Android build's
+        # dependencies; without a cache, Maven Central can answer
+        # 429 Too Many Requests. The Flutter version is in the key because
+        # it decides the Kotlin and Gradle plugin versions.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-flutter-${{ matrix.flutter }}-${{ hashFiles('example/android/**/*.gradle*', 'example/android/gradle/wrapper/gradle-wrapper.properties') }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -97,6 +113,7 @@ jobs:
         working-directory: example
         run: flutter analyze
       - name: AVD cache
+        if: ${{ !matrix.analyze_only }}
         uses: actions/cache@v4
         id: avd-cache
         with:
@@ -105,7 +122,7 @@ jobs:
             ~/.android/adb*
           key: avd-${{ env.API_LEVEL }}-x86_64
       - name: Create AVD snapshot for caching
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+        if: ${{ !matrix.analyze_only && steps.avd-cache.outputs.cache-hit != 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -115,6 +132,7 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
       - name: Patrol tests
+        if: ${{ !matrix.analyze_only }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -130,7 +148,7 @@ jobs:
           {
             echo "| patrol | patrol_cli | Flutter | Platform | Result |"
             echo "| --- | --- | --- | --- | --- |"
-            echo "| ${{ matrix.patrol }} | ${{ matrix.patrol_cli }} | $(flutter --version | head -1 | cut -d' ' -f2) | Android (API $API_LEVEL) | ${{ job.status }} |"
+            echo "| ${{ matrix.patrol }} | ${{ matrix.patrol_cli }} | $(flutter --version | head -1 | cut -d' ' -f2) | ${{ matrix.analyze_only && 'Android (analyze only)' || 'Android (API $API_LEVEL)' }} | ${{ job.status }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   ios:

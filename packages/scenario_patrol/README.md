@@ -17,6 +17,8 @@ This package provides:
 
 scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_cli` and add Patrol's native configuration as in [Patrol's setup guide](https://patrol.leancode.co/documentation).
 
+The generated tests are checked on patrol 4.10.0 (with patrol_cli 4.8.0), 4.12.0 and 5.0.0-dev.2 on Android and iOS; see the [Patrol compatibility table](https://github.com/masa-futa/scenario_patrol#patrol-compatibility).
+
 ```yaml
 # pubspec.yaml
 dev_dependencies:
