@@ -21,7 +21,7 @@ scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^0.3.0-dev.1
+  scenario_patrol: ^0.4.0-dev.1
 ```
 
 It brings in the matching `scenario_patrol_generator`. Then:
