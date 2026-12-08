@@ -1,0 +1,16 @@
+builders:
+  scenario_patrol:
+    import: package:scenario_patrol_generator/builder.dart
+    builder_factories: [scenarioPatrolBuilder]
+    # Declared from scenario_patrol.yaml when build_runner starts:
+    # <scenarios>/{{}}.yaml → <output>/{{}}_test.dart, and $package$ →
+    # <ids_dart>.
+    build_extensions:
+      "^e2e/scenarios/{{}}.yaml": ["patrol_test/generated/{{}}_test.dart"]
+      "^e2e/scenarios/{{}}.yml": ["patrol_test/generated/{{}}_test.dart"]
+      "$package$": ["lib/test_ids.g.dart"]
+    # Tests run from the files on disk, and identifier constants are part of
+    # the app, so both are written next to the sources.
+    build_to: source
+    # Opt in: a project enables it in its own build.yaml.
+    auto_apply: none

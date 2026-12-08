@@ -29,10 +29,13 @@ It brings in the matching `scenario_patrol_generator`. Then:
 ```bash
 dart run scenario_patrol init       # config, sample scenario, launch function template, VS Code settings (--locale en for English)
 dart run scenario_patrol generate   # write the Patrol tests and the JSON Schema for completion
+dart run scenario_patrol generate --watch   # generate again on every save (Ctrl+C to stop)
 dart run scenario_patrol test       # validate and generate, then run them with patrol test (needs patrol_cli)
 ```
 
 `dart run scenario_patrol test e2e/scenarios/login.yaml --flavor dev` runs only that scenario file's test; arguments after the files go to `patrol test` unchanged.
+
+Projects that use build_runner can generate with it instead: see [Generating on save, or with build_runner](https://github.com/masa-futa/scenario_patrol#generating-on-save-or-with-build_runner).
 
 The [Example tab](https://pub.dev/packages/scenario_patrol/example) walks through one scenario from YAML to the generated test. The [repository README](https://github.com/masa-futa/scenario_patrol#readme) lists the steps a scenario can use, and [example/](https://github.com/masa-futa/scenario_patrol/tree/main/example) is a small app with its scenarios and generated tests.
 
