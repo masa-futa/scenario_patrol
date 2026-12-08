@@ -12,6 +12,7 @@ import '../version.dart';
 import '../resolver/patrol_api.dart';
 import '../validator/messages.dart';
 import 'doctor.dart';
+import 'ids.dart';
 import 'init.dart';
 import 'output.dart';
 import 'report.dart';
@@ -59,6 +60,7 @@ Future<int> runCli(
     ..addCommand(_ValidateCommand(context))
     ..addCommand(_SchemaCommand(context))
     ..addCommand(_StepsCommand(context))
+    ..addCommand(_IdsCommand(context))
     ..addCommand(
       TestCommand(
         root: context.root,
@@ -596,6 +598,62 @@ class _StepsCommand extends _ReportingCommand {
       }
     }
     return 0;
+  }
+}
+
+class _IdsCommand extends _ReportingCommand {
+  _IdsCommand(super.context) {
+    argParser
+      ..addFlag(
+        'check',
+        negatable: false,
+        help:
+            'Also look through the app\'s Dart code for the keys it uses, '
+            'and warn about identifiers no widget has as its key.',
+      )
+      ..addMultiOption(
+        'dir',
+        defaultsTo: ['lib'],
+        valueHelp: 'path',
+        help:
+            'With --check: a directory with the app\'s Dart code, relative '
+            'to the project root. Repeat it to search several.',
+      )
+      ..addFlag(
+        'fatal-unused',
+        negatable: false,
+        help: 'With --check: exit 1 when an identifier is unused (for CI).',
+      );
+  }
+
+  @override
+  String get name => 'ids';
+  @override
+  String get description =>
+      'List the identifier catalog (--check warns about identifiers the '
+      'app never uses as a key).';
+
+  @override
+  Future<int> execute() async {
+    final args = argResults!;
+    final check = args.flag('check');
+    if (!check) {
+      if (args.flag('fatal-unused')) {
+        usageException('--fatal-unused needs --check.');
+      }
+      if (args.wasParsed('dir')) usageException('--dir needs --check.');
+    }
+    return runIds(
+      context.root,
+      report,
+      context.out,
+      messagesLocale: context.messagesLocale,
+      options: IdsOptions(
+        check: check,
+        fatalUnused: args.flag('fatal-unused'),
+        dirs: args.multiOption('dir'),
+      ),
+    );
   }
 }
 

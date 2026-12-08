@@ -1,0 +1,47 @@
+e2e/test_ids.yaml:5:3 warning
+  識別子 "forgot_password" を Key に付けたウィジェットが lib にありません（TestIds.forgotPassword も Key('forgot_password') も見つかりません）。e2e/scenarios/login.yaml で使っているので、そのテストは要素を見つけられず失敗します。
+  目的のウィジェットに key: TestIds.forgotPassword を付けてください（エンジニアの作業です）。もう要らない識別子なら e2e/test_ids.yaml から消してください。
+
+  4 |   login_password: Password field (a Key literal)
+  5 |   forgot_password: Forgot password link (no widget, but a scenario uses it)
+    |   ^^^^^^^^^^^^^^^
+
+e2e/test_ids.yaml:9:3 warning
+  識別子 "legacy_banner" を Key に付けたウィジェットが lib にありません（TestIds.legacyBanner も Key('legacy_banner') も見つかりません）。
+  目的のウィジェットに key: TestIds.legacyBanner を付けてください（エンジニアの作業です）。もう要らない識別子なら e2e/test_ids.yaml から消してください。
+
+  8 |   dark_mode: Dark mode switch (a string constant)
+  9 |   legacy_banner: Banner that was removed (no widget, no scenario)
+    |   ^^^^^^^^^^^^^
+
+e2e/test_ids.yaml:13:3 warning
+  識別子 "promo_card" を Key に付けたウィジェットが lib にありません（TestIds.promoCard も Key('promo_card') も見つかりません）。
+  目的のウィジェットに key: TestIds.promoCard を付けてください（エンジニアの作業です）。もう要らない識別子なら e2e/test_ids.yaml から消してください。
+
+  12 |   row_first: First row (a key built with +)
+  13 |   promo_card: Promotion card (no widget; keys that are not strings do not count)
+     |   ^^^^^^^^^^
+
+エラー 0 件、警告 3 件
+---
+auth
+  ✓ login_email      Email field (TestIds.loginEmail)
+  ✓ login_submit     Login button (TestIds with an import prefix)  （どのシナリオも使っていない）
+  ✓ login_password   Password field (a Key literal)  （どのシナリオも使っていない）
+  ✗ forgot_password  Forgot password link (no widget, but a scenario uses it)
+
+settings
+  ✓ switch           Notifications switch (TestIds.switchId)
+  ✓ dark_mode        Dark mode switch (a string constant)  （どのシナリオも使っていない）
+  ✗ legacy_banner    Banner that was removed (no widget, no scenario)  （どのシナリオも使っていない）
+
+list
+  ? item_apple       Apple row (an interpolated key)  （どのシナリオも使っていない）
+  ✓ row_first        First row (a key built with +)  （どのシナリオも使っていない）
+  ✗ promo_card       Promotion card (no widget; keys that are not strings do not count)  （どのシナリオも使っていない）
+
+確かめられなかった識別子（実行時に組み立てる Key がこれかもしれません）:
+  item_apple
+    lib/widgets/settings.dart:31  Key('item_${item.name}')
+
+lib の Key と識別子 10 個を照らし合わせました: 使われている 6 個、使われていない 3 個、確かめられなかった 1 個。

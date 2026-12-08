@@ -10,3 +10,4 @@ paths:
   - test/builder_test.dart
   - test/test_command_test.dart
   - test/doctor_test.dart
+  - test/ids_test.dart

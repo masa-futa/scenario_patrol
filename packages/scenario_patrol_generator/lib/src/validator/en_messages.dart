@@ -280,6 +280,47 @@ class EnMessages implements Messages {
   String stepsPlatform(String? version) =>
       'Methods for platform:${version == null ? '' : ' (patrol $version)'}';
 
+  // ids
+  @override
+  String idsEmpty(String catalog) => 'There are no identifiers in $catalog.';
+  @override
+  String get idsNoScenario => '(no scenario uses it)';
+  @override
+  String get idsUnknownHeader =>
+      'Could not check (a key built at run time might be one of these):';
+  @override
+  String idsChecked(
+    int total,
+    String dirs, {
+    required int used,
+    required int unused,
+    required int unknown,
+  }) =>
+      'Checked $total identifiers against the keys in $dirs: $used used, $unused unused, $unknown could not be checked.';
+  @override
+  String idUnused(String id, String constant, String dirs) =>
+      'No widget in $dirs has the identifier "$id" as its key (neither $constant nor Key(\'$id\') was found).';
+  @override
+  String idUnusedInScenarios(
+    String id,
+    String constant,
+    String dirs,
+    String scenarios,
+  ) =>
+      'No widget in $dirs has the identifier "$id" as its key (neither $constant nor Key(\'$id\') was found). It is used by $scenarios, whose tests will not find the element and fail.';
+  @override
+  String idUnusedHint(String constant, String catalog) =>
+      'Give the widget key: $constant (an engineer\'s job). If the identifier is no longer needed, remove it from $catalog.';
+  @override
+  String idsDirMissing(String dir) =>
+      'The directory $dir does not exist, so the app\'s keys could not be looked for.';
+  @override
+  String get idsDirHint =>
+      'Pass the directory with the app\'s Dart code with --dir (lib by default).';
+  @override
+  String idsDartUnreadable(String file, String reason) =>
+      'Could not read $file ($reason), so the keys in it were not checked.';
+
   @override
   String unknownIdentifier(String id, String catalog) =>
       'The identifier "$id" is not in $catalog.';

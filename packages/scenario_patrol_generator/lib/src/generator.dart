@@ -30,6 +30,7 @@ class GenerationResult {
     this.files, {
     String Function()? schema,
     this.patrol,
+    this.catalog,
   }) : _schema = schema;
 
   final ScenarioPatrolConfig config;
@@ -55,6 +56,10 @@ class GenerationResult {
 
   /// The patrol package the schema lists `platform:` methods from.
   final PatrolApiSource? patrol;
+
+  /// The identifier catalog, with the files whose steps name each
+  /// identifier; null when the configuration could not be used.
+  final IdCatalog? catalog;
 
   Messages get messages => config.messages;
   bool get ok => !diags.hasErrors;
@@ -207,7 +212,14 @@ GenerationResult runPipeline(
         if (d.severity == Severity.error) d.file,
     };
     if (!partial || sharedErrors || !paths.toSet().containsAll(inError)) {
-      return GenerationResult(config, diags, const {}, null, read);
+      return GenerationResult(
+        config,
+        diags,
+        const {},
+        null,
+        read,
+        catalog: catalog,
+      );
     }
     return GenerationResult(
       config,
@@ -223,6 +235,7 @@ GenerationResult runPipeline(
       },
       emitTestIds(catalog),
       read,
+      catalog: catalog,
     );
   }
   final tests = {
@@ -247,6 +260,7 @@ GenerationResult runPipeline(
       ).build(),
     ),
     patrol: patrol,
+    catalog: catalog,
   );
 }
 

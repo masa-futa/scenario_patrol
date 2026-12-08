@@ -219,7 +219,10 @@ class StepContext {
   /// identifier the writer needs an engineer to add (#33), so the error says
   /// that first.
   FlutterSelector? _id(YamlNode node, String id, {required bool shortForm}) {
-    if (catalog.contains(id)) return FlutterSelector(IdSelector(id));
+    if (catalog.contains(id)) {
+      catalog.markUsed(id, spanOf(node)?.sourceUrl?.toFilePath(windows: false));
+      return FlutterSelector(IdSelector(id));
+    }
     final suggestions = suggest(id, catalog.byName.keys);
     final String? hint;
     if (suggestions.isNotEmpty) {

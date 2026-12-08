@@ -417,7 +417,7 @@ ElevatedButton(key: TestIds.loginSubmit, onPressed: _login, child: const Text('L
 
 - Descriptions appear in editor completion and listings, so non-engineers can tell which identifier is which
 - Categories are for display only; identifier names are unique across the whole catalog, and so are their constant names (`switch` and `switch_id` would both become `TestIds.switchId`, which is a validation error)
-- A future `ids --check` command will warn about identifiers in the catalog that the app never uses
+- `ids --check` warns about identifiers in the catalog that the app never gives a widget as its key (see "Checking identifiers")
 
 ## Step catalog
 
@@ -681,7 +681,7 @@ With build_runner, run `dart run build_runner build` before `patrol test`; confi
 | `generate` | Validate the YAML and generate test code, identifier constants and the JSON Schema (`--watch` regenerates on save; `--check` writes nothing and exits 1 if committed generated files differ) |
 | `validate` | Validate only, without generating (for PR CI; exits 1 on errors) |
 | `steps` | List available steps (built-in and custom) with descriptions |
-| `ids` | List the identifier catalog (`--check` warns about unused identifiers) |
+| `ids` | List the identifier catalog, with the scenarios that use each identifier (`--check` also warns about identifiers no widget in the app has as its key; see "Checking identifiers") |
 | `schema` | Write the JSON Schema for editor completion to `.scenario_patrol/schema.json`, without reading scenarios |
 | `doctor` | Check the project setup before tests run: package versions, patrol_cli, `patrol:` in pubspec.yaml, Android and iOS configuration, the launch function, VS Code settings and `.gitignore` (see "Checking the setup (doctor)"; exits 1 on errors) |
 | `test` | Run `generate`, then `patrol test` on the generated tests (of the scenario files or folders given first; remaining arguments go to `patrol test` unchanged) |
@@ -719,6 +719,26 @@ dart run scenario_patrol test e2e/scenarios/login.yaml e2e/scenarios/cart -- --f
 | `.gitignore` | Every test file `generate` would write (the output directory when there is no scenario yet) and `ids_dart` are ignored or not as `commit` says, so that `*.dart` or a rule for one file counts; `.scenario_patrol/` is ignored. Uses `git check-ignore`, or reads the root `.gitignore` without git (also for the rest of the run once git fails or takes over 20 seconds) | warning (schema: info) |
 
 The Android and iOS settings are the ones in [Patrol's setup guide](https://patrol.leancode.co/documentation) (source: [index.mdx](https://github.com/leancodepl/patrol/blob/master/docs/documentation/index.mdx)); the patrol_cli floor comes from the opt-in features in its [compatibility table](https://github.com/leancodepl/patrol/blob/master/docs/documentation/compatibility-table.mdx), where build-time test discovery needs patrol 4.10.0 and patrol_cli 4.8.0 (checked 2026-12-07). Gradle, Java, Kotlin and Objective-C files are read as text, both the Kotlin and the Groovy Gradle syntax, with `//` and `/* */` comments ignored (also at the end of a line, but not inside strings), and fixes are shown in the syntax of the Gradle file found; `doctor` does not run the launch function, so a template that still throws is only found when the tests run; flavors that change the application ID are reported as warnings, not errors.
+
+### Checking identifiers (`ids --check`)
+
+`ids` ([#58](https://github.com/masa-futa/scenario_patrol/issues/58)) lists the catalog by category with each identifier's description, and marks the ones no scenario or flow uses (normal for identifiers added ahead of their scenarios, so it is only a note). With `--check`, it also reads the app's Dart code and sorts every identifier into one of three groups, marked ✓, ✗ and ?:
+
+| Group | When |
+| --- | --- |
+| used | A widget gets it as a key: the generated constant (`TestIds.loginSubmit`, also with an import prefix, anywhere in the code), or `Key('login_submit')` / `ValueKey('login_submit')` with a value the code spells out |
+| unused | No key in the code is or could be it. Each one is a warning at its line in the catalog, saying which scenarios use it, since their tests will not find the element |
+| could not check | Not found, but a key whose value is built at run time might be it. Listed with those keys, not reported as a problem |
+
+- **How**: like custom step discovery, the code is read with `package:analyzer`'s parser only, without resolving types, so it needs neither `pub get` nor the Flutter SDK, and works with every supported analyzer version. Files scenario_patrol wrote (the identifier constants, which name every identifier, and generated tests) are skipped by their header. By default `lib/` is read; `--dir` replaces it, and can be repeated (`--dir lib --dir packages/ui/lib`) for an app whose widgets live in other packages. A directory that does not exist is an error, since finding nothing there would make every identifier look unused.
+- **Values**: a key's value is followed through what the syntax shows: string literals, adjacent strings, `+`, `? :` and `??` (each side is a possible value), and `const` / `final` variables, parameters and fields with a string value, looked up from the use outwards (local variables, parameters, fields of the class, then top-level constants, `Class.name` static constants and constants imported with a prefix). A part it cannot follow is any text: `Key('item_$id')` might be `item_apple`, and `Key(widget.testId)`, a parameter or a value from data might be any identifier.
+- **Not strings**: `ValueKey(index)` with `itemBuilder`'s or `List.generate`'s index, `ValueKey<int>(...)`, literals that are not strings, objects (`ValueKey(Item(...))`, a class name with a capital letter), variables of a declared type other than `String` / `Object` / `dynamic`, and keys of other classes (`GlobalKey`, `ObjectKey`, `UniqueKey`) are left out, since `$(#name)` finds a `ValueKey<String>` only. A `ValueKey` whose value the syntax cannot tell, such as `ValueKey(item.id)`, is taken as possibly a string.
+- **No false "unused"**: anything the check cannot see counts against "unused": a key built at run time moves every identifier it might be to "could not check", and so does a file that cannot be read (a warning). A wrapper widget that takes an identifier as a string and builds `Key(testId)` itself makes every identifier not found elsewhere "could not check"; giving such widgets `key: TestIds.x` from the caller lets the check see them.
+- **Exit code**: 0, also with unused identifiers, which are warnings; `--fatal-unused` makes them fail (exit 1) for CI. Identifiers that could not be checked never fail. Errors in the catalog or the configuration are reported (only those: scenario problems are `validate`'s); `ids` alone still lists what it could read and exits 0, like `steps`, while `--check` exits 1, as does a missing `--dir`. `--fatal-unused` and `--dir` without `--check` are usage errors (exit 64).
+
+```bash
+dart run scenario_patrol ids --check --fatal-unused
+```
 
 ### build_runner integration (v0.4)
 
@@ -802,7 +822,7 @@ e2e/scenarios/login.yaml:18:14 error
 
 ### JSON output
 
-`validate`, `generate` (with or without `--check`), `schema`, `steps` and `doctor` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. `schema` and `steps` are the exception: they help fix the catalog and custom steps, so errors there are reported but the command still writes the schema or lists the steps and exits 0, with `ok: true` and `summary.errors` above 0. They exit 1 only when the config file cannot be used, or when `schema` cannot write the schema. To fail CI on any error, check `summary.errors` rather than the exit code, or run `validate`. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` (interactive setup) and `test` (whose output is that of `patrol test`) have no JSON output; in CI, run `validate --format json` before `test`.
+`validate`, `generate` (with or without `--check`), `schema`, `steps`, `ids` and `doctor` take `--format json` (the default is `text`). The command then prints one JSON document to stdout and nothing else there, so it can be piped to `jq` or saved. Exit codes are the same as with text: 0 when there is no error (warnings do not change it), 1 on errors or a failed check. `schema` and `steps` are the exception: they help fix the catalog and custom steps, so errors there are reported but the command still writes the schema or lists the steps and exits 0, with `ok: true` and `summary.errors` above 0. They exit 1 only when the config file cannot be used, or when `schema` cannot write the schema. To fail CI on any error, check `summary.errors` rather than the exit code, or run `validate`. A usage error (an unknown option, exit 64) prints the usage to stderr and no document. Notes that are not diagnostics, such as "patrol was not found" from `schema`, still go to stderr. `init` (interactive setup) and `test` (whose output is that of `patrol test`) have no JSON output; in CI, run `validate --format json` before `test`.
 
 ```json
 {
@@ -831,9 +851,9 @@ e2e/scenarios/login.yaml:18:14 error
 | Key | Value |
 | --- | --- |
 | `version` | Version of this format, now `1`. It is raised only for a change that could break a reader (a key removed or renamed, or a value of another type); keys may be added without raising it |
-| `command` | `validate`, `generate`, `schema`, `steps` or `doctor` |
+| `command` | `validate`, `generate`, `schema`, `steps`, `ids` or `doctor` |
 | `ok` | `true` when the exit code is 0 (for `schema` and `steps`, also when there are errors; see above) |
-| `summary` | Number of `errors` and `warnings`, and of scenario `files` read, not counting one that could not be read (`null` for `schema` and `steps`, which read none) |
+| `summary` | Number of `errors` and `warnings`, and of scenario `files` read, not counting one that could not be read (`null` for `schema` and `steps`, which read none, and for `ids`, which reports no scenario problems) |
 | `diagnostics` | Every problem, in the order text output prints them: sorted by file and position within each stage of the run. Each has every key, `null` when it does not apply |
 | `result` | What the command did, below; `null` when it stopped on errors before doing it |
 
@@ -846,6 +866,7 @@ A diagnostic's `severity` is `error` or `warning`. `message`, `hint` and `sugges
 | `generate --check` | `outdated`, `missing`, `stale` (a generated test with no YAML) and `unreadable` files; all empty when the check passes |
 | `schema` | `written` and `unchanged`, like `generate`, with `.scenario_patrol/schema.json` in one of them; `deleted` is always empty |
 | `steps` | `builtIn`, `custom` (with `parameters`: `name`, `type`, `required`), `presets` and `flows` (with `parameters`: names), each item with `name` and `description`, and `platform`: `patrolVersion` and `methods` (`platforms` is `null` for a method of Patrol's shared mobile API, else the platforms that declare it: `["android"]`, `["ios"]`, or `["android", "ios"]` when each declares its own), or `null` when patrol was not found |
+| `ids` | `catalog` (its path), `dirs` (the directories read, `null` without `--check`) and `identifiers` in catalog order, each with `name`, `category`, `description`, `constant` (the `TestIds` constant's name), `line` in the catalog, `scenarios` (the scenario and flow files whose steps use it), `app` (`used`, `unused` or `unknown`; `null` without `--check`) and `keys` (`file`, `line` and `source` of the uses for `used`, of the keys that might be it for `unknown`; empty for `unused`, `null` without `--check`) |
 | `doctor` | `sections`, each with `title` and `checks`: every check in the order text output prints them, passing ones included, with `level` (`ok`, `info`, `warning` or `error`), `message`, `hint`, `file` and `line` (the line only for the launch function; `null` when it does not apply). Errors and warnings are also in `diagnostics`, without a column or `source`; `summary.files` is `null` |
 
 File lists are sorted. The same inputs give the same document.

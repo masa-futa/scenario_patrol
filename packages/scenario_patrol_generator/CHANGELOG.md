@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add the `ids` command ([#58](https://github.com/masa-futa/scenario_patrol/issues/58)). `dart run scenario_patrol ids` lists the identifier catalog by category with descriptions, and marks identifiers no scenario or flow uses. `ids --check` also reads the app's Dart code (`lib/`, or the directories given with `--dir`, which can be repeated) with the analyzer's parser and warns, at the identifier's line in the catalog, about identifiers that no widget has as its key, neither through the generated `TestIds` constant nor as `Key('...')` / `ValueKey('...')`; the warning names the scenarios that use the identifier, whose tests would fail. Identifiers that a key built at run time might be (`Key('item_$id')`, `Key(widget.testId)`), or that a file that could not be read might use, are listed as "could not check" instead, never as unused. Unused identifiers do not change the exit code unless `--fatal-unused` is given. `ids` takes `--format json`.
+
 ## 0.4.0-dev.1
 
 - Add `generate --watch` ([#49](https://github.com/masa-futa/scenario_patrol/issues/49)): it generates once, then again whenever a scenario, a flow, the identifier catalog, a custom step, preset or launch function, a Dart file under `lib/` (for the `type` selector), `scenario_patrol.yaml`, `pubspec.yaml` or `pubspec.lock` changes, until Ctrl+C. A burst of saves gives one run. A run with errors, or one that could not read a file, prints why and keeps the files generated last time; it never leaves a half-written output. It cannot be combined with `--check` or `--format json`.

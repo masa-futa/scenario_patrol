@@ -1,0 +1,7 @@
+feature: Login
+scenarios:
+  - name: logs in
+    steps:
+      - launch
+      - enterText: { target: login_email, text: user@example.com }
+      - tap: forgot_password
