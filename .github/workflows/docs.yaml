@@ -35,8 +35,9 @@ jobs:
           # Full history for the "Last updated" date of each page.
           fetch-depth: 0
       # The reference pages run the generator in the workspace, where it reads
-      # the resolved patrol package for the platform: methods.
-      - uses: subosito/flutter-action@v2
+      # the resolved patrol package for the platform: methods. Pinned to a
+      # commit, since what this job builds is published.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           cache: true
