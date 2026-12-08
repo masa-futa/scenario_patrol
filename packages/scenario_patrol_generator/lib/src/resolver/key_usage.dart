@@ -184,6 +184,7 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
   final keys = <KeyUse>[];
   for (final file in program.files.values) {
     file.unit.accept(_KeyFinder(file, program, byConstant, constants, keys));
+    keys.addAll(_shorthandKeys(file));
   }
   return KeyScan(
     constants: constants,
@@ -308,6 +309,10 @@ class _File {
 
   /// The classes it declares (not mixins or enums), by name.
   final classInfos = <String, _Class>{};
+
+  /// Every type it declares: classes, mixins, enums, extension types and
+  /// type aliases.
+  final types = <String>{};
 }
 
 /// A class declared in a file read.
@@ -390,7 +395,12 @@ class _Program {
     files[path] = file;
     _byUnit[unit] = file;
     unit.accept(_Declarations(path, file.decls));
+    unit.accept(_TypeParameters(typeParameters));
+    for (Token? t = unit.beginToken; t != null && !t.isEof; t = t.next) {
+      if (_isShorthand(t)) shorthands.add(t.next!.lexeme);
+    }
     for (final member in unit.declarations) {
+      if (_typeName(member) case final name?) file.types.add(name);
       if (_className(member) case final name?) {
         file.classes.add(name);
         if (member is ClassDeclaration) {
@@ -407,6 +417,28 @@ class _Program {
       }
     }
     classes.addAll(file.classes);
+  }
+
+  /// Names of type parameters declared anywhere (`class Cell<Item>`): such
+  /// a name may stand for any type, whatever class has it too.
+  final typeParameters = <String>{};
+
+  /// Dot shorthands (`.new(...)`, `.named`) written anywhere: the class
+  /// they make is not known, so a class with a constructor of that name
+  /// is not followed.
+  final shorthands = <String>{};
+
+  /// The name of the type [member] declares, if it declares one.
+  static String? _typeName(CompilationUnitMember member) {
+    if (_className(member) case final name?) return name;
+    if (member is TypeAlias) return member.name.lexeme;
+    final t = member.firstTokenAfterCommentAndMetadata;
+    if (t.lexeme == 'extension' && t.next?.lexeme == 'type') {
+      var name = t.next!.next;
+      if (name?.lexeme == 'const') name = name!.next;
+      return name?.lexeme;
+    }
+    return null;
   }
 
   /// Reads the members of class [node] into [c].
@@ -476,6 +508,7 @@ class _Program {
     // A record or a function.
     if (t.startsWith('(') || RegExp(r'\bFunction\b').hasMatch(t)) return false;
     final base = _baseName(t);
+    if (typeParameters.contains(base)) return true;
     if (aliases[base] case final targets?) {
       return depth > 8 || targets.any((a) => maybeString(a, depth + 1));
     }
@@ -660,6 +693,16 @@ class _Program {
   /// The class named [name] from [from], with the import [prefix] if any;
   /// null when it is not one class of the files read.
   _Class? lookupClass(String name, _File from, {String? prefix}) {
+    if (typeParameters.contains(name)) return null;
+    // An enum, mixin, extension type or alias of the library hides an
+    // imported class of the same name.
+    if (prefix == null) {
+      for (final path in _members[from.library] ?? [from.path]) {
+        if (files[path] case final file? when file.types.contains(name)) {
+          return file.classInfos[name];
+        }
+      }
+    }
     final (found, unread) = _visible(
       name,
       from,
@@ -696,6 +739,7 @@ class _Program {
       if (targets.any((t) => _baseName(t) == c.name)) return false;
     }
     final names = c.constructorNames;
+    if (names.any(shorthands.contains)) return false;
     return !(_references[c.name]?.any(names.contains) ?? false);
   }
 
@@ -740,6 +784,26 @@ class _Declarations extends RecursiveAstVisitor<void> {
     final owner = _ownerName(node);
     if (node.isStatic && owner != null) _add(node.fields, '$owner.');
     super.visitFieldDeclaration(node);
+  }
+
+  // A top-level getter or function hides an imported name too; its value
+  // is not known.
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    if (node.parent is CompilationUnit) {
+      (decls[node.name.lexeme] ??= []).add(_unknown);
+    }
+    super.visitFunctionDeclaration(node);
+  }
+
+  // A static getter or method: `Screen.home` may be one.
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    final owner = _ownerName(node);
+    if (node.isStatic && owner != null) {
+      (decls['$owner.${node.name.lexeme}'] ??= []).add(_unknown);
+    }
+    super.visitMethodDeclaration(node);
   }
 
   // `Screen.home` of `enum Screen { home }` is never a string.
@@ -839,20 +903,15 @@ class _Uses extends RecursiveAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     final target = node.target;
     final method = node.methodName.name;
+    // Any name may be a class (`_box`, `$Box`): calls of a name that is not
+    // a class, or of a static method, are left out by [_Program.callsOf].
     switch (target) {
       case null:
-        if (_capitalized.hasMatch(method)) {
-          _call(method, null, node.argumentList);
-        }
+        _call(method, null, node.argumentList);
       case SimpleIdentifier():
-        // `Item.named(...)`, or `ui.Item(...)` with an import prefix: both
-        // are recorded, as a prefix may be written with a capital letter.
-        if (_capitalized.hasMatch(target.name)) {
-          _call(target.name, method, node.argumentList);
-        }
-        if (_capitalized.hasMatch(method)) {
-          _call(method, null, node.argumentList);
-        }
+        // `Item.named(...)`, or `ui.Item(...)` with an import prefix.
+        _call(target.name, method, node.argumentList);
+        _call(method, null, node.argumentList);
       case PrefixedIdentifier():
         _call(target.identifier.name, method, node.argumentList);
       default:
@@ -1257,6 +1316,8 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   /// outwards: parameters and local variables, then the library and what
   /// it imports.
   _Strings _named(String name, AstNode use) {
+    // `_` is a wildcard in newer Dart and a variable in older Dart.
+    if (name == '_') return _anyString;
     if (_lookupLocal(name, use) case final local?) return local.value();
     // A declaration this lookup does not follow may hide the library's:
     // its value is not known.
@@ -1508,8 +1569,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       final byDefault = _defaultValue(param);
       for (final args in program.callsOf(c, k.name?.lexeme ?? 'new')) {
         calls++;
+        // A private named parameter (`this._id`) is passed as `id:`.
         final arg = param.isNamed
-            ? _namedArgumentOf(args, name)
+            ? _namedArgumentOf(args, name.replaceFirst(RegExp('^_'), ''))
             : _positionalArgumentOf(args, position);
         if (arg != null) {
           values.add(_strings(arg));
@@ -1621,8 +1683,10 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   /// What the loop variables of [parts] declare [name] as, if they do.
   _Local? _loop(String name, ForLoopParts parts, AstNode scope, AstNode use) {
     switch (parts) {
+      // `for (final id in ...)`: not seen in what it loops over.
       case ForEachPartsWithDeclaration()
-          when parts.loopVariable.name.lexeme == name:
+          when parts.loopVariable.name.lexeme == name &&
+              !_within(use, parts.iterable):
         final type = parts.loopVariable.type?.toSource();
         return (value: () => _typed(type), type: type);
       case ForPartsWithDeclarations():
@@ -1765,11 +1829,126 @@ class _Assignments extends RecursiveAstVisitor<void> {
     super.visitPostfixExpression(node);
   }
 
+  // `for (id in ids)` and `await for (id in ...)` assign `id`.
+  @override
+  void visitForEachPartsWithIdentifier(ForEachPartsWithIdentifier node) {
+    names.add(node.identifier.name);
+    super.visitForEachPartsWithIdentifier(node);
+  }
+
   @override
   void visitAssignedVariablePattern(AssignedVariablePattern node) {
     names.add(node.name.lexeme);
     super.visitAssignedVariablePattern(node);
   }
+}
+
+/// Collects the names of type parameters.
+class _TypeParameters extends RecursiveAstVisitor<void> {
+  _TypeParameters(this.names);
+
+  final Set<String> names;
+
+  @override
+  void visitTypeParameter(TypeParameter node) {
+    names.add(node.name.lexeme);
+    super.visitTypeParameter(node);
+  }
+}
+
+/// The token before [token], past the ones that error recovery inserted
+/// where an older analyzer version could not parse a dot shorthand.
+Token? _before(Token token) {
+  var previous = token.previous;
+  while (previous != null && previous.isSynthetic && !previous.isEof) {
+    previous = previous.previous;
+  }
+  return previous;
+}
+
+/// Whether the `.` token [dot] starts a dot shorthand (`.new(...)`,
+/// `.center`), read from the tokens: older analyzer versions cannot parse
+/// it. Taken broadly: what follows an operator, a bracket or a keyword
+/// that starts an expression.
+bool _isShorthand(Token dot) {
+  if (dot.lexeme != '.') return false;
+  final next = dot.next;
+  if (next == null || !(next.isIdentifier || next.lexeme == 'new')) {
+    return false;
+  }
+  final previous = _before(dot);
+  if (previous == null) return false;
+  const ends = {')', ']', '}', '>', '!', '?', 'this', 'super'};
+  if (ends.contains(previous.lexeme)) return false;
+  const starts = {
+    'return',
+    'const',
+    'case',
+    'in',
+    'when',
+    'yield',
+    'await',
+    'else',
+    'final',
+    'var',
+  };
+  if (previous.isIdentifier || previous.type.isKeyword) {
+    return starts.contains(previous.lexeme);
+  }
+  return !previous.isEof &&
+      previous.type != TokenType.STRING &&
+      previous.type != TokenType.INT &&
+      previous.type != TokenType.DOUBLE &&
+      previous.type != TokenType.STRING_INTERPOLATION_IDENTIFIER;
+}
+
+/// `key: .new('home_title')` and other dot shorthands given as `key:`,
+/// found in the tokens: older analyzer versions cannot parse them. A
+/// string written in full is that value; anything else may be any text.
+List<KeyUse> _shorthandKeys(_File file) {
+  final found = <KeyUse>[];
+  for (Token? t = file.unit.beginToken; t != null && !t.isEof; t = t.next) {
+    final colon = _before(t);
+    if (!_isShorthand(t) ||
+        colon?.lexeme != ':' ||
+        _before(colon!)?.lexeme != 'key') {
+      continue;
+    }
+    final name = t.next!;
+    var end = name;
+    List<String?> value = [null];
+    final open = name.next;
+    if (open?.lexeme == '(') {
+      // To the closing parenthesis.
+      var depth = 0;
+      for (Token? u = open; u != null && !u.isEof; u = u.next) {
+        if (u.lexeme == '(') depth++;
+        if (u.lexeme == ')' && --depth == 0) {
+          end = u;
+          break;
+        }
+      }
+      final literal = open!.next;
+      final match = RegExp(
+        r"""^(?:'([^'\\$]*)'|"([^"\\$]*)")$""",
+      ).firstMatch(literal?.lexeme ?? '');
+      if (name.lexeme == 'new' && match != null && literal!.next == end) {
+        value = [match.group(1) ?? match.group(2)];
+      }
+    }
+    final source = file.source.getText(t.offset, end.end);
+    found.add(
+      KeyUse(
+        KeySite(
+          file.path,
+          file.source.getLine(t.offset) + 1,
+          source.replaceAll(RegExp(r'\s+'), ' '),
+        ),
+        [value],
+      ),
+    );
+  }
+  return found;
 }
 
 /// The variables named [name] that [pattern] declares.

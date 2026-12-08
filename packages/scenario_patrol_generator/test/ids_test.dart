@@ -913,6 +913,149 @@ final d = AppChip.make('home_title');
       });
     });
 
+    // Programs where a key with `home_title` exists at run time: none may
+    // make it unused. Each was a false "unused" found in review.
+    test('what Dart does that the lookup must not miss', () async {
+      const cases = <String, Map<String, String>>{
+        // `for (id in ...)` assigns `id`.
+        'for-in over a var': {
+          'lib/main.dart': '''
+Widget f() {
+  var id = 'other';
+  for (id in ['home_title']) { return SizedBox(key: Key(id)); }
+  return SizedBox();
+}
+''',
+        },
+        'for-in over a private top-level var': {
+          'lib/main.dart': '''
+var _id = 'other';
+void load() { for (_id in ['home_title']) {} }
+final k = Key(_id);
+''',
+        },
+        // The class a dot shorthand makes is not known.
+        'a dot shorthand call': {
+          'lib/main.dart': '''
+class Tile extends StatelessWidget {
+  const Tile({required this.testId});
+  final String testId;
+  Widget build(BuildContext context) => SizedBox(key: Key(testId));
+}
+final a = Tile(testId: 'other');
+final Tile b = .new(testId: 'home_title');
+''',
+        },
+        // Called as `testId:`.
+        'a private named parameter': {
+          'lib/main.dart': '''
+class Tile extends StatelessWidget {
+  const Tile({required this._testId});
+  final String _testId;
+  Widget build(BuildContext context) => SizedBox(key: Key(_testId));
+}
+final w = Tile(testId: 'home_title');
+''',
+        },
+        'a class name in lower case': {
+          'lib/main.dart': '''
+class _box { const _box({required this.id}); final String id; }
+final a = const _box(id: 'other');
+final b = _box(id: 'home_title');
+Widget f(_box x) => SizedBox(key: Key(x.id));
+''',
+        },
+        // The library's own enum hides the imported class.
+        'an enum hiding an imported class': {
+          'lib/a.dart': '''
+class Item { const Item(this.id); final String id; }
+final x = Item('other');
+''',
+          'lib/main.dart': '''
+import 'a.dart';
+enum Item { home('home_title'); const Item(this.id); final String id; }
+Widget f(Item item) => SizedBox(key: Key(item.id));
+''',
+        },
+        // Lexical scope wins over the inherited `State.widget`.
+        'a top-level getter named widget': {
+          'lib/main.dart': '''
+class _Item { const _Item(this.id); final String id; }
+_Item get widget => const _Item('home_title');
+class MyButton extends StatefulWidget {
+  const MyButton({required this.id});
+  final String id;
+  State<MyButton> createState() => _S();
+}
+class _S extends State<MyButton> {
+  Widget build(BuildContext c) => SizedBox(key: Key(widget.id));
+}
+final b = MyButton(id: 'other');
+''',
+        },
+        'a static getter hiding an imported enum value': {
+          'lib/a.dart': 'enum Screen { home }\n',
+          'lib/main.dart': '''
+import 'a.dart';
+class Screen { static String get home => 'home_title'; }
+final k = ValueKey(Screen.home);
+''',
+        },
+        'a top-level getter hiding an imported constant': {
+          'lib/a.dart': "const id = 'other';\n",
+          'lib/main.dart': '''
+import 'a.dart';
+String get id => 'home_title';
+final k = Key(id);
+''',
+        },
+        // `Item` here is the type parameter, not the class.
+        'a type parameter named like a class': {
+          'lib/main.dart': '''
+class Item {}
+class Cell<Item> {
+  const Cell(this.value);
+  final Item value;
+  Widget build() => SizedBox(key: ValueKey(value));
+}
+final c = Cell<String>('home_title');
+''',
+        },
+        // The list a for-in loops over does not see its variable.
+        'a for-in variable in its own iterable': {
+          'lib/main.dart': '''
+const id = 'home_title';
+final l = [for (final Widget id in [SizedBox(key: Key(id))]) id];
+''',
+        },
+        // `_` does not bind in newer Dart, and does in older.
+        'a wildcard parameter': {
+          'lib/main.dart': '''
+const _ = 'home_title';
+final f = (BuildContext _) => SizedBox(key: Key(_));
+''',
+        },
+        'key: .new(...)': {
+          'lib/main.dart': "final w = SizedBox(key: .new('home_title'));\n",
+        },
+      };
+      for (final MapEntry(key: name, value: files) in cases.entries) {
+        final lib = Directory(p.join(dir.path, 'lib'));
+        if (lib.existsSync()) lib.deleteSync(recursive: true);
+        files.forEach(write);
+        final (_, doc) = await _json(['ids', '--check'], dir.path);
+        expect(_usage(doc)['home_title'], isNot('unused'), reason: name);
+      }
+      // A dot shorthand given as a key is any text unless it is
+      // `.new('...')` with a string written in full.
+      write('lib/main.dart', '''
+final a = SizedBox(key: .new('home_title'));
+final b = SizedBox(key: .new('home_' 'menu'));
+''');
+      final (_, doc) = await _json(['ids', '--check'], dir.path);
+      expect(_usage(doc), {'home_title': 'used', 'home_menu': 'unknown'});
+    });
+
     test('+ joins texts only when the left side is a string', () async {
       write('lib/main.dart', r'''
 class Builder {}
