@@ -131,6 +131,9 @@ class EnMessages implements Messages {
   String get nativeSelectorNeedsOne =>
       'Write one of text / textContains / id, or android / ios, to specify the element.';
   @override
+  String webSelectorNeedsOne(String fields) =>
+      'Write one of $fields to specify the web element.';
+  @override
   String nativeSelectorMissingPlatform(String platform) =>
       'There is no selector for $platform. Add $platform: { ... }, or remove $platform from the scenario\'s platforms.';
   @override
@@ -169,6 +172,9 @@ class EnMessages implements Messages {
   @override
   String platformMethodPerPlatform(String name) =>
       '"$name" takes different arguments on android and ios, so it can only be used in a scenario for one of them. Set platforms to [android] or [ios].';
+  @override
+  String platformMethodWebOrMacos(String name) =>
+      '"$name" is a different method on web and macos, so it can only be used in a scenario for one of them. Set platforms to [web] or [macos], or split it with onPlatform.';
 
   static const _stepDescriptions = {
     'launch': 'Start the app. Write it first in a scenario',
@@ -263,6 +269,9 @@ class EnMessages implements Messages {
   @override
   String get schemaNativeText =>
       'Visible text of OS UI (the short form is always visible text)';
+  @override
+  String get schemaWebText =>
+      'Visible text of an element of the web page (the short form is always visible text)';
   @override
   String get schemaNativeId => 'Android resource ID / iOS identifier';
   @override

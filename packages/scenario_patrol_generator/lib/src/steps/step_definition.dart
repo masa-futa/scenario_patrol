@@ -527,11 +527,17 @@ class StepContext {
         (node.containsKey('ios') && ios == null)) {
       return null;
     }
-    // Each platform the call can run on needs its own selector.
-    final needed = <Platform>{
-      if (target != NativeTarget.ios) Platform.android,
-      if (target != NativeTarget.android) Platform.ios,
-    }.where((p) => platforms == null || platforms!.contains(p));
+    // Each platform the call can run on needs its own selector. A call to
+    // one platform's automator always needs that platform's selector, also
+    // on macOS, whose automator takes an `IOSSelector`.
+    final needed = switch (target) {
+      NativeTarget.android => const [Platform.android],
+      NativeTarget.ios => const [Platform.ios],
+      NativeTarget.mobile => [
+        Platform.android,
+        Platform.ios,
+      ].where((p) => platforms == null || platforms!.contains(p)),
+    };
     var ok = true;
     for (final p in needed) {
       if ((p == Platform.android ? android : ios) == null) {
@@ -584,7 +590,71 @@ class StepContext {
         if (s == null) return null;
         env.addAll(s.env);
         return NativeSelectorValue(s, target);
+      case NativeParamKind.webSelector:
+        return webSelector(node, env);
+      case NativeParamKind.stringList:
+        final list = read.list(node, what);
+        if (list == null) return null;
+        final items = <DartValue>[];
+        var ok = true;
+        for (final item in list.nodes) {
+          final text = read.text(item, what);
+          if (text == null) {
+            ok = false;
+          } else {
+            env.addAll(text.env);
+            items.add(text);
+          }
+        }
+        return ok ? DartList(items) : null;
     }
+  }
+
+  /// Reads a `WebSelector` for `$.platform.web`. The short form is visible
+  /// text, as for OS UI; a map uses the field names of Patrol's
+  /// `WebSelector` (`role`, `label`, `testId`, ...).
+  DartValue? webSelector(YamlNode node, Set<String> env) {
+    if (node is YamlScalar && node.value != null && node.value is! bool) {
+      final text = read.text(node, 'target');
+      if (text == null) return null;
+      env.addAll(text.env);
+      return WebSelectorValue({'text': text});
+    }
+    if (node is! YamlMap) {
+      diags.error(msg.expectedMap('target'), span: spanOf(node));
+      return null;
+    }
+    final api = patrolApi(node);
+    if (api == null) return null;
+    if (node.isEmpty) {
+      diags.error(
+        msg.webSelectorNeedsOne(api.webSelectorFields.keys.join(' / ')),
+        span: spanOf(node),
+      );
+      return null;
+    }
+    final fields = <String, DartValue>{};
+    var ok = true;
+    for (final MapEntry(:key, :value) in node.nodes.entries) {
+      final field = (key as YamlNode).value.toString();
+      final kind = api.webSelectorFields[field];
+      if (kind == null) {
+        diags.error(
+          msg.unknownSelectorField(field, 'web'),
+          span: spanOf(key),
+          suggestions: suggest(field, api.webSelectorFields.keys),
+        );
+        ok = false;
+        continue;
+      }
+      final v = nativeValue(value, field, kind, env);
+      if (v == null) {
+        ok = false;
+      } else {
+        fields[field] = v;
+      }
+    }
+    return ok ? WebSelectorValue(fields) : null;
   }
 
   /// Reads Patrol's common named parameters (`settlePolicy`, timeouts, ...).
@@ -643,4 +713,14 @@ class NativeSelectorValue implements DartValue {
 
   @override
   String toDart(EmitContext ctx) => selector.toDart(target, ctx);
+}
+
+/// A `WebSelector` used as an argument.
+class WebSelectorValue implements DartValue {
+  WebSelectorValue(this.fields);
+  final Map<String, DartValue> fields;
+
+  @override
+  String toDart(EmitContext ctx) =>
+      'WebSelector(${fields.entries.map((e) => '${e.key}: ${e.value.toDart(ctx)}').join(', ')})';
 }

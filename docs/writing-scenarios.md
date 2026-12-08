@@ -123,6 +123,7 @@ Presets run before anything else in the scenario: the file's `given`, then the s
 When the same steps should be checked with different values, such as each kind of wrong input on a form, write the values as rows under `examples` instead of copying the scenario. Each row becomes its own test, and `${example.column}` puts in that row's value:
 
 ```yaml
+feature: Login
 scenarios:
   - name: "shows an error for ${example.case}"
     examples:
@@ -330,7 +331,7 @@ They read what the app tells screen readers, which Flutter's buttons, switches, 
 | `permission` | Answer a permission dialog: `allow`, `allowOnce`, `deny`, or `{ location: fine }` / `{ location: coarse }` to choose location precision. Does nothing if no dialog is shown, so it is safe to write where a dialog may or may not appear | `- permission: allow` |
 | `nativeTap` | Tap something on an OS screen | `- nativeTap: Allow` |
 | `nativeEnterText` | Type into a text field on an OS screen | see below |
-| `platform` | Any other device action of Patrol: notifications, Wi-Fi, dark mode, location and more. The editor and `steps` list what your version has | `- platform: enableDarkMode` |
+| `platform` | Any other device action of Patrol: notifications, Wi-Fi, dark mode, location and more, and browser and macOS actions in a scenario for `[web]` or `[macos]` alone (cookies, keys, permissions, the menu bar, ...). The editor and `steps` list what your version has, with the platforms each works on | `- platform: enableDarkMode` |
 
 ```yaml
 - nativeEnterText:
@@ -340,6 +341,13 @@ They read what the app tells screen readers, which Flutter's buttons, switches, 
     setMockLocation:
       latitude: 35.68
       longitude: 139.76
+```
+
+In a scenario for the browser (`platforms: [web]`), an element of the page is written as on an OS screen: a plain value is visible text, and a map uses `role`, `label`, `placeholder`, `text`, `altText`, `title`, `testId` or `cssOrXpath`:
+
+```yaml
+- platform: { tap: { role: button, text: Log in } }
+- platform: { pressKeyCombo: { keys: [Control, a] } }
 ```
 
 A `platform` step that changes a device setting (Wi-Fi, airplane mode, dark mode, a mock location, ...) changes the device, not the app, and later tests on that device keep the change. Set it back in `teardown`. Validation warns only for settings that have an `enable` / `disable` pair, such as `disableWifi`; it cannot check the others, such as `setMockLocation` (set it back with `stopMockLocation`).
@@ -483,6 +491,7 @@ Inside `{ }` on one line, commas separate values, so text with a comma needs quo
 `vars` names values you use several times in a file, and `${name}` puts them in:
 
 ```yaml
+feature: Cart
 vars:
   product: Limited set
 

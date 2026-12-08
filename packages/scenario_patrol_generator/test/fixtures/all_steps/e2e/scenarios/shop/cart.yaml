@@ -147,6 +147,25 @@ scenarios:
       - platform: closeHeadsUpNotification
       - platform: { tapBackToPreviousAppButton: { timeout: 3s } }
 
+  - name: web only platform steps
+    platforms: [web]
+    steps:
+      - platform: { tap: Accept cookies }
+      - platform:
+          enterText:
+            selector: { role: textbox, label: Coupon }
+            text: "${env.PRODUCT}"
+      - platform: { grantPermissions: { permissions: [clipboard-read] } }
+      - platform: { pressKeyCombo: { keys: [Control, a] } }
+      - platform: goBack
+
+  - name: macOS only platform steps
+    platforms: [macos]
+    steps:
+      - platform: { tapMenu: [File, Export, PDF] }
+      - platform: { tapAlertButton: OK }
+      - platform: { waitUntilVisible: { selector: { text: Saved }, timeout: 5s } }
+
   - name: custom steps
     platforms: [ios]
     steps:

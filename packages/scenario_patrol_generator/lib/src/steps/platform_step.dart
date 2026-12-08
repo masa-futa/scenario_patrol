@@ -13,8 +13,9 @@ import 'step_definition.dart';
 /// (ADR 0002).
 ///
 /// Methods of `$.platform.mobile` work on Android and iOS. Methods that only
-/// `$.platform.android` or `$.platform.ios` has need `platforms` to be that
-/// platform alone.
+/// `$.platform.android`, `$.platform.ios`, `$.platform.web` or
+/// `$.platform.macos` has need `platforms` to be that platform alone; a
+/// scenario for web or macOS alone calls that platform's automator first.
 class PlatformStepDefinition extends StepDefinition {
   const PlatformStepDefinition();
 
@@ -52,22 +53,22 @@ class PlatformStepDefinition extends StepDefinition {
 
     final String automator;
     final NativeMethod definition;
-    if (api.mobile[method] case final m?) {
-      if (!ctx.checkMobile(stepNode, 'platform: $method')) return null;
+    final step = 'platform: $method';
+    final web = api.web[method];
+    final macos = api.macos[method];
+    if (web != null && ctx.runsOnlyOn(Platform.web)) {
+      // A scenario for web alone calls `$.platform.web`, also for a method
+      // `$.platform.mobile` has too (`enableDarkMode`, `tap`, ...).
+      (automator, definition) = ('web', web);
+    } else if (macos != null && ctx.runsOnlyOn(Platform.macos)) {
+      (automator, definition) = ('macos', macos);
+    } else if (api.mobile[method] case final m?) {
+      if (!ctx.checkMobile(stepNode, step)) return null;
       automator = 'mobile';
       definition = m;
     } else {
       final android = api.android[method];
       final ios = api.ios[method];
-      if (android == null && ios == null) {
-        ctx.diags.error(
-          ctx.msg.unknownPlatformMethod(method, api.version),
-          span: spanOf(nameNode),
-          suggestions: suggest(method, api.allMethods),
-        );
-        return null;
-      }
-      final step = 'platform: $method';
       if (android != null && ios != null) {
         if (ctx.runsOnlyOn(Platform.android)) {
           (automator, definition) = ('android', android);
@@ -83,9 +84,28 @@ class PlatformStepDefinition extends StepDefinition {
       } else if (android != null) {
         if (!ctx.checkOnly(stepNode, step, Platform.android)) return null;
         (automator, definition) = ('android', android);
-      } else {
+      } else if (ios != null) {
         if (!ctx.checkOnly(stepNode, step, Platform.ios)) return null;
-        (automator, definition) = ('ios', ios!);
+        (automator, definition) = ('ios', ios);
+      } else if (web != null && macos != null) {
+        ctx.diags.error(
+          ctx.msg.platformMethodWebOrMacos(method),
+          span: spanOf(stepNode),
+        );
+        return null;
+      } else if (web != null) {
+        if (!ctx.checkOnly(stepNode, step, Platform.web)) return null;
+        (automator, definition) = ('web', web);
+      } else if (macos != null) {
+        if (!ctx.checkOnly(stepNode, step, Platform.macos)) return null;
+        (automator, definition) = ('macos', macos);
+      } else {
+        ctx.diags.error(
+          ctx.msg.unknownPlatformMethod(method, api.version),
+          span: spanOf(nameNode),
+          suggestions: suggest(method, api.allMethods),
+        );
+        return null;
       }
     }
 
@@ -174,7 +194,7 @@ class PlatformStepDefinition extends StepDefinition {
 class PlatformStep extends ResolvedStep {
   PlatformStep(this.automator, this.method, this.args, this.env);
 
-  /// `mobile`, `android` or `ios`.
+  /// `mobile`, `android`, `ios`, `web` or `macos`.
   final String automator;
   final NativeMethod method;
   final Map<String, DartValue> args;

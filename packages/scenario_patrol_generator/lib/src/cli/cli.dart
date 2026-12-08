@@ -492,15 +492,25 @@ class _StepsCommand extends _ReportingCommand {
       ..sort();
 
     /// The platforms a `platform:` method is limited to, or null if it
-    /// runs on both.
-    List<String>? only(String n) => api!.mobile.containsKey(n)
-        ? null
-        : [
-            if (api.android.containsKey(n)) 'android',
-            if (api.ios.containsKey(n)) 'ios',
-          ];
+    /// runs on Android and iOS alone.
+    List<String>? only(String n) {
+      final mobile = api!.mobile.containsKey(n);
+      final on = [
+        if (mobile || api.android.containsKey(n)) 'android',
+        if (mobile || api.ios.containsKey(n)) 'ios',
+        if (api.web.containsKey(n)) 'web',
+        if (api.macos.containsKey(n)) 'macos',
+      ];
+      return mobile && on.length == 2 ? null : on;
+    }
+
     String? platformDescription(String n) =>
-        (api!.mobile[n] ?? api.android[n] ?? api.ios[n]!).description;
+        (api!.mobile[n] ??
+                api.android[n] ??
+                api.ios[n] ??
+                api.web[n] ??
+                api.macos[n]!)
+            .description;
 
     if (report.json) {
       report.result = {

@@ -110,6 +110,9 @@ scenarios:
           'platform: { setMockLocation: { latitude: 1 } }',
       'an unknown native selector field':
           'nativeTap: { android: { resourceNam: x } }',
+      'an unknown web selector field': 'platform: { tap: { testid: x } }',
+      'a web method argument that is not a list':
+          'platform: { pressKeyCombo: { keys: Control } }',
       'type arguments in a type selector': 'see: { type: "List<int>" }',
       'repeat without times': 'repeat: { steps: [tap: checkout] }',
       'repeat zero times': 'repeat: { times: 0, steps: [tap: checkout] }',
@@ -193,6 +196,8 @@ scenarios:
     expect(text, contains('add_to_cart (product: String'));
     expect(text, contains('enableWifi'));
     expect(text, contains('pressBack'));
+    expect(text, contains('tapMenu'));
+    expect(text, contains('pressKeyCombo'));
   });
 }
 
