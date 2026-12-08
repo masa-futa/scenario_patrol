@@ -1,0 +1,215 @@
+name: Patrol compatibility
+
+# Runs the example's generated device tests against each Patrol version in the
+# compatibility table (README "Patrol compatibility"). ci.yaml tests only the
+# version the lockfile resolves to; this workflow pins the others.
+#
+# It runs weekly (new Patrol releases show up here), by hand, and on pull
+# requests that can change how generated tests talk to Patrol: the runtime,
+# the emitted code, the Patrol API list, the test command, the example, the
+# dependencies and this file. iOS runs only weekly and by hand, because macOS
+# runners are scarce.
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - packages/scenario_patrol/**
+      - packages/scenario_patrol_generator/lib/src/emitter/**
+      - packages/scenario_patrol_generator/lib/src/steps/**
+      - packages/scenario_patrol_generator/lib/src/resolver/patrol_api.dart
+      - packages/scenario_patrol_generator/lib/src/cli/test_command.dart
+      - example/**
+      - pubspec.yaml
+      - .github/workflows/patrol-compat.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: patrol-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android · patrol ${{ matrix.patrol }} · Flutter ${{ matrix.flutter }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # Every entry reports its own result, so one failing version does not
+      # hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          # The lowest supported version, with the patrol_cli released with it.
+          - patrol: 4.10.0
+            patrol_cli: 4.8.0
+            flutter: stable
+          # The same on the lowest supported Flutter.
+          - patrol: 4.10.0
+            patrol_cli: 4.8.0
+            flutter: 3.32.x
+          # The latest 4.x.
+          - patrol: 4.12.0
+            patrol_cli: 4.10.0
+            flutter: stable
+          # The latest 5.x (a prerelease until 5.0.0 is out; it needs
+          # Flutter 3.44 or later).
+          - patrol: 5.0.0-dev.2
+            patrol_cli: 5.0.0-dev.2
+            flutter: stable
+    env:
+      API_LEVEL: 34
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter == 'stable' && '' || matrix.flutter }}
+          cache: true
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Pin patrol ${{ matrix.patrol }}
+        env:
+          PATROL: ${{ matrix.patrol }}
+        run: |
+          # The workspace root's overrides apply to example/ as well.
+          printf 'dependency_overrides:\n  patrol: %s\n' "$PATROL" > pubspec_overrides.yaml
+          flutter pub get
+          resolved=$(grep -A7 '^  patrol:$' pubspec.lock | sed -n 's/^    version: "\(.*\)"$/\1/p')
+          echo "Resolved patrol $resolved"
+          if [ "$resolved" != "$PATROL" ]; then
+            echo "::error::Expected patrol $PATROL, but pub resolved $resolved."
+            exit 1
+          fi
+          flutter --version
+      - name: Install patrol_cli ${{ matrix.patrol_cli }}
+        run: |
+          dart pub global activate patrol_cli ${{ matrix.patrol_cli }}
+          echo "${PUB_CACHE:-$HOME/.pub-cache}/bin" >> "$GITHUB_PATH"
+      - name: Generate tests
+        # Not --check: the available steps depend on the resolved patrol
+        # version, so the output may differ from the committed one.
+        working-directory: example
+        run: dart run scenario_patrol generate
+      - name: Analyze the example
+        working-directory: example
+        run: flutter analyze
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.API_LEVEL }}-x86_64
+      - name: Create AVD snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+      - name: Patrol tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: example
+          script: dart run scenario_patrol test --verbose --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+      - name: Summary
+        if: always()
+        run: |
+          echo "| patrol | patrol_cli | Flutter | Platform | Result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| ${{ matrix.patrol }} | ${{ matrix.patrol_cli }} | $(flutter --version | head -1 | cut -d' ' -f2) | Android (API $API_LEVEL) | ${{ job.status }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS · patrol ${{ matrix.patrol }}
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - patrol: 4.10.0
+            patrol_cli: 4.8.0
+          - patrol: 4.12.0
+            patrol_cli: 4.10.0
+          - patrol: 5.0.0-dev.2
+            patrol_cli: 5.0.0-dev.2
+    env:
+      # Keep these in step with the e2e-ios job in ci.yaml.
+      XCODE_VERSION: "26.6"
+      SIMULATOR_DEVICE: iPhone 17
+      SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+      SIMULATOR_OS: "26.5"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+      - name: Boot simulator
+        id: simulator
+        run: |
+          udid=$(xcrun simctl create "Patrol $SIMULATOR_DEVICE" "$SIMULATOR_DEVICE" "$SIMULATOR_RUNTIME")
+          xcrun simctl boot "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Pin patrol ${{ matrix.patrol }}
+        env:
+          PATROL: ${{ matrix.patrol }}
+        run: |
+          printf 'dependency_overrides:\n  patrol: %s\n' "$PATROL" > pubspec_overrides.yaml
+          flutter pub get
+          resolved=$(grep -A7 '^  patrol:$' pubspec.lock | sed -n 's/^    version: "\(.*\)"$/\1/p')
+          echo "Resolved patrol $resolved"
+          if [ "$resolved" != "$PATROL" ]; then
+            echo "::error::Expected patrol $PATROL, but pub resolved $resolved."
+            exit 1
+          fi
+      - name: Install patrol_cli ${{ matrix.patrol_cli }}
+        run: |
+          dart pub global activate patrol_cli ${{ matrix.patrol_cli }}
+          echo "${PUB_CACHE:-$HOME/.pub-cache}/bin" >> "$GITHUB_PATH"
+      - name: Generate tests
+        working-directory: example
+        run: dart run scenario_patrol generate
+      - name: Wait for simulator
+        run: xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}"
+      - name: Patrol tests
+        working-directory: example
+        run: >-
+          dart run scenario_patrol test --verbose
+          --device "${{ steps.simulator.outputs.udid }}"
+          --ios="$SIMULATOR_OS"
+          --dart-define=EMAIL=user@example.com --dart-define=PASSWORD=secret
+      - name: Summary
+        if: always()
+        run: |
+          echo "| patrol | patrol_cli | Flutter | Platform | Result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| ${{ matrix.patrol }} | ${{ matrix.patrol_cli }} | $(flutter --version | head -1 | cut -d' ' -f2) | iOS $SIMULATOR_OS | ${{ job.status }} |" >> "$GITHUB_STEP_SUMMARY"
