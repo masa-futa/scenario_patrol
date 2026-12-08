@@ -5,9 +5,9 @@ name: Patrol compatibility
 # latest version pub resolves; this workflow pins each one.
 #
 # It runs weekly (new Patrol releases show up here), by hand, and on pull
-# requests that can change how generated tests talk to Patrol: the runtime,
-# the emitted code, the Patrol API list, the test command, the example, the
-# dependencies and this file. iOS runs only weekly and by hand, because macOS
+# requests that can change the generated tests or how they run: the runtime,
+# the generator (its library and command), the example, the dependencies and
+# this file. iOS runs only weekly and by hand, because macOS
 # runners are scarce.
 
 on:
@@ -17,10 +17,8 @@ on:
   pull_request:
     paths:
       - packages/scenario_patrol/**
-      - packages/scenario_patrol_generator/lib/src/emitter/**
-      - packages/scenario_patrol_generator/lib/src/steps/**
-      - packages/scenario_patrol_generator/lib/src/resolver/patrol_api.dart
-      - packages/scenario_patrol_generator/lib/src/cli/test_command.dart
+      - packages/scenario_patrol_generator/lib/**
+      - packages/scenario_patrol_generator/bin/**
       - example/**
       - pubspec.yaml
       - packages/*/pubspec.yaml

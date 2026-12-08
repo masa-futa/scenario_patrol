@@ -165,7 +165,7 @@ Failure messages hide the value by leaving out the whole message; rerun with a v
 
 ## Patrol compatibility
 
-scenario_patrol supports patrol `>=4.10.0 <6.0.0` with patrol_cli 4.8.0 or later. The [Patrol compatibility](.github/workflows/patrol-compat.yaml) workflow runs the generated tests of [example/](example/) on each version below, weekly and on pull requests that touch the runtime or the generated code; it resolves the example like a user's app, pins patrol with `dependency_overrides`, and uses the patrol_cli released with it.
+scenario_patrol supports patrol `>=4.10.0 <6.0.0` with patrol_cli 4.8.0 or later. The [Patrol compatibility](.github/workflows/patrol-compat.yaml) workflow runs the generated tests of [example/](example/) on each version below, weekly and on pull requests that touch the runtime or the generator; it resolves the example like a user's app, pins patrol with `dependency_overrides`, and uses the patrol_cli released with it.
 
 | patrol | patrol_cli | Flutter | Android | iOS | Checked |
 | --- | --- | --- | --- | --- | --- |
