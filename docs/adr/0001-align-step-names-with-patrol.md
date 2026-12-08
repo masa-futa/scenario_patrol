@@ -12,7 +12,7 @@ Engineers review the generated Dart and debug failures in it. Non-engineers writ
 ## Decision
 
 - Flutter actions use Patrol's method names as their official names: `tap`, `longPress`, `enterText`, `scrollTo`, `waitUntilVisible`, `waitUntilExists`, `pumpAndSettle`, `pump`
-- Steps that have no Patrol equivalent get our own names and are marked as such in the step catalog: `launch`, `clear`, `swipe`, `pullToRefresh`, `waitGone`
+- Steps that have no Patrol equivalent get our own names and are marked as such in the step catalog: `launch`, `clear`, `swipe`, `pullToRefresh`, `waitGone` (renamed `waitUntilGone` in 1.0, after `waitUntilVisible`; see [#54](https://github.com/masa-futa/scenario_patrol/issues/54))
 - Assertions are not a Patrol concept, so they get our own names: `see`, `notSee`, `seeCount`, `seeText`
 - Each step accepts the named parameters of the Patrol method it maps to, under the same names (`settlePolicy`, `visibleTimeout`, ...)
 - Steps that take arguments always put the element under `target` (`enterText: { target: login_email, text: ... }`)

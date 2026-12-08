@@ -38,10 +38,10 @@ Then run `flutter pub get`. `scenario_patrol` brings in the generator (`scenario
 
 ## Create the starting files
 
-In the root of the Flutter project, run `init` once. The templates and messages are in Japanese by default; for English, add `--locale en`:
+In the root of the Flutter project, run `init` once. The templates and messages are in English by default; for Japanese, add `--locale ja`:
 
 ```bash
-dart run scenario_patrol init --locale en   # English (leave out --locale en for Japanese)
+dart run scenario_patrol init               # English (add --locale ja for Japanese)
 ```
 
 `init` creates these files, and leaves any that already exist alone:
@@ -58,33 +58,19 @@ dart run scenario_patrol init --locale en   # English (leave out --locale en for
 
 ## Write the launch function
 
-Generated tests start the app by calling the launch function in `patrol_test/launch.dart`. Run the same initialization as `main()` (Firebase, dependency injection, ...), then show the app. Pass the app the language from `app.locale` (`ctx.locale`; the app decides how, here through a `locale` parameter that goes to `MaterialApp.locale`), and wrap it with `ctx.wrap` so that presets can inject fakes. Splitting `main()` into initialization and `runApp` lets both call the same code. Replace the template's `throw UnimplementedError(...)`:
+Generated tests start the app by calling the launch function in `patrol_test/launch.dart`. Run the same initialization as `main()` (Firebase, dependency injection, ...), then show the app. Pass the app the language from `app.locale` (`ctx.locale`, a `Locale`; the app decides how, here through a `locale` parameter that goes to `MaterialApp.locale`), and wrap it with `ctx.wrap` so that presets can inject fakes. Splitting `main()` into initialization and `runApp` lets both call the same code. Replace the template's `throw UnimplementedError(...)`:
 
 ```dart
 // patrol_test/launch.dart
-import 'package:flutter/widgets.dart';               // Locale
 import 'package:patrol/patrol.dart';
-import 'package:scenario_patrol/annotations.dart';
-import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 import 'package:my_app/main.dart';                   // bootstrap and MyApp; use your app's package name
 
 @ScenarioLaunch()
 Future<void> launchApp(PatrolIntegrationTester $, LaunchContext ctx) async {
   await bootstrap();                                    // initialization shared with main()
-  final locale = appLocale(ctx.locale);                 // app.locale, such as ja, en_US or zh-Hant-TW
-  await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: locale)));   // ctx.wrap applies the presets
-}
-
-/// `app.locale` (`ja`, `en_US`, `zh-Hant-TW`, ...) as a [Locale], or null when it is not set.
-Locale? appLocale(String? tag) {
-  if (tag == null) return null;
-  final parts = tag.split(RegExp('[-_]'));
-  final subtags = parts.skip(1);
-  return Locale.fromSubtags(
-    languageCode: parts.first,
-    scriptCode: subtags.where((s) => s.length == 4).firstOrNull,  // Hant
-    countryCode: subtags.where((s) => s.length != 4).firstOrNull, // TW, US, 419
-  );
+  // ctx.locale is app.locale (ja, en-US, zh-Hant-TW, ...) as a Locale, or null when it is not set.
+  await $.pumpWidgetAndSettle(ctx.wrap(MyApp(locale: ctx.locale)));   // ctx.wrap applies the presets
 }
 
 // lib/main.dart
