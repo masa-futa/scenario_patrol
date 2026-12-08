@@ -759,6 +759,27 @@ scenarios:
       }
     });
 
+    test('app.locale is written in the usual case of each part', () async {
+      final config = File(p.join(dir.path, 'scenario_patrol.yaml'));
+      for (final (tag, canonical) in [
+        ('ja', 'ja'),
+        ('EN', 'en'),
+        ('en_us', 'en-US'),
+        ('EN-US', 'en-US'),
+        ('zh_hant_tw', 'zh-Hant-TW'),
+        ('ZH-HANT', 'zh-Hant'),
+        ('es-419', 'es-419'),
+      ]) {
+        config.writeAsStringSync(
+          'messages:\n  locale: en\napp:\n  locale: "$tag"\n',
+        );
+        final diags = Diagnostics();
+        final loaded = ScenarioPatrolConfig.load(dir.path, diags);
+        expect(diags.all, isEmpty, reason: tag);
+        expect(loaded.locale, canonical, reason: tag);
+      }
+    });
+
     test('messages are in English unless messages.locale says ja', () async {
       final out = IOSink(_Discard());
       expect(await generator.runCli(['init'], root: dir.path, out: out), 0);

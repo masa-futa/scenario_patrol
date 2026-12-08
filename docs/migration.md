@@ -9,7 +9,7 @@ From 1.0, scenario_patrol follows semantic versioning; [What 1.0 freezes](design
 1. Change the version of `scenario_patrol` in `pubspec.yaml` and run `flutter pub get`. Upgrade `scenario_patrol` only: it depends on `scenario_patrol_generator` of exactly the same version. If `scenario_patrol_generator` is in your `pubspec.yaml` too, remove it, or give it the same version.
 2. Run `dart run scenario_patrol doctor`. It reports a generator of another version, and setup that the new version needs.
 3. Run `dart run scenario_patrol validate` and fix what it reports. Each breaking change below says what validation tells you, when it can tell.
-4. Run `dart run scenario_patrol generate`. If you commit generated tests (`commit.tests: true`), commit what changed: `generate --check` fails until you do (see [Generated code and committed tests](#generated-code-and-committed-tests)).
+4. Run `dart run scenario_patrol generate`. If you commit generated tests (`commit.tests: true`), commit what changed. `generate --check` compares the files on disk with the YAML, so it passes on your machine as soon as you regenerate, but it fails in CI, which checks out what is committed, until you commit the regenerated files (see [Generated code and committed tests](#generated-code-and-committed-tests)).
 5. If you use the skill for AI agents, install it again, so that it describes the version you use: `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios`.
 
 ## 0.4 to 1.0
@@ -26,7 +26,15 @@ From 1.0, scenario_patrol follows semantic versioning; [What 1.0 freezes](design
 - notSee: { target: Error, timeout: 2s }
 ```
 
-A `notSee` that passed before still passes, at once: when nothing is found, it returns without waiting. Only a failing `notSee` takes longer, up to its `timeout`. A `waitGone` (now `waitUntilGone`) right before a `notSee` of the same element is no longer needed.
+A `notSee` that passed before still passes, at once: when nothing is found, it returns without waiting. Only a failing `notSee` takes longer, up to its `timeout`. A `waitGone` (now `waitUntilGone`) right before a `notSee` of the same element is no longer needed. When you remove it, move its `timeout`, if it has one, to the `notSee`, or the `notSee` waits only `existsTimeout`:
+
+```yaml
+# before
+- waitGone: { target: Loading, timeout: 30s }
+- notSee: Loading
+# after
+- notSee: { target: Loading, timeout: 30s }
+```
 
 ### `waitGone` is now `waitUntilGone`
 
@@ -175,4 +183,4 @@ A `see` of typed text does not fail validation; it fails when the test runs, bec
 
 **Concerns** projects with `commit.tests: true`, and anyone who edits generated tests.
 
-Every version can change the generated tests and the runtime helpers they call, together; this is not a breaking change in itself, since generated tests are made again from the YAML. After upgrading, run `generate`. With `commit.tests: true`, `generate --check` fails until the regenerated tests are committed. Do not edit generated tests: the next `generate` replaces them.
+Every version can change the generated tests and the runtime helpers they call, together; this is not a breaking change in itself, since generated tests are made again from the YAML. After upgrading, run `generate`. With `commit.tests: true`, commit the regenerated tests: `generate --check` compares the files on disk with the YAML, so it passes locally once you regenerate, but CI's clean checkout fails it until the regenerated tests are committed. Do not edit generated tests: the next `generate` replaces them.

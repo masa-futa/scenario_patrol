@@ -62,7 +62,7 @@ How generated tests start the app, and in which language.
 | Key | What it is |
 | --- | --- |
 | `launch` | `function` (default) calls the launch function marked `@ScenarioLaunch()`, which runs the app's initialization and shows the app. `widget` shows the widget given in `widget`, imported from `import`, for small apps without initialization. `main` calls the app's `main()` from `import`, for apps whose `main()` cannot be split |
-| `locale` | The app's language during tests, a language tag such as `ja`, `en-US` or `zh-Hant-TW` (`_` works too). The launch function gets it as `ctx.locale`, a Flutter `Locale`. Text selectors depend on it, so set it when scenarios check visible text |
+| `locale` | The app's language during tests, a language tag such as `ja`, `en-US` or `zh-Hant-TW` (`_` works too, and any case: `EN_us` is read as `en-US`). The launch function gets it as `ctx.locale`, a Flutter `Locale`. Text selectors depend on it, so set it when scenarios check visible text |
 | `import`, `widget` | For `launch: widget` (`import` also for `main`) |
 
 Scenario files can pass values to the launch function with their own `app: args:`; see [Start the app differently](writing-scenarios.md#start-the-app-differently).

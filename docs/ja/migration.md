@@ -11,7 +11,7 @@
 1. `pubspec.yaml` の `scenario_patrol` の版を変えて、`flutter pub get` を実行します。上げるのは `scenario_patrol` だけです。`scenario_patrol_generator` は、`scenario_patrol` と同じ版がいっしょに入ります。`pubspec.yaml` に `scenario_patrol_generator` も書いているときは、消すか、同じ版にしてください。
 2. `dart run scenario_patrol doctor` を実行します。ジェネレーターの版のずれや、新しい版で要る設定を知らせます。
 3. `dart run scenario_patrol validate` を実行し、出た問題を直します。下の各節に、検証が何と言うかを書いています。
-4. `dart run scenario_patrol generate` を実行します。生成したテストをコミットしている（`commit.tests: true`）なら、変わったファイルをコミットします。コミットするまで `generate --check` は失敗します（[生成コードとコミットしたテスト](#生成コードとコミットしたテスト)）。
+4. `dart run scenario_patrol generate` を実行します。生成したテストをコミットしている（`commit.tests: true`）なら、変わったファイルをコミットします。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通ります。しかし CI はコミットされた内容を取り出して確かめるので、作り直したファイルをコミットするまで CI では失敗します（[生成コードとコミットしたテスト](#生成コードとコミットしたテスト)）。
 5. AI エージェント向けのスキルを使っているなら、使う版に合わせて入れ直します: `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios`
 
 ## 0.4 から 1.0
@@ -28,7 +28,15 @@
 - notSee: { target: エラー, timeout: 2s }
 ```
 
-これまで通っていた `notSee` は、そのまますぐに通ります。何も見つからなければ待たずに終わるからです。時間が延びるのは、失敗する `notSee` が `timeout` まで待つときだけです。同じ要素の `notSee` の直前に置いていた `waitGone`（今の `waitUntilGone`）は、もう要りません。
+これまで通っていた `notSee` は、そのまますぐに通ります。何も見つからなければ待たずに終わるからです。時間が延びるのは、失敗する `notSee` が `timeout` まで待つときだけです。同じ要素の `notSee` の直前に置いていた `waitGone`（今の `waitUntilGone`）は、もう要りません。消すときは、`waitGone` に `timeout` を書いていたら `notSee` に移してください。移さないと、`notSee` は `existsTimeout` までしか待ちません。
+
+```yaml
+# 前
+- waitGone: { target: 読み込み中, timeout: 30s }
+- notSee: 読み込み中
+# 後
+- notSee: { target: 読み込み中, timeout: 30s }
+```
 
 ### `waitGone` が `waitUntilGone` になった
 
@@ -160,4 +168,4 @@ import 'package:scenario_patrol/scenario_patrol.dart';
 
 **関係する人**: `commit.tests: true` のプロジェクト、生成したテストを手で直している人。
 
-生成するテストと、それが呼ぶランタイムの関数は、どの版でもいっしょに変わることがあります。生成したテストは YAML から作り直すものなので、これ自体は破壊的な変更ではありません。版を上げたら `generate` を実行してください。`commit.tests: true` なら、作り直したテストをコミットするまで `generate --check` が失敗します。生成したテストは手で直さないでください。次の `generate` で置き換わります。
+生成するテストと、それが呼ぶランタイムの関数は、どの版でもいっしょに変わることがあります。生成したテストは YAML から作り直すものなので、これ自体は破壊的な変更ではありません。版を上げたら `generate` を実行してください。`commit.tests: true` なら、作り直したテストをコミットしてください。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通りますが、CI はコミットされた内容を取り出すので、コミットするまで CI で失敗します。生成したテストは手で直さないでください。次の `generate` で置き換わります。

@@ -98,12 +98,18 @@ class PresetContext {
 /// The [Locale] of a language tag such as `ja`, `en-US`, `zh-Hant-TW` or
 /// `en_US`: a language, then optionally a script (four letters) and a region
 /// (two letters or three digits).
+///
+/// The case of each part is normalized (language lowercase, script title
+/// case, region uppercase), since [Locale] compares its codes as written.
 Locale _localeFromTag(String tag) {
   final parts = tag.split(RegExp('[-_]'));
   final subtags = parts.skip(1);
+  final script = subtags.where((s) => s.length == 4).firstOrNull;
   return Locale.fromSubtags(
-    languageCode: parts.first,
-    scriptCode: subtags.where((s) => s.length == 4).firstOrNull,
-    countryCode: subtags.where((s) => s.length != 4).firstOrNull,
+    languageCode: parts.first.toLowerCase(),
+    scriptCode: script == null
+        ? null
+        : script[0].toUpperCase() + script.substring(1).toLowerCase(),
+    countryCode: subtags.where((s) => s.length != 4).firstOrNull?.toUpperCase(),
   );
 }

@@ -31,6 +31,17 @@ void main() {
       ),
     );
     expect(LaunchContext(locale: 'es-419').locale, const Locale('es', '419'));
+    // The case is normalized, so EN and en are the same Locale.
+    expect(LaunchContext(locale: 'EN').locale, const Locale('en'));
+    expect(LaunchContext(locale: 'en-us').locale, const Locale('en', 'US'));
+    expect(
+      LaunchContext(locale: 'ZH_hant_tw').locale,
+      const Locale.fromSubtags(
+        languageCode: 'zh',
+        scriptCode: 'Hant',
+        countryCode: 'TW',
+      ),
+    );
   });
 
   test('presets see the scenario\'s launch arguments', () {
