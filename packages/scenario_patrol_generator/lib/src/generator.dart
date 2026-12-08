@@ -333,10 +333,10 @@ FlowLibrary _loadFlows(
   return FlowLibrary.load(config, diags, msg);
 }
 
-/// Scenario files: YAML files under `paths.scenarios`, except flow files
-/// when `paths.flows` is inside it. (When `paths.scenarios` is inside
-/// `paths.flows` instead, the flows leave the scenarios out; see
-/// flowFiles.)
+/// Scenario files: YAML files under `paths.scenarios`, relative to the root
+/// and sorted, except flow files when `paths.flows` is inside it. (When
+/// `paths.scenarios` is inside `paths.flows` instead, the flows leave the
+/// scenarios out; see flowFiles.)
 List<String> scenarioFiles(ScenarioPatrolConfig config) {
   final dir = Directory(config.abs(config.scenarios));
   if (!dir.existsSync()) return const [];
