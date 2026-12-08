@@ -9,7 +9,7 @@ From 1.0, scenario_patrol follows semantic versioning; [What 1.0 freezes](design
 1. Change the version of `scenario_patrol` in `pubspec.yaml` and run `flutter pub get`. Upgrade `scenario_patrol` only: it depends on `scenario_patrol_generator` of exactly the same version. If `scenario_patrol_generator` is in your `pubspec.yaml` too, remove it, or give it the same version.
 2. Run `dart run scenario_patrol doctor`. It reports a generator of another version, and setup that the new version needs.
 3. Run `dart run scenario_patrol validate` and fix what it reports. Each breaking change below says what validation tells you, when it can tell.
-4. Run `dart run scenario_patrol generate`. If you commit generated tests (`commit.tests: true`), commit what changed. `generate --check` compares the files on disk with the YAML, so it passes on your machine as soon as you regenerate, but it fails in CI, which checks out what is committed, until you commit the regenerated files (see [Generated code and committed tests](#generated-code-and-committed-tests)).
+4. Run `dart run scenario_patrol generate` and commit the generated files it changed: the identifier constants (`lib/test_ids.g.dart`), which are committed by default (`commit.ids: true`) and whose header names the version, and the generated tests if you commit them (`commit.tests: true`). `generate --check` compares the files on disk with the YAML, so it passes on your machine as soon as you regenerate, but it fails in CI, which checks out what is committed, until you commit the regenerated files (see [Generated code and committed tests](#generated-code-and-committed-tests)).
 5. If you use the skill for AI agents, install it again, so that it describes the version you use: `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios`.
 
 ## 0.4 to 1.0
@@ -26,7 +26,7 @@ From 1.0, scenario_patrol follows semantic versioning; [What 1.0 freezes](design
 - notSee: { target: Error, timeout: 2s }
 ```
 
-A `notSee` that passed before still passes, at once: when nothing is found, it returns without waiting. Only a failing `notSee` takes longer, up to its `timeout`. A `waitGone` (now `waitUntilGone`) right before a `notSee` of the same element is no longer needed. When you remove it, move its `timeout`, if it has one, to the `notSee`, or the `notSee` waits only `existsTimeout`:
+A `notSee` that passed before still passes, at once: when nothing is found, it returns without waiting. One that failed because the element was still there now waits for it to go, and passes if it goes within `timeout`: an element that disappears after 2 seconds used to fail `notSee` at once, and now passes it. Only an element that stays makes `notSee` fail, after `timeout`. A `waitGone` (now `waitUntilGone`) right before a `notSee` of the same element is no longer needed. When you remove it, move its `timeout`, if it has one, to the `notSee`, or the `notSee` waits only `existsTimeout`:
 
 ```yaml
 # before
@@ -59,6 +59,8 @@ e2e/scenarios/checkout.yaml:15:9 error
 # after
 - waitUntilGone: Loading
 ```
+
+Validation reports `waitGone` in scenarios and in flows that a scenario includes. A flow that no scenario includes is not checked (validation only warns that its steps are unchecked), so search your flow folder for `waitGone` as well.
 
 `waitUntilGone` is for engineers, like `waitUntilVisible`. To check that something has gone, write `notSee`, which now waits too.
 
@@ -181,6 +183,6 @@ A `see` of typed text does not fail validation; it fails when the test runs, bec
 
 ## Generated code and committed tests
 
-**Concerns** projects with `commit.tests: true`, and anyone who edits generated tests.
+**Concerns** projects that commit generated files: the identifier constants by default (`commit.ids: true`), the generated tests with `commit.tests: true`. Also anyone who edits generated tests.
 
-Every version can change the generated tests and the runtime helpers they call, together; this is not a breaking change in itself, since generated tests are made again from the YAML. After upgrading, run `generate`. With `commit.tests: true`, commit the regenerated tests: `generate --check` compares the files on disk with the YAML, so it passes locally once you regenerate, but CI's clean checkout fails it until the regenerated tests are committed. Do not edit generated tests: the next `generate` replaces them.
+Every version can change the generated tests and the runtime helpers they call, together; this is not a breaking change in itself, since generated files are made again from the YAML. Every generated file's header names the generator version, so an upgrade changes `lib/test_ids.g.dart` too, even when the catalog did not change. After upgrading, run `generate` and commit what it changed: `lib/test_ids.g.dart`, and the generated tests with `commit.tests: true`. `generate --check` compares the files on disk with the YAML, so it passes locally once you regenerate, but CI's clean checkout fails it until the regenerated files are committed. Do not edit generated tests: the next `generate` replaces them.

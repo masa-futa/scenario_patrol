@@ -16,13 +16,13 @@
 
 - `waitGone` is renamed `waitUntilGone`, with the same arguments. It is a wait for engineers, next to `waitUntilVisible` and `waitUntilExists`
 - `notSee` waits until the element is gone, then asserts, failing after `timeout` (`existsTimeout` by default). It passes at once when nothing is found. `see` / `waitUntilVisible` and `notSee` / `waitUntilGone` are then the same pair: a check that waits, and a wait for engineers
-- Validation answers `waitGone` with an error that names `waitUntilGone`, instead of the usual close-name suggestion, which does not reach it
+- Validation answers `waitGone` with an error that names `waitUntilGone`, instead of the usual close-name suggestion, which does not reach it. Like every step, it is checked in scenarios and in the flows they include: a flow that no scenario includes is not resolved, and validation only warns that its steps are unchecked
 - The rest of ADR 0001 stands: `waitUntilGone` is still our own name, since Patrol has no such method; it follows the shape of Patrol's names
 
 ## Consequences
 
-- Scenarios and flows that use `waitGone` fail validation until it is renamed; [Upgrading](../migration.md) says how
-- A `notSee` that passed still passes. A failing one takes up to its `timeout` to fail
+- Scenarios, and flows that a scenario includes, that use `waitGone` fail validation until it is renamed; a `waitGone` in a flow nothing includes is found only once a scenario includes it. [Upgrading](../migration.md) says how
+- A `notSee` that passed still passes. One that failed because the element was still there now passes if the element goes within `timeout` (one that disappears after 2 seconds used to fail at once); only an element that stays makes it fail, after `timeout`
 - A `waitGone` right before a `notSee` of the same element is no longer needed; its `timeout`, if any, moves to the `notSee`
 
 ## Alternatives considered

@@ -11,7 +11,7 @@
 1. `pubspec.yaml` の `scenario_patrol` の版を変えて、`flutter pub get` を実行します。上げるのは `scenario_patrol` だけです。`scenario_patrol_generator` は、`scenario_patrol` と同じ版がいっしょに入ります。`pubspec.yaml` に `scenario_patrol_generator` も書いているときは、消すか、同じ版にしてください。
 2. `dart run scenario_patrol doctor` を実行します。ジェネレーターの版のずれや、新しい版で要る設定を知らせます。
 3. `dart run scenario_patrol validate` を実行し、出た問題を直します。下の各節に、検証が何と言うかを書いています。
-4. `dart run scenario_patrol generate` を実行します。生成したテストをコミットしている（`commit.tests: true`）なら、変わったファイルをコミットします。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通ります。しかし CI はコミットされた内容を取り出して確かめるので、作り直したファイルをコミットするまで CI では失敗します（[生成コードとコミットしたテスト](#生成コードとコミットしたテスト)）。
+4. `dart run scenario_patrol generate` を実行し、変わった生成ファイルをコミットします。識別子の定数（`lib/test_ids.g.dart`）は既定でコミットするファイル（`commit.ids: true`）で、先頭に版が書かれているので版を上げると変わります。生成したテストをコミットしている（`commit.tests: true`）なら、テストもコミットします。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通ります。しかし CI はコミットされた内容を取り出して確かめるので、作り直したファイルをコミットするまで CI では失敗します（[生成コードとコミットしたテスト](#生成コードとコミットしたテスト)）。
 5. AI エージェント向けのスキルを使っているなら、使う版に合わせて入れ直します: `dart run skills@ get scenario_patrol --skill scenario-patrol-write-scenarios`
 
 ## 0.4 から 1.0
@@ -28,7 +28,7 @@
 - notSee: { target: エラー, timeout: 2s }
 ```
 
-これまで通っていた `notSee` は、そのまますぐに通ります。何も見つからなければ待たずに終わるからです。時間が延びるのは、失敗する `notSee` が `timeout` まで待つときだけです。同じ要素の `notSee` の直前に置いていた `waitGone`（今の `waitUntilGone`）は、もう要りません。消すときは、`waitGone` に `timeout` を書いていたら `notSee` に移してください。移さないと、`notSee` は `existsTimeout` までしか待ちません。
+これまで通っていた `notSee` は、そのまますぐに通ります。何も見つからなければ待たずに終わるからです。要素がまだあって失敗していた `notSee` は、消えるのを待つようになり、`timeout` までに消えれば通ります。たとえば 2 秒後に消える要素では、これまでの `notSee` はすぐに失敗していましたが、今は待ってから通ります。失敗するのは、`timeout` を過ぎても要素が残っているときだけです。同じ要素の `notSee` の直前に置いていた `waitGone`（今の `waitUntilGone`）は、もう要りません。消すときは、`waitGone` に `timeout` を書いていたら `notSee` に移してください。移さないと、`notSee` は `existsTimeout` までしか待ちません。
 
 ```yaml
 # 前
@@ -57,6 +57,8 @@ e2e/scenarios/checkout.yaml:15:9 error
 # 後
 - waitUntilGone: 読み込み中
 ```
+
+検証が `waitGone` を知らせるのは、シナリオと、シナリオから include されているフローです。どのシナリオからも include されていないフローは確かめられません（ステップを確かめていないという警告だけが出ます）。フローのフォルダーでも `waitGone` を探してください。
 
 `waitUntilGone` は、`waitUntilVisible` と同じくエンジニア向けのステップです。何かが消えたことを確かめるときは、待つようになった `notSee` を使ってください。
 
@@ -166,6 +168,6 @@ import 'package:scenario_patrol/scenario_patrol.dart';
 
 ## 生成コードとコミットしたテスト
 
-**関係する人**: `commit.tests: true` のプロジェクト、生成したテストを手で直している人。
+**関係する人**: 生成したファイルをコミットしているプロジェクト（識別子の定数は既定でコミットする `commit.ids: true`、テストは `commit.tests: true` のとき）、生成したテストを手で直している人。
 
-生成するテストと、それが呼ぶランタイムの関数は、どの版でもいっしょに変わることがあります。生成したテストは YAML から作り直すものなので、これ自体は破壊的な変更ではありません。版を上げたら `generate` を実行してください。`commit.tests: true` なら、作り直したテストをコミットしてください。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通りますが、CI はコミットされた内容を取り出すので、コミットするまで CI で失敗します。生成したテストは手で直さないでください。次の `generate` で置き換わります。
+生成するテストと、それが呼ぶランタイムの関数は、どの版でもいっしょに変わることがあります。生成したファイルは YAML から作り直すものなので、これ自体は破壊的な変更ではありません。生成したファイルの先頭にはジェネレーターの版が書かれているので、カタログを変えていなくても、版を上げると `lib/test_ids.g.dart` も変わります。版を上げたら `generate` を実行し、変わったファイル（`lib/test_ids.g.dart` と、`commit.tests: true` ならテスト）をコミットしてください。`generate --check` はディスク上のファイルと YAML を比べるので、作り直せば手元では通りますが、CI はコミットされた内容を取り出すので、コミットするまで CI で失敗します。生成したテストは手で直さないでください。次の `generate` で置き換わります。

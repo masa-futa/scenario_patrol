@@ -1119,8 +1119,8 @@ Additions are minor versions: a new step, key, option, enum value or JSON key. U
 
 Before freezing, 1.0 makes five breaking changes, each with its migration in [Upgrading](migration.md):
 
-- **`notSee` waits** until the element is gone, like `see` waits until it appears. A check that passed still passes at once; one that fails now fails after `timeout`. Writers no longer need to know that an element that goes away after loading or saving needs another step
-- **`waitGone` is `waitUntilGone`**, after Patrol's `waitUntilVisible` and `waitUntilExists` and the runtime helper that was already called `waitUntilGone`. Validation answers `waitGone` with the new name, so the rename cannot go unnoticed
+- **`notSee` waits** until the element is gone, like `see` waits until it appears. A check that passed still passes at once; one that failed because the element was still there now passes if it goes within `timeout`, and fails after `timeout` if it stays. Writers no longer need to know that an element that goes away after loading or saving needs another step
+- **`waitGone` is `waitUntilGone`**, after Patrol's `waitUntilVisible` and `waitUntilExists` and the runtime helper that was already called `waitUntilGone`. Validation answers `waitGone` with the new name in scenarios and the flows they include (a flow that no scenario includes is not checked, as before)
 - **Messages are in English by default** (`messages.locale`, `init --locale`). The README, `--help` and the documentation site are in English, and `init` writes `messages.locale` either way, so only projects without the key change; `messages.locale: ja` keeps Japanese
 - **`ctx.locale` is a `Locale`**, read from the language tag in `app.locale`, instead of the text every launch function had to parse
 - **The Dart API is split** into `scenario_patrol.dart` for code people write and `runtime.dart` for generated code, and the runtime no longer exports helpers that generated code does not call (`sendBack`, `textOf`, `enabledStateOf`, `currentScenarioPlatform`, `hasPermissionDialogs`)
