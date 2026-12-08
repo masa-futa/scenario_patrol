@@ -6,15 +6,16 @@ import '../model/selector.dart';
 import '../model/values.dart';
 import 'step_definition.dart';
 
-/// `waitGone: T`: waits until the element is gone, through the
-/// `waitUntilGone` runtime helper. Our own name.
-class WaitGoneDefinition extends StepDefinition {
-  const WaitGoneDefinition();
+/// `waitUntilGone: T`: waits until the element is gone, through the
+/// `waitUntilGone` runtime helper. Our own name, after Patrol's
+/// `waitUntilVisible` and `waitUntilExists` (`waitGone` before 1.0).
+class WaitUntilGoneDefinition extends StepDefinition {
+  const WaitUntilGoneDefinition();
 
   @override
-  String get name => 'waitGone';
+  String get name => 'waitUntilGone';
   @override
-  String get example => 'waitGone: Loading';
+  String get example => 'waitUntilGone: Loading';
 
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) {
@@ -22,12 +23,12 @@ class WaitGoneDefinition extends StepDefinition {
     if (target == null) return null;
     final args = ctx.patrolParams(target.$2);
     if (args == null) return null;
-    return WaitGoneStep(target.$1, args);
+    return WaitUntilGoneStep(target.$1, args);
   }
 }
 
-class WaitGoneStep extends ResolvedStep {
-  WaitGoneStep(this.target, this.args);
+class WaitUntilGoneStep extends ResolvedStep {
+  WaitUntilGoneStep(this.target, this.args);
   final FlutterSelector target;
   final Map<String, DartValue> args;
 

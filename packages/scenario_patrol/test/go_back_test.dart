@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_finders/patrol_finders.dart';
 import 'package:scenario_patrol/runtime.dart';
+import 'package:scenario_patrol/src/steps.dart' show sendBack;
 
 /// A first screen whose button opens [next].
 Widget _app(Widget next) => MaterialApp(

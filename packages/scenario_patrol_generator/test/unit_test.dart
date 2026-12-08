@@ -4,7 +4,11 @@ import 'dart:io';
 
 import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
-import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
+import 'package:scenario_patrol_generator/scenario_patrol_generator.dart'
+    hide runPipeline, runCli;
+import 'package:scenario_patrol_generator/scenario_patrol_generator.dart'
+    as generator
+    show runPipeline, runCli;
 import 'package:scenario_patrol_generator/src/cli/output.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
 import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
@@ -696,7 +700,7 @@ scenarios:
     test('init --locale en sets up an English project', () async {
       final out = IOSink(_Discard());
       expect(
-        await runCli(
+        await generator.runCli(
           ['init', '--locale', 'en'],
           root: dir.path,
           out: out,
@@ -708,7 +712,7 @@ scenarios:
         File(p.join(dir.path, 'scenario_patrol.yaml')).readAsStringSync(),
         contains('locale: en'),
       );
-      final result = runPipeline(dir.path);
+      final result = generator.runPipeline(dir.path);
       expect(
         result.ok,
         isTrue,
@@ -722,10 +726,54 @@ scenarios:
       File(
         p.join(dir.path, 'scenario_patrol.yaml'),
       ).writeAsStringSync('messages:\n  locale: en\npath: {}\n');
-      final broken = runPipeline(dir.path);
+      final broken = generator.runPipeline(dir.path);
       expect(
         broken.diags.all.first.message,
         contains('has no key named "path"'),
+      );
+    });
+
+    test('app.locale must be a language tag', () async {
+      final out = IOSink(_Discard());
+      await generator.runCli(['init'], root: dir.path, out: out);
+      final config = File(p.join(dir.path, 'scenario_patrol.yaml'));
+      for (final (tag, ok) in [
+        ('ja', true),
+        ('en-US', true),
+        ('en_US', true),
+        ('zh-Hant-TW', true),
+        ('es-419', true),
+        ('Japanese', false),
+        ('en-', false),
+        ('ja JP', false),
+      ]) {
+        config.writeAsStringSync(
+          'messages:\n  locale: en\napp:\n  locale: "$tag"\n',
+        );
+        final diags = generator
+            .runPipeline(dir.path)
+            .diags
+            .all
+            .where((d) => d.message.contains('app.locale'));
+        expect(diags, ok ? isEmpty : hasLength(1), reason: tag);
+      }
+    });
+
+    test('messages are in English unless messages.locale says ja', () async {
+      final out = IOSink(_Discard());
+      expect(await generator.runCli(['init'], root: dir.path, out: out), 0);
+      final config = File(p.join(dir.path, 'scenario_patrol.yaml'));
+      expect(config.readAsStringSync(), contains('locale: en'));
+
+      config.writeAsStringSync('path: {}\n');
+      expect(
+        generator.runPipeline(dir.path).diags.all.first.message,
+        contains('has no key named "path"'),
+      );
+      config.writeAsStringSync('messages:\n  locale: ja\npath: {}\n');
+      expect(
+        generator.runPipeline(dir.path).diags.all.first.message,
+        contains('"path" というキーはありません'),
       );
     });
 
@@ -3618,7 +3666,12 @@ scenarios:
       final out = _Collect();
       final outSink = IOSink(out);
       expect(
-        await runCli(['init'], root: dir.path, out: outSink, err: sink),
+        await runCli(
+          ['init', '--locale', 'ja'],
+          root: dir.path,
+          out: outSink,
+          err: sink,
+        ),
         0,
       );
       await sink.flush();
@@ -3673,3 +3726,31 @@ class _Discard implements StreamConsumer<List<int>> {
   @override
   Future<void> close() async {}
 }
+
+/// [generator.runPipeline] with Japanese messages: these tests compare
+/// messages with `ja`, written when Japanese was the default.
+GenerationResult runPipeline(
+  String root, {
+  String? messagesLocale = 'ja',
+  bool partial = false,
+}) => generator.runPipeline(
+  root,
+  messagesLocale: messagesLocale,
+  partial: partial,
+);
+
+/// [generator.runCli] with Japanese messages, like [runPipeline]. `init`
+/// takes its language from `--locale` instead.
+Future<int> runCli(
+  List<String> args, {
+  String? root,
+  IOSink? out,
+  IOSink? err,
+  String? messagesLocale = 'ja',
+}) => generator.runCli(
+  args,
+  root: root,
+  out: out,
+  err: err,
+  messagesLocale: messagesLocale,
+);

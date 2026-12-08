@@ -152,7 +152,7 @@ scenarios:
         isTrue,
       );
       expect(file('lib/test_ids.g.dart').existsSync(), isTrue);
-      expect(out.text, contains('実行: patrol test --target'));
+      expect(out.text, contains('Running: patrol test --target'));
     });
 
     test('runs the tests of the files and folders given', () async {

@@ -172,13 +172,14 @@ class SchemaBuilder {
       },
       required: const ['direction'],
     ),
-    'pullToRefresh' || 'notSee' => ref('target'),
+    'pullToRefresh' => ref('target'),
     'see' ||
+    'notSee' ||
     'seeEnabled' ||
     'seeDisabled' ||
     'waitUntilVisible' ||
     'waitUntilExists' ||
-    'waitGone' => targetWith(patrolParams(const ['timeout'])),
+    'waitUntilGone' => targetWith(patrolParams(const ['timeout'])),
     'seeCount' => targetWith(
       {
         'count': {'type': 'integer', 'minimum': 0},

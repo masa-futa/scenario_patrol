@@ -14,7 +14,7 @@ dev_dependencies:
 ```
 
 ```bash
-dart run scenario_patrol init --locale en
+dart run scenario_patrol init
 ```
 
 `init` writes `scenario_patrol.yaml`, a sample scenario, a launch function template and VS Code settings for completion.
@@ -86,7 +86,7 @@ scenarios:
 ```dart
 // patrol_test/steps/auth_steps.dart
 import 'package:patrol/patrol.dart';
-import 'package:scenario_patrol/annotations.dart';
+import 'package:scenario_patrol/scenario_patrol.dart';
 import 'package:my_app/test_ids.g.dart';
 
 @ScenarioStep('log_in', description: 'Logs in from the login screen')

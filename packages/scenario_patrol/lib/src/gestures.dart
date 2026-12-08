@@ -36,9 +36,10 @@ Future<void> pullToRefreshOn(PatrolFinder finder) async {
 }
 
 /// Pumps until [finder] finds nothing, failing after [timeout]
-/// (`PatrolTesterConfig.existsTimeout` by default).
+/// (`PatrolTesterConfig.existsTimeout` by default). Returns at once, without
+/// pumping, when it finds nothing already.
 ///
-/// Generated for the `waitGone` step.
+/// Generated for the `waitUntilGone` step.
 Future<void> waitUntilGone(PatrolFinder finder, {Duration? timeout}) async {
   final $ = finder.tester;
   final limit = timeout ?? $.config.existsTimeout;

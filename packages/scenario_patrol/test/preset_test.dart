@@ -6,7 +6,7 @@ void main() {
   test('presets wrap the app through the launch context, in order', () {
     final launch = LaunchContext(locale: 'ja');
     final preset = PresetContext(launch);
-    expect(preset.locale, 'ja');
+    expect(preset.locale, const Locale('ja'));
     preset
       ..wrapApp((app) => KeyedSubtree(key: const Key('first'), child: app))
       ..wrapApp((app) => KeyedSubtree(key: const Key('second'), child: app));
@@ -15,6 +15,22 @@ void main() {
     expect(wrapped.key, const Key('second'));
     expect((wrapped.child as KeyedSubtree).key, const Key('first'));
     launch.expectWrapped();
+  });
+
+  test('the locale is read from the language tag of app.locale', () {
+    expect(LaunchContext().locale, isNull);
+    expect(LaunchContext(locale: 'ja').locale, const Locale('ja'));
+    expect(LaunchContext(locale: 'en-US').locale, const Locale('en', 'US'));
+    expect(LaunchContext(locale: 'en_US').locale, const Locale('en', 'US'));
+    expect(
+      LaunchContext(locale: 'zh-Hant-TW').locale,
+      const Locale.fromSubtags(
+        languageCode: 'zh',
+        scriptCode: 'Hant',
+        countryCode: 'TW',
+      ),
+    );
+    expect(LaunchContext(locale: 'es-419').locale, const Locale('es', '419'));
   });
 
   test('presets see the scenario\'s launch arguments', () {

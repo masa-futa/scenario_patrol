@@ -43,6 +43,8 @@ abstract class Messages {
   String get stepShape;
   String get stepShapeHint;
   String unknownStep(String name);
+  String renamedStep(String name, String renamed);
+  String get renamedStepHint;
   String plannedStep(String name, String stage);
   String stepNeedsValue(String step, String example);
   String stepTakesNoValue(String step);
@@ -204,6 +206,8 @@ abstract class Messages {
   String configMissing(String path);
   String get configMissingHint;
   String widgetLaunchNeeds(String key);
+  String invalidAppLocale(String value);
+  String get invalidAppLocaleHint;
 
   // Dart discovery
   String dartParseError(String detail);
@@ -503,6 +507,12 @@ class JaMessages implements Messages {
   @override
   String unknownStep(String name) => '"$name" というステップはありません。';
   @override
+  String renamedStep(String name, String renamed) =>
+      '"$name" は 1.0 で "$renamed" に名前が変わりました。"$renamed" と書いてください。引数は同じです。';
+  @override
+  String get renamedStepHint =>
+      'ドキュメントの「Upgrading」（移行ガイド）を見てください: https://masa-futa.github.io/scenario_patrol/ja/migration';
+  @override
   String plannedStep(String name, String stage) =>
       '"$name" は $stage で対応予定のステップで、このバージョンではまだ使えません。';
   @override
@@ -605,14 +615,14 @@ class JaMessages implements Messages {
     'swipe': '要素の上でスワイプする。direction は指を動かす向き（up / down / left / right）',
     'pullToRefresh': 'リストを下に引っ張って更新する',
     'see': '要素が表示されていることを確かめる（表示されるまで待つ）',
-    'notSee': '要素がないことを確かめる（待たない）',
+    'notSee': '要素がないことを確かめる（消えるまで待つ）',
     'seeCount': '要素がちょうど count 個あることを確かめる（待たない）',
     'seeText': '要素に表示されている文字が text と一致することを確かめる',
     'seeEnabled': 'ボタンや入力欄が押せる・使える状態であることを確かめる（その状態になるまで待つ）',
     'seeDisabled': 'ボタンや入力欄が押せない（グレーアウトした）状態であることを確かめる（その状態になるまで待つ）',
     'waitUntilVisible': '要素が表示されるまで待つ（エンジニア向け。ふだんは see を使う）',
     'waitUntilExists': '要素が画面外も含めて存在するまで待つ（エンジニア向け）',
-    'waitGone': '要素が消えるまで待つ（読み込み中の表示など）',
+    'waitUntilGone': '要素が消えるまで待つ（エンジニア向け。ふだんは notSee を使う）',
     'goBack': '前の画面に戻る（iOS・Android。OS の戻る操作と同じく、ダイアログも閉じる）',
     'pumpAndSettle': '画面の動きが落ち着くまで待つ（エンジニア向け）',
     'pump': '決まった時間だけ進める。終わらないアニメーション向け（エンジニア向け）',
@@ -883,6 +893,12 @@ class JaMessages implements Messages {
   String configMissing(String path) => '設定ファイル $path がありません。';
   @override
   String get configMissingHint => 'dart run scenario_patrol init で作成できます。';
+  @override
+  String invalidAppLocale(String value) =>
+      'app.locale の "$value" は言語タグとして読めません。';
+  @override
+  String get invalidAppLocaleHint =>
+      '言語、必要なら文字（4 文字）と地域（2 文字か 3 桁）を - か _ でつないで書きます（ja、en-US、zh-Hant-TW、es-419）。起動関数には Locale として渡ります。';
   @override
   String widgetLaunchNeeds(String key) =>
       'app.launch が widget / main のときは app.$key が必要です。';

@@ -179,7 +179,7 @@ scenarios:
     );
     final step = (defs['step']! as Map)['else'] as Map;
     final valued = step['properties'] as Map;
-    expect((valued['tap'] as Map)['description'], contains('タップ'));
+    expect((valued['tap'] as Map)['description'], contains('Tap an element'));
   });
 
   test('steps lists built-in, custom and platform steps', () async {

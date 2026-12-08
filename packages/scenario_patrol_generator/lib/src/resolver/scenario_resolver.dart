@@ -796,8 +796,16 @@ class ScenarioResolver {
     final definition = builtInSteps[name];
     if (definition == null) {
       final stage = plannedSteps[name];
+      final renamed = renamedSteps[name];
       if (stage != null) {
         ctx.diags.error(msg.plannedStep(name, stage), span: spanOf(nameNode));
+      } else if (renamed != null) {
+        ctx.diags.error(
+          msg.renamedStep(name, renamed),
+          span: spanOf(nameNode),
+          hint: msg.renamedStepHint,
+          suggestions: [renamed],
+        );
       } else {
         ctx.diags.error(
           msg.unknownStep(name),
