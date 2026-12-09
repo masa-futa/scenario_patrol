@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
@@ -173,10 +174,14 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
       unreadable[relative] = e.osError?.message ?? e.message;
       continue;
     }
-    if (content.startsWith(generatedMarker)) continue;
     // A file with syntax errors still gives what could be read of it.
     final parsed = parseString(content: content, throwIfDiagnostics: false);
     program.add(relative, parsed.unit, SourceFile.fromString(content));
+    // Files scenario_patrol wrote are not searched for keys, but give
+    // names to the files that import them.
+    if (content.startsWith(generatedMarker)) {
+      program.files[relative]!.generated = true;
+    }
     // What the parser could not read may hold calls and assignments.
     if (parsed.errors.isNotEmpty) program.files[relative]!.broken = true;
   }
@@ -184,6 +189,7 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
   final constants = <String, List<KeySite>>{};
   final keys = <KeyUse>[];
   for (final file in program.files.values) {
+    if (file.generated) continue;
     file.unit.accept(_KeyFinder(file, program, byConstant, constants, keys));
     keys.addAll(_shorthandKeys(file));
   }
@@ -274,11 +280,15 @@ typedef _Decl = ({
 const _Decl _unknown = (value: null, notString: false, mutable: null);
 
 /// An import or export of a file: its prefix, the file (null for one that
-/// was not read), and whether it shows a name.
+/// was not read), whether it shows a name, and whether it is one of Dart's
+/// or Flutter's own libraries (`dart:`, `package:flutter/`), whose names
+/// are the types [_notStrings] lists, and which cannot give a name a file
+/// read also gives: two imports of one name are a compile error.
 typedef _Import = ({
   String? prefix,
   String? path,
   bool Function(String name) shows,
+  bool known,
 });
 
 /// A name declared around a use: what it can hold, worked out only when
@@ -304,8 +314,16 @@ class _File {
   /// Whether it has syntax errors: the parser may have left out part of it.
   var broken = false;
 
+  /// Whether scenario_patrol wrote it (the identifier constants, generated
+  /// tests).
+  var generated = false;
+
   /// What the types it declares are, by name, for [_Program.maybeString].
   final typeDecls = <String, _TypeDecl>{};
+
+  /// Every top-level name it declares: types, functions, getters, setters,
+  /// variables and extensions.
+  final topNames = <String>{};
 }
 
 /// A type a file declares: a class, mixin or enum (never a string), an
@@ -346,6 +364,18 @@ class _Program {
     unit.accept(_Declarations(path, file.decls));
     unit.accept(_TypeParameters(typeParameters));
     for (final member in unit.declarations) {
+      switch (member) {
+        case FunctionDeclaration():
+          file.topNames.add(member.name.lexeme);
+        case TopLevelVariableDeclaration():
+          for (final v in member.variables.variables) {
+            file.topNames.add(v.name.lexeme);
+          }
+        case ExtensionDeclaration(:final name?):
+          file.topNames.add(name.lexeme);
+        default:
+          if (_typeName(member) case final name?) file.topNames.add(name);
+      }
       if (_typeName(member) case final name?) {
         file.typeDecls[name] = switch (member) {
           GenericTypeAlias() => (notString: false, target: member.type),
@@ -436,10 +466,10 @@ class _Program {
       return false;
     }
     final decls = _typeDecls(name, prefix, at);
-    if (decls == null) return false;
-    // `alias.Object` with a prefix of a library not read may be any type,
-    // `String` too: it is not Dart's own `Object`. Only `?` settles it.
-    if (decls.isEmpty && prefix != null) return nullable;
+    // A name something not read may give (`alias.Object` with a prefix of
+    // a library not read) may be any type, `String` too; only `?` settles
+    // it, as `ValueKey<X?>` is never `ValueKey<String>`.
+    if (decls == null || decls.isEmpty && prefix != null) return nullable;
     if (decls.isNotEmpty) {
       return depth <= 8 &&
           decls.every(
@@ -506,9 +536,8 @@ class _Program {
 
   /// The files [d] may import or export, with its prefix. A conditional
   /// import or export (`import 'a.dart' if (dart.library.io) 'b.dart'`)
-  /// may be any of its files: one that was not read is a null path, whose
-  /// names are any value. A plain import or export of a file not read is
-  /// left out, as a name found in a file read cannot also come from it.
+  /// may be any of its files. One that was not read is a null path: it may
+  /// give any name it shows.
   Iterable<_Import> _namespacesOf(NamespaceDirective d, String from) sync* {
     // `show a, b` and `hide c`, read from the source: the nodes differ
     // between analyzer versions.
@@ -527,14 +556,17 @@ class _Program {
     bool shows(String name) =>
         combinators.every((c) => c.show == c.names.contains(name));
     final prefix = d is ImportDirective ? d.prefix?.name : null;
-    final conditional = d.configurations.isNotEmpty;
     for (final uri in [d.uri, for (final c in d.configurations) c.uri]) {
-      final path = _resolve(uri.stringValue, from);
-      if (path != null && files.containsKey(path)) {
-        yield (prefix: prefix, path: path, shows: shows);
-      } else if (conditional) {
-        yield (prefix: prefix, path: null, shows: shows);
-      }
+      final value = uri.stringValue;
+      final path = _resolve(value, from);
+      yield (
+        prefix: prefix,
+        path: path != null && files.containsKey(path) ? path : null,
+        shows: shows,
+        known:
+            value != null &&
+            (value.startsWith('dart:') || value.startsWith('package:flutter/')),
+      );
     }
   }
 
@@ -554,8 +586,15 @@ class _Program {
 
   /// What [from] sees of the name [shown] through [pick]: its own library
   /// first (without [prefix]), then the files imported with [prefix] and
-  /// what they export. The flag is set when a conditional import or export
-  /// may take a file that was not read instead.
+  /// what they export.
+  ///
+  /// The flag is set when something that was not read may give the name
+  /// instead, so it cannot be settled: a part of the library that was not
+  /// read (or a file of it with syntax errors), the library's own
+  /// declaration of the name that [pick] does not give (a getter `Screen`
+  /// hides an imported enum's `Screen.home`), or an import or export of a
+  /// library that was not read and shows the name, other than Dart's and
+  /// Flutter's own.
   (List<T>, bool) _visible<T>(
     String shown,
     _File from,
@@ -563,11 +602,8 @@ class _Program {
     List<T> Function(_File file) pick,
   ) {
     if (prefix == null) {
-      final own = [
-        for (final path in _members[from.library] ?? [from.path])
-          if (files[path] case final file?) ...pick(file),
-      ];
-      if (own.isNotEmpty) return (own, false);
+      final (own, open) = _own(from.library, shown, pick);
+      if (own.isNotEmpty || open) return (own, open);
     }
     // A private name is never seen from another library.
     if (shown.startsWith('_')) return (const [], false);
@@ -580,7 +616,7 @@ class _Program {
         final (found, maybe) = _exported(path, shown, pick, seen);
         imported.addAll(found);
         unread = unread || maybe;
-      } else {
+      } else if (!i.known) {
         unread = true;
       }
     }
@@ -596,12 +632,10 @@ class _Program {
     Set<String> seen,
   ) {
     if (!seen.add(library)) return (const [], false);
-    final found = [
-      for (final path in _members[library] ?? [library])
-        if (files[path] case final file?) ...pick(file),
-    ];
     // The library's own declaration hides an exported one of that name.
-    if (found.isNotEmpty) return (found, false);
+    final (own, open) = _own(library, shown, pick);
+    if (own.isNotEmpty || open) return (own, open);
+    final found = <T>[];
     var unread = false;
     for (final e in _exports[library] ?? const <_Import>[]) {
       if (!e.shows(shown)) continue;
@@ -609,11 +643,29 @@ class _Program {
         final (more, maybe) = _exported(path, shown, pick, seen);
         found.addAll(more);
         unread = unread || maybe;
-      } else {
+      } else if (!e.known) {
         unread = true;
       }
     }
     return (found, unread);
+  }
+
+  /// What [library] declares itself of the name [shown] through [pick].
+  /// When it gives nothing, the flag is set if the library may still
+  /// declare the name, which then hides imports and exports: as something
+  /// [pick] does not give, or in a part that was not read in full.
+  (List<T>, bool) _own<T>(
+    String library,
+    String shown,
+    List<T> Function(_File file) pick,
+  ) {
+    final members = [
+      for (final path in _members[library] ?? [library]) ?files[path],
+    ];
+    final own = [for (final file in members) ...pick(file)];
+    if (own.isNotEmpty) return (own, false);
+    final declared = members.any((f) => f.topNames.contains(shown));
+    return (own, declared || !libraryComplete(library));
   }
 
   /// The declarations [key] (`name` or `Class.name`) refers to from [from];
@@ -1611,14 +1663,26 @@ bool _oneArgumentNew(Token name) {
   // `.new(id: x)`: a named argument.
   if (first.isIdentifier && first.next?.lexeme == ':') return false;
   var depth = 0;
+  // `<` may open type arguments (`.new(Pair<A, B>('x'))`) or compare
+  // (`a < b, c > d`): a comma inside what may be type arguments is taken
+  // as part of one argument, which keeps the shorthand a possible key.
+  var angles = 0;
   for (Token? u = first; u != null && !u.isEof; u = u.next) {
-    if (const {'(', '[', '{'}.contains(u.lexeme)) depth++;
-    if (const {')', ']', '}'}.contains(u.lexeme)) {
-      if (depth == 0) return true;
-      depth--;
+    switch (u.lexeme) {
+      case '(' || '[' || '{' || r'${':
+        depth++;
+      case ')' || ']' || '}':
+        if (depth == 0) return true;
+        depth--;
+      case '<':
+        angles++;
+      case '>' || '>>' || '>>>':
+        angles = math.max(0, angles - u.lexeme.length);
     }
     // A second argument; a trailing comma is not one.
-    if (depth == 0 && u.lexeme == ',' && u.next?.lexeme != ')') return false;
+    if (depth == 0 && angles == 0 && u.lexeme == ',' && u.next?.lexeme != ')') {
+      return false;
+    }
   }
   return false;
 }
