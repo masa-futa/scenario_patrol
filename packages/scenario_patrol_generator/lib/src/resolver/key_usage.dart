@@ -289,6 +289,7 @@ typedef _Import = ({
   String? path,
   bool Function(String name) shows,
   bool known,
+  bool conditional,
 });
 
 /// A name declared around a use: what it can hold, worked out only when
@@ -556,6 +557,7 @@ class _Program {
     bool shows(String name) =>
         combinators.every((c) => c.show == c.names.contains(name));
     final prefix = d is ImportDirective ? d.prefix?.name : null;
+    final conditional = d.configurations.isNotEmpty;
     for (final uri in [d.uri, for (final c in d.configurations) c.uri]) {
       final value = uri.stringValue;
       final path = _resolve(value, from);
@@ -566,6 +568,7 @@ class _Program {
         known:
             value != null &&
             (value.startsWith('dart:') || value.startsWith('package:flutter/')),
+        conditional: conditional,
       );
     }
   }
@@ -592,9 +595,18 @@ class _Program {
   /// instead, so it cannot be settled: a part of the library that was not
   /// read (or a file of it with syntax errors), the library's own
   /// declaration of the name that [pick] does not give (a getter `Screen`
-  /// hides an imported enum's `Screen.home`), or an import or export of a
-  /// library that was not read and shows the name, other than Dart's and
-  /// Flutter's own.
+  /// hides an imported enum's `Screen.home`), a conditional import or
+  /// export that may take a file that was not read, or, when no file read
+  /// gives the name, an import or export of a library that was not read
+  /// and shows it (other than Dart's and Flutter's own).
+  ///
+  /// A name a file read gives is settled even with such an import: in a
+  /// program that compiles, a name a library uses cannot come from two
+  /// imported declarations unless one is in a `dart:` library, which
+  /// loses to the other. Files read are never `dart:` libraries, so a
+  /// declaration found in one wins. A name no file read gives, such as
+  /// `Locale` (declared in `dart:ui`), may be replaced by one that a
+  /// library not read declares.
   (List<T>, bool) _visible<T>(
     String shown,
     _File from,
@@ -608,46 +620,57 @@ class _Program {
     // A private name is never seen from another library.
     if (shown.startsWith('_')) return (const [], false);
     final imported = <T>[];
-    var unread = false;
+    var (always, unlessFound) = (false, false);
     final seen = <String>{};
     for (final i in _imports[from.library] ?? const <_Import>[]) {
       if (i.prefix != prefix || !i.shows(shown)) continue;
       if (i.path case final path?) {
-        final (found, maybe) = _exported(path, shown, pick, seen);
-        imported.addAll(found);
-        unread = unread || maybe;
+        final found = _exported(path, shown, pick, seen);
+        imported.addAll(found.$1);
+        always = always || found.$2;
+        unlessFound = unlessFound || found.$3;
+      } else if (i.conditional) {
+        always = true;
       } else if (!i.known) {
-        unread = true;
+        unlessFound = true;
       }
     }
-    return (imported, unread);
+    return (imported, always || unlessFound && imported.isEmpty);
   }
 
   /// What library [library] gives files that import it: its own
   /// declarations (also in its parts) and those of the files it exports.
-  (List<T>, bool) _exported<T>(
+  ///
+  /// The first flag is set when what was not read may give the name
+  /// instead of what was found (a conditional export may take a file that
+  /// was not read). The second is set when what was not read may give the
+  /// name, which matters only if no file read gives it (see [_visible]).
+  (List<T>, bool, bool) _exported<T>(
     String library,
     String shown,
     List<T> Function(_File file) pick,
     Set<String> seen,
   ) {
-    if (!seen.add(library)) return (const [], false);
+    if (!seen.add(library)) return (const [], false, false);
     // The library's own declaration hides an exported one of that name.
     final (own, open) = _own(library, shown, pick);
-    if (own.isNotEmpty || open) return (own, open);
+    if (own.isNotEmpty || open) return (own, false, open);
     final found = <T>[];
-    var unread = false;
+    var (always, unlessFound) = (false, false);
     for (final e in _exports[library] ?? const <_Import>[]) {
       if (!e.shows(shown)) continue;
       if (e.path case final path?) {
-        final (more, maybe) = _exported(path, shown, pick, seen);
-        found.addAll(more);
-        unread = unread || maybe;
+        final more = _exported(path, shown, pick, seen);
+        found.addAll(more.$1);
+        always = always || more.$2;
+        unlessFound = unlessFound || more.$3;
+      } else if (e.conditional) {
+        always = true;
       } else if (!e.known) {
-        unread = true;
+        unlessFound = true;
       }
     }
-    return (found, unread);
+    return (found, always, unlessFound);
   }
 
   /// What [library] declares itself of the name [shown] through [pick].

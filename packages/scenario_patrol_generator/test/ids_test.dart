@@ -977,23 +977,38 @@ final EdgeInsets d = .all(8);
             'home_menu': 'unused',
           }, reason: import);
         }
-        // An imported constant is not settled either when another import
-        // that was not read may give the name.
-        write('lib/ids.dart', "const title = 'home_title';\n");
+        // `Locale` is declared in `dart:ui`, which loses to a library's
+        // own `Locale`: Flutter's import does not settle it when another
+        // library that was not read may give it.
         write('lib/main.dart', '''
 import 'package:flutter/material.dart';
 import 'package:other/other.dart';
-import 'ids.dart';
-final k = Key(title);
+$locale''');
+        expect(await check(), {
+          'home_title': 'unknown',
+          'home_menu': 'unknown',
+        });
+        // A name a file read gives is settled even then: two imported
+        // declarations of a name used are a compile error.
+        write('lib/ids.dart', '''
+const title = 'home_title';
+abstract final class Ids { static const menu = 'other'; }
 ''');
-        expect(await check(), {'home_title': 'used', 'home_menu': 'unknown'});
         write('lib/main.dart', '''
 import 'package:flutter/material.dart';
-import 'package:other/other.dart' show Thing;
+import 'package:provider/provider.dart';
 import 'ids.dart';
-final k = Key(title);
+final a = Key(title);
+final b = ValueKey(Ids.menu);
 ''');
         expect(await check(), {'home_title': 'used', 'home_menu': 'unused'});
+        // Unless a conditional import may take a file that was not read
+        // instead.
+        write('lib/main.dart', '''
+import 'ids.dart' if (dart.library.io) 'package:other/ids.dart';
+final a = Key(title);
+''');
+        expect(await check(), {'home_title': 'used', 'home_menu': 'unknown'});
         // The identifier constants scenario_patrol wrote are read for the
         // names they give, though not searched for keys.
         write('lib/test_ids.g.dart', '''
