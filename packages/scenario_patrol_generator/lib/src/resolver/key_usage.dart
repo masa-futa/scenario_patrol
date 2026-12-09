@@ -175,10 +175,21 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
     }
     if (content.startsWith(generatedMarker)) continue;
     // A file with syntax errors still gives what could be read of it.
-    final unit = parseString(content: content, throwIfDiagnostics: false).unit;
-    program.add(relative, unit, SourceFile.fromString(content));
+    final parsed = parseString(content: content, throwIfDiagnostics: false);
+    program.add(relative, parsed.unit, SourceFile.fromString(content));
+    // What the parser could not read may hold calls and assignments.
+    if (parsed.errors.isNotEmpty) program.files[relative]!.broken = true;
   }
   program.link();
+  // Every file of the app's `lib/` was read: no call of a constructor of
+  // a class there can be missed.
+  program.wholeLib =
+      dirs.any((d) {
+        final dir = p.posix.normalize(d.replaceAll(r'\', '/'));
+        return dir == 'lib' || dir == '.';
+      }) &&
+      !unreadable.keys.any((k) => k == 'lib' || k.startsWith('lib/')) &&
+      !program.files.values.any((f) => f.broken && f.path.startsWith('lib/'));
 
   final constants = <String, List<KeySite>>{};
   final keys = <KeyUse>[];
@@ -304,16 +315,23 @@ class _File {
   /// `Class.name`.
   final decls = <String, List<_Decl>>{};
 
-  /// Classes, mixins and enums it declares.
-  final classes = <String>{};
-
   /// The classes it declares (not mixins or enums), by name.
   final classInfos = <String, _Class>{};
 
   /// Every type it declares: classes, mixins, enums, extension types and
   /// type aliases.
   final types = <String>{};
+
+  /// Whether it has syntax errors: the parser may have left out part of it.
+  var broken = false;
+
+  /// What the types it declares are, by name, for [_Program.maybeString].
+  final typeDecls = <String, _TypeDecl>{};
 }
+
+/// A type a file declares: a class, mixin or enum (never a string), an
+/// extension type (may be a string), or a type alias of [target].
+typedef _TypeDecl = ({bool notString, TypeAnnotation? target});
 
 /// A class declared in a file read.
 class _Class {
@@ -364,10 +382,6 @@ class _Program {
   /// Library file → exported files, as for [_imports].
   final _exports = <String, List<_Import>>{};
 
-  /// Every class, mixin and enum the files read declare. An extension type
-  /// is left out: its value may be a string.
-  final classes = <String>{};
-
   /// Type aliases (`typedef ScreenId = String;`) → the types they stand
   /// for, from every file read.
   final aliases = <String, List<String>>{};
@@ -400,9 +414,17 @@ class _Program {
       if (_isShorthand(t)) shorthands.add(t.next!.lexeme);
     }
     for (final member in unit.declarations) {
-      if (_typeName(member) case final name?) file.types.add(name);
+      if (_typeName(member) case final name?) {
+        file.types.add(name);
+        file.typeDecls[name] = switch (member) {
+          GenericTypeAlias() => (notString: false, target: member.type),
+          FunctionTypeAlias() => (notString: true, target: null),
+          // An extension type may stand for a string.
+          _ when _className(member) == null => (notString: false, target: null),
+          _ => (notString: true, target: null),
+        };
+      }
       if (_className(member) case final name?) {
-        file.classes.add(name);
         if (member is ClassDeclaration) {
           final c = _Class(name, file);
           _readClass(c, member);
@@ -416,7 +438,6 @@ class _Program {
         (aliases[member.name.lexeme] ??= []).add('Function');
       }
     }
-    classes.addAll(file.classes);
   }
 
   /// Names of type parameters declared anywhere (`class Cell<Item>`): such
@@ -500,36 +521,78 @@ class _Program {
     return t.next?.lexeme;
   }
 
-  /// Whether a value of Dart [type] may be a string. A type alias stands
-  /// for the types it is declared as; a name that is not known (a class of
-  /// another package not listed here) may be one.
-  bool maybeString(String type, [int depth = 0]) {
+  /// Whether a value of Dart [type], written at [at], may be a string. The
+  /// name is looked up from [at]'s library, as Dart does: a class, mixin or
+  /// enum it sees is not a string, a type alias stands for its type. A name
+  /// it does not see may be one, unless it is one of Dart's and Flutter's
+  /// own types that are not ([_notStrings]); a type parameter's name may be
+  /// any type.
+  bool maybeString(String type, AstNode at, [int depth = 0]) {
     final t = type.replaceAll('?', '').trim();
     // A record or a function.
     if (t.startsWith('(') || RegExp(r'\bFunction\b').hasMatch(t)) return false;
-    final base = _baseName(t);
-    if (typeParameters.contains(base)) return true;
-    if (aliases[base] case final targets?) {
-      return depth > 8 || targets.any((a) => maybeString(a, depth + 1));
-    }
-    return !_notStrings.contains(base) && !classes.contains(base);
-  }
-
-  /// Whether `ValueKey<type>` is surely another type than `ValueKey<String>`,
-  /// which a scenario finds: keys are equal only with the same type.
-  bool otherKeyType(String type, [int depth = 0]) {
-    final t = type.trim();
-    if (t == 'String' || _typeParameter.hasMatch(t)) return false;
-    final nullable = t.endsWith('?');
-    final base = _baseName(t.replaceAll('?', ''));
-    if (aliases[base] case final targets? when depth <= 8) {
-      return targets.every(
-        (a) => otherKeyType(nullable ? '$a?' : a, depth + 1),
+    final (prefix, name) = _splitType(t);
+    if (typeParameters.contains(name)) return true;
+    final decls = _typeDecls(name, prefix, at);
+    if (decls == null) return true;
+    if (decls.isNotEmpty) {
+      return decls.any(
+        (d) => switch (d.target) {
+          final target? =>
+            depth > 8 || maybeString(target.toSource(), target, depth + 1),
+          null => !d.notString,
+        },
       );
     }
+    return !_notStrings.contains(name);
+  }
+
+  /// Whether `ValueKey<type>`, written at [at], is surely another type than
+  /// `ValueKey<String>`, which a scenario finds: keys are equal only with
+  /// the same type.
+  bool otherKeyType(String type, AstNode at, [int depth = 0]) {
+    final t = type.trim();
+    final nullable = t.endsWith('?');
+    final (prefix, name) = _splitType(t.replaceAll('?', ''));
+    // A type parameter (`ValueKey<T>`) may be `String`.
+    if (typeParameters.contains(name) || _typeParameter.hasMatch(t)) {
+      return false;
+    }
+    final decls = _typeDecls(name, prefix, at);
+    if (decls == null) return false;
+    if (decls.isNotEmpty) {
+      return depth <= 8 &&
+          decls.every(
+            (d) => switch (d.target) {
+              final target? => otherKeyType(
+                nullable ? '${target.toSource()}?' : target.toSource(),
+                target,
+                depth + 1,
+              ),
+              // A class of the app, or an extension type, which may stand
+              // for `String`.
+              null => d.notString,
+            },
+          );
+    }
+    if (name == 'String') return nullable;
     return nullable ||
-        const {'Object', 'dynamic', 'Comparable', 'Pattern'}.contains(base) ||
-        !maybeString(t);
+        const {'Object', 'dynamic', 'Comparable', 'Pattern'}.contains(name) ||
+        !maybeString(t, at, depth);
+  }
+
+  /// The types named [name] that [at]'s library sees, with the import
+  /// [prefix] if any; null when a file that was not read may declare it.
+  List<_TypeDecl>? _typeDecls(String name, String? prefix, AstNode at) {
+    final from = fileOf(at);
+    if (from == null) return null;
+    final (found, unread) = _visible<_TypeDecl>(
+      name,
+      from,
+      prefix,
+      (file) => [?file.typeDecls[name]],
+    );
+    return unread ? null : found;
   }
 
   /// The file [node] is in.
@@ -659,6 +722,8 @@ class _Program {
       for (final path in _members[library] ?? [library])
         if (files[path] case final file?) ...pick(file),
     ];
+    // The library's own declaration hides an exported one of that name.
+    if (found.isNotEmpty) return (found, false);
     var unread = false;
     for (final e in _exports[library] ?? const <_Import>[]) {
       if (!e.shows(shown)) continue;
@@ -721,16 +786,43 @@ class _Program {
     );
   }
 
-  /// Whether every object of [c] is made by a constructor call the files
-  /// read show, so that its fields can be followed: it has no subtypes (no
-  /// class names it in `extends`, `implements`, `with` or `on`), no type
-  /// alias stands for it, no constructor of it is torn off or redirected
-  /// to, and no other package can use it: it is private, or in the app's
-  /// own `lib/`, which nothing imports.
-  bool followable(_Class c) {
-    if (!c.name.startsWith('_') && !c.file.path.startsWith('lib/')) {
+  /// Whether the whole of the app's `lib/` was read.
+  var wholeLib = false;
+
+  /// Whether every file of the library of [path] was read: its library
+  /// file and all its parts.
+  bool libraryComplete(String path) {
+    final library = files[files[path]?.library ?? path];
+    if (library == null ||
+        library.unit.directives.any((d) => d is PartOfDirective)) {
       return false;
     }
+    return library.unit.directives.whereType<PartDirective>().every(
+          (d) => files.containsKey(_resolve(d.uri.stringValue, library.path)),
+        ) &&
+        !(_members[library.path] ?? const []).any(
+          (m) => files[m]?.broken ?? true,
+        );
+  }
+
+  /// Whether private variable [name] of the library of [path] keeps its
+  /// first value: every file of the library was read, and none assigns it.
+  bool keepsValue(String path, String name) =>
+      libraryComplete(path) && !assignedIn(path).contains(name);
+
+  /// Whether every object of [c] is made by a constructor call the files
+  /// read show, so that its fields can be followed. Two things must hold.
+  /// No other package can use it: it is private, or in the app's own
+  /// `lib/`, which nothing imports. And every place that could use it was
+  /// read: its whole library for a private class, the whole of `lib/` for
+  /// another. Then it must have no subtypes (no class names it in
+  /// `extends`, `implements`, `with` or `on`), no type alias may stand for
+  /// it, and no constructor of it may be torn off, redirected to, or
+  /// written as a dot shorthand.
+  bool followable(_Class c) {
+    final private = c.name.startsWith('_');
+    if (!private && !c.file.path.startsWith('lib/')) return false;
+    if (!libraryComplete(c.file.path) || !private && !wholeLib) return false;
     if (_supertypes.contains(c.name) ||
         _constructorReferences.contains(c.name)) {
       return false;
@@ -1122,7 +1214,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         : name == 'ValueKey'
         ? _contextKeyType(node)
         : null;
-    if (type != null && program.otherKeyType(type)) return;
+    if (type != null && program.otherKeyType(type, node)) return;
     // `Key(...)` only takes a string; `ValueKey(...)` takes anything, so a
     // value that is not a string is not a key a scenario can name.
     _steps = _maxSteps;
@@ -1187,6 +1279,11 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   /// The strings [e] can be, or null when it is not a string.
   _Strings _strings(Expression e) {
     if (--_steps < 0) return _anyString;
+    // In a file with syntax errors, what the parser made up to recover is
+    // not what the code says.
+    if ((program.fileOf(e)?.broken ?? false) && _hasSynthetic(e)) {
+      return _anyString;
+    }
     switch (e) {
       case SimpleStringLiteral():
         return [
@@ -1254,10 +1351,10 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
           RegExp(r'<.*$', dotAll: true),
           '',
         );
-        return program.maybeString(type) ? _anyString : null;
+        return program.maybeString(type, e) ? _anyString : null;
       case MethodInvocation()
           when _capitalized.hasMatch(e.methodName.name) &&
-              !program.maybeString(e.methodName.name):
+              !program.maybeString(e.methodName.name, e):
         // `ValueKey(Item(...))` without `const` or `new` is a call to the
         // parser.
         return null;
@@ -1367,7 +1464,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       final value = d.value;
       if (value == null ||
           d.mutable != null &&
-              program.assignedIn(d.mutable!.$1).contains(d.mutable!.$2) ||
+              !program.keepsValue(d.mutable!.$1, d.mutable!.$2) ||
           !_following.add(value)) {
         values.add(_anyString);
         continue;
@@ -1422,7 +1519,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
           // `on FormatException catch (e)`; without `on`, anything can be
           // thrown, a string too.
           final type = scope.exceptionType?.toSource();
-          return (value: () => _typed(type), type: type);
+          return (value: () => _typed(type, scope), type: type);
         }
         if (scope.stackTraceParameter?.name.lexeme == name) {
           return (value: () => null, type: 'StackTrace');
@@ -1440,7 +1537,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       final type = parameterTypeOf(param);
       // `this.id`: the field's type is not looked up.
       if (type != null && !type.endsWith('.')) {
-        return (value: () => _typed(type), type: type);
+        return (value: () => _typed(type, param), type: type);
       }
       // `itemBuilder: (context, index)`: Flutter's builders pass the index
       // as an int, and `List.generate` its first parameter.
@@ -1474,7 +1571,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       for (final v in list.variables) {
         if (v.name.lexeme != name) continue;
         final type = list.type?.toSource();
-        if (type != null && !program.maybeString(type)) {
+        if (type != null && !program.maybeString(type, list)) {
           return (value: () => null, type: type);
         }
         if (!field.isStatic) {
@@ -1491,9 +1588,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         final kept =
             !fixed &&
             name.startsWith('_') &&
-            !program
-                .assignedIn(program.fileOf(node)?.path ?? '')
-                .contains(name);
+            program.keepsValue(program.fileOf(node)?.path ?? '', name);
         return (
           value: () =>
               init == null || !fixed && !kept ? _anyString : _follow(init),
@@ -1517,7 +1612,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     final (list, v) = field;
     final type = list.type?.toSource();
     // A subclass can only narrow the type.
-    if (type != null && !program.maybeString(type)) return null;
+    if (type != null && !program.maybeString(type, list)) return null;
     if (!list.isFinal || list.isLate || !program.followable(c)) {
       return _anyString;
     }
@@ -1554,6 +1649,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       ];
       if (initializer.isNotEmpty) {
         values.add(_strings(initializer.first.expression));
+        calls += program.callsOf(c, k.name?.lexeme ?? 'new').length;
         continue;
       }
       FormalParameter? param;
@@ -1647,7 +1743,8 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     if (found.isEmpty) return null;
     final types = [for (final v in found) v.type?.toSource()];
     return (
-      value: () => _union([for (final t in types) _typed(t)]),
+      value: () =>
+          _union([for (final v in found) _typed(v.type?.toSource(), v)]),
       type: types.length == 1 ? types.single : null,
     );
   }
@@ -1688,7 +1785,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
           when parts.loopVariable.name.lexeme == name &&
               !_within(use, parts.iterable):
         final type = parts.loopVariable.type?.toSource();
-        return (value: () => _typed(type), type: type);
+        return (value: () => _typed(type, parts), type: type);
       case ForPartsWithDeclarations():
         return _variable(name, parts.variables, scope);
       // `for (final (a, b) in pairs)`: not seen in `pairs`.
@@ -1707,14 +1804,17 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       if (v.name.lexeme != name) continue;
       final type = list.type?.toSource() ?? _createdType(v.initializer);
       if (list.type case final declared?
-          when !program.maybeString(declared.toSource())) {
+          when !program.maybeString(declared.toSource(), list)) {
         return (value: () => null, type: type);
       }
       final init = v.initializer;
       // A variable with no value here, or one that is assigned again:
       // not known.
       if (init == null ||
-          !list.isConst && !list.isFinal && _assignedIn(scope).contains(name)) {
+          !list.isConst &&
+              !list.isFinal &&
+              (_assignedIn(scope).contains(name) ||
+                  (program.fileOf(scope)?.broken ?? true))) {
         return (value: () => _anyString, type: type);
       }
       return (value: () => _follow(init), type: type);
@@ -1735,8 +1835,8 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     _ => null,
   };
 
-  _Strings _typed(String? type) =>
-      type == null || program.maybeString(type) ? _anyString : null;
+  _Strings _typed(String? type, AstNode at) =>
+      type == null || program.maybeString(type, at) ? _anyString : null;
 
   /// A union that notes when a branch that is not a string was left out,
   /// for `+`.
@@ -1871,6 +1971,9 @@ Token? _before(Token token) {
 /// it. Taken broadly: what follows an operator, a bracket or a keyword
 /// that starts an expression.
 bool _isShorthand(Token dot) {
+  // `flag ?.new(...)`, written without a space, reads as `?.`; `new` is
+  // never a member.
+  if (dot.lexeme == '?.') return dot.next?.lexeme == 'new';
   if (dot.lexeme != '.') return false;
   final next = dot.next;
   if (next == null || !(next.isIdentifier || next.lexeme == 'new')) {
@@ -1878,7 +1981,8 @@ bool _isShorthand(Token dot) {
   }
   final previous = _before(dot);
   if (previous == null) return false;
-  const ends = {')', ']', '}', '>', '!', '?', 'this', 'super'};
+  // `?` here is the one of `? :`: `a?.b` is a single token.
+  const ends = {')', ']', '}', '>', '!', 'this', 'super'};
   if (ends.contains(previous.lexeme)) return false;
   const starts = {
     'return',
@@ -1891,6 +1995,7 @@ bool _isShorthand(Token dot) {
     'else',
     'final',
     'var',
+    'throw',
   };
   if (previous.isIdentifier || previous.type.isKeyword) {
     return starts.contains(previous.lexeme);
@@ -1970,6 +2075,15 @@ List<DeclaredVariablePattern> _patternVariables(
   return found;
 }
 
+/// Whether the parser inserted a token in [node] to recover from an error.
+bool _hasSynthetic(AstNode node) {
+  for (Token? t = node.beginToken; t != null; t = t.next) {
+    if (t.isSynthetic || t.lexeme.isEmpty && !t.isEof) return true;
+    if (t == node.endToken || t.isEof) break;
+  }
+  return false;
+}
+
 /// Whether [use] is inside [node].
 bool _within(AstNode use, AstNode? node) =>
     node != null && node.offset <= use.offset && use.end <= node.end;
@@ -2030,6 +2144,17 @@ Iterable<ClassMember> _classMembers(AstNode node) sync* {
       yield* _classMembers(child);
     }
   }
+}
+
+/// A type's import prefix (if any) and name, without type arguments and
+/// `?`: `ui.Item<int>?` is `(ui, Item)`.
+(String?, String) _splitType(String type) {
+  final parts = type
+      .replaceFirst(RegExp(r'<.*$', dotAll: true), '')
+      .replaceAll('?', '')
+      .trim()
+      .split('.');
+  return (parts.length > 1 ? parts[parts.length - 2] : null, parts.last);
 }
 
 /// A type's name without its import prefix, type arguments and `?`:

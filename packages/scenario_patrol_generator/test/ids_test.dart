@@ -346,11 +346,15 @@ final a = Key(title);
         expect(
           await check('''
 final a = Key.new('home_title');
-const c = Key.new('home_title');
 const b = ValueKey<String>.new('home_menu');
 '''),
           {'home_title': 'used', 'home_menu': 'used'},
         );
+        // `const Key.new(...)` reads as a type named `Key.new`.
+        expect(await check("const c = Key.new('home_menu');\n"), {
+          'home_title': 'unused',
+          'home_menu': 'used',
+        });
       });
 
       test("String's own constructors", () async {
@@ -1054,6 +1058,178 @@ final b = SizedBox(key: .new('home_' 'menu'));
 ''');
       final (_, doc) = await _json(['ids', '--check'], dir.path);
       expect(_usage(doc), {'home_title': 'used', 'home_menu': 'unknown'});
+    });
+
+    // What the parser cannot see (another library, a directory not read,
+    // a form of call it does not know) leaves the value unknown.
+    group('only what was read settles a value (#85):', () {
+      Future<Map<String, Object?>> check([List<String> dirs = const []]) async {
+        final (_, doc) = await _json([
+          'ids',
+          '--check',
+          for (final d in dirs) ...['--dir', d],
+        ], dir.path);
+        return _usage(doc);
+      }
+
+      test('a type alias counts only where it is seen', () async {
+        write('lib/other.dart', '''
+typedef String = int;
+typedef Count = int;
+''');
+        write('lib/main.dart', '''
+Widget a(String id) => SizedBox(key: Key(id));
+Widget b(Count n) => SizedBox(key: ValueKey(n));
+''');
+        expect(await check(), {
+          'home_title': 'unknown',
+          'home_menu': 'unknown',
+        });
+        // Imported, the aliases are `int`, also with a prefix.
+        write('lib/main.dart', '''
+import 'other.dart';
+import 'other.dart' as o;
+Widget a(String id) => SizedBox(key: Key(id));
+Widget b(o.Count n) => SizedBox(key: ValueKey(n));
+''');
+        expect(await check(), {'home_title': 'unused', 'home_menu': 'unused'});
+      });
+
+      test(
+        'callers outside the directories read leave a field unknown',
+        () async {
+          write('lib/widgets/tile.dart', '''
+class Tile extends StatelessWidget {
+  const Tile(this.id);
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+final a = Tile('other');
+''');
+          write('lib/main.dart', '''
+import 'widgets/tile.dart';
+final b = Tile('home_title');
+''');
+          expect(await check(['lib/widgets']), {
+            'home_title': 'unknown',
+            'home_menu': 'unknown',
+          });
+          expect(await check(['lib']), {
+            'home_title': 'used',
+            'home_menu': 'unused',
+          });
+          // A value the parser had to make up is not known.
+          write('lib/main.dart', '''
+const id = 'home_' + ;
+final k = Key(id);
+''');
+          expect(await check(['lib']), {
+            'home_title': 'unknown',
+            'home_menu': 'unknown',
+          });
+          // A file the parser could not read in full may hold a call.
+          write('lib/main.dart', '''
+import 'widgets/tile.dart';
+final b = Tile('home_title'
+''');
+          expect(await check(['lib']), {
+            'home_title': 'unknown',
+            'home_menu': 'unknown',
+          });
+        },
+      );
+
+      test('a private class needs its whole library', () async {
+        write('lib/a.dart', '''
+part '../parts/a_part.dart';
+class _Tile extends StatelessWidget {
+  const _Tile(this.id);
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+final a = _Tile('other');
+''');
+        write('parts/a_part.dart', '''
+part of '../lib/a.dart';
+final b = _Tile('home_title');
+''');
+        expect(await check(['lib']), {
+          'home_title': 'unknown',
+          'home_menu': 'unknown',
+        });
+        expect(await check(['lib', 'parts']), {
+          'home_title': 'used',
+          'home_menu': 'unused',
+        });
+      });
+
+      test(
+        'a dot shorthand in `? :` is a call the check cannot place',
+        () async {
+          write('lib/main.dart', '''
+class Tile extends StatelessWidget {
+  const Tile(this.id);
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+Tile a(bool flag) => flag ? .new('home_title') : Tile('other');
+''');
+          expect(await check(), {
+            'home_title': 'unknown',
+            'home_menu': 'unknown',
+          });
+          // `?.` is not one.
+          write('lib/main.dart', '''
+class Tile extends StatelessWidget {
+  const Tile(this.id);
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+Tile a(Tile? t) => t?.build(null) ?? Tile('other');
+''');
+          expect(await check(), {
+            'home_title': 'unused',
+            'home_menu': 'unused',
+          });
+        },
+      );
+
+      test("a library's own name hides one it exports", () async {
+        write('lib/consts.dart', "const title = 'home_title';\n");
+        write('lib/ids.dart', '''
+export 'consts.dart';
+const title = 'home_menu';
+''');
+        write('lib/main.dart', '''
+import 'ids.dart';
+final a = Key(title);
+''');
+        expect(await check(), {'home_title': 'unused', 'home_menu': 'used'});
+      });
+
+      test('a field set by an initializer counts the calls', () async {
+        write('lib/main.dart', '''
+class Tile extends StatelessWidget {
+  Tile() : id = 'home_title';
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+final a = Tile();
+''');
+        expect(await check(), {'home_title': 'used', 'home_menu': 'unused'});
+        // Never called: not known.
+        write('lib/main.dart', '''
+class Tile extends StatelessWidget {
+  Tile() : id = 'other';
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
+}
+''');
+        expect(await check(), {
+          'home_title': 'unknown',
+          'home_menu': 'unknown',
+        });
+      });
     });
 
     test('+ joins texts only when the left side is a string', () async {
