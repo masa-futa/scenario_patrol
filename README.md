@@ -2,7 +2,7 @@
 
 Write E2E test scenarios in YAML, and generate [Patrol](https://patrol.leancode.co/) tests (Dart) from them. People who are not engineers write the scenarios; engineers add identifiers and custom steps, and review the generated code.
 
-> Status: 1.0 preview (`1.0.0-dev.1`). The YAML format, the CLI and the Dart API are frozen for 1.0; [Upgrading](docs/migration.md) lists every breaking change since 0.1 with how to migrate.
+> Status: 1.0 (`1.0.0`). The YAML format, the CLI and the Dart API follow semantic versioning from 1.0; [Upgrading](docs/migration.md) lists every breaking change since 0.1 with how to migrate.
 
 ```yaml
 # e2e/scenarios/login.yaml
@@ -41,7 +41,7 @@ scenario_patrol generates Patrol tests, so set up Patrol first: install `patrol_
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^1.0.0-dev.1
+  scenario_patrol: ^1.0.0
 ```
 
 ```bash

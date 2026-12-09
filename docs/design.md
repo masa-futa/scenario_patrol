@@ -1155,7 +1155,8 @@ We will settle the YAML spec by using it in real apps through v0.2, and publish 
 | v0.2 | Native steps imported through `platform:` and aliases for common ones, screenshots, more Flutter actions (long press, swipe, ...), JSON Schema and VS Code integration (including custom step completion), English errors | A non-engineer completes a scenario relying on completion |
 | v0.3 | Sub-flows (`include`), `examples`, control flow, presets (`given`), the `type` selector | Every step in the catalog has snapshot tests (the packages were first published during v0.2) |
 | v0.4 | build_runner integration, `--watch`, `doctor`, the `test` wrapper, JSON output | Device tests on Android and iOS run continuously in CI |
-| 1.0 | Frozen YAML spec, plugins, documentation site, Patrol compatibility table | No more breaking changes from 0.x; migration guides complete |
+| 1.0 | Frozen YAML spec, `ids` / `ids --check`, web and macOS in `platform:`, documentation site, Patrol compatibility table | No more breaking changes from 0.x; migration guides complete |
+| After 1.0 | Plugins: built-in steps shipped as Dart packages ([Adding built-in steps](#adding-built-in-steps-plugins-after-10)), and the follow-ups in the [After 1.0 milestone](https://github.com/masa-futa/scenario_patrol/milestone/4) | Added without breaking changes, in minor versions |
 
 Custom step discovery ships in v0.1 with `step` itself: the launch function already needs `package:analyzer` in v0.1, and a `step` call that is not validated would surface mistakes as compile errors in generated code, against the goal in "Validation and errors". The bundled SKILL.md and the patrol_mcp guide ship with the v0.3 release.
 

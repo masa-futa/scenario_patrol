@@ -1,3 +1,10 @@
+## 1.0.0
+
+The first stable release. From 1.0, `package:scenario_patrol/scenario_patrol.dart` and `annotations.dart` follow semantic versioning, as [What 1.0 freezes](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md#what-10-freezes) describes. Coming from 0.x, see [Upgrading](https://github.com/masa-futa/scenario_patrol/blob/main/docs/migration.md); there are no breaking changes since 1.0.0-dev.1.
+
+- Depend on `scenario_patrol_generator` 1.0.0, whose `ids --check` follows more of the app's code ([#82](https://github.com/masa-futa/scenario_patrol/issues/82)). The runtime helpers are unchanged.
+- The bundled skill describes 1.0.0.
+
 ## 1.0.0-dev.1
 
 The Dart API is frozen for 1.0 ([#54](https://github.com/masa-futa/scenario_patrol/issues/54)); [Upgrading](https://github.com/masa-futa/scenario_patrol/blob/main/docs/migration.md) lists every breaking change since 0.1 with how to migrate.
