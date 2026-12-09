@@ -1026,6 +1026,33 @@ final k = Key(title);
         expect(await check(), {'home_title': 'used', 'home_menu': 'unused'});
       });
 
+      test('each file of a conditional import stands alone', () async {
+        // `native.dart` has a part that was not read, which may declare
+        // `Screen` with a value; `fallback.dart` giving an enum does not
+        // settle it.
+        write('lib/fallback.dart', 'enum Screen { home }\n');
+        write('lib/native.dart', "part 'native.g.dart';\n");
+        write('lib/main.dart', '''
+import 'fallback.dart' if (dart.library.io) 'native.dart';
+final k = ValueKey(Screen.home);
+''');
+        expect(await check(), {
+          'home_title': 'unknown',
+          'home_menu': 'unknown',
+        });
+        // Both files read in full: each gives its own `Screen`.
+        write('lib/native.g.dart', '''
+part of 'native.dart';
+abstract final class Screen { static const home = 'home_title'; }
+''');
+        expect(await check(), {'home_title': 'used', 'home_menu': 'unused'});
+        write('lib/native.g.dart', '''
+part of 'native.dart';
+enum Screen { home }
+''');
+        expect(await check(), {'home_title': 'unused', 'home_menu': 'unused'});
+      });
+
       test('a part not read may declare the name', () async {
         write('lib/consts.dart', "const id = 'home_title';\n");
         write('lib/ids.dart', "export 'consts.dart';\n");

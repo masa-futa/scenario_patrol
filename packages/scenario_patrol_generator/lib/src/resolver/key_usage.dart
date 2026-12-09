@@ -627,7 +627,9 @@ class _Program {
       if (i.path case final path?) {
         final found = _exported(path, shown, pick, seen);
         imported.addAll(found.$1);
-        always = always || found.$2;
+        // The files of a conditional import are not checked against each
+        // other: what one may give stands, whatever another gives.
+        always = always || found.$2 || i.conditional && found.$3;
         unlessFound = unlessFound || found.$3;
       } else if (i.conditional) {
         always = true;
@@ -662,7 +664,7 @@ class _Program {
       if (e.path case final path?) {
         final more = _exported(path, shown, pick, seen);
         found.addAll(more.$1);
-        always = always || more.$2;
+        always = always || more.$2 || e.conditional && more.$3;
         unlessFound = unlessFound || more.$3;
       } else if (e.conditional) {
         always = true;
