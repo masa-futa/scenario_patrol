@@ -607,68 +607,55 @@ Widget a(Object v) {
         },
       );
 
-      test('a final field with a value, reached through an object', () async {
-        expect(
-          await check('''
+      // Following a field through the calls of its constructors needs the
+      // types the analyzer's element model gives (#82).
+      test('a field is not followed', () async {
+        for (final code in [
+          '''
+class Ids { final title = 'home_title'; }
+Widget a(Ids ids) => SizedBox(key: Key(ids.title));
+''',
+          '''
 class Ids {
   final title = 'home_title';
-  final int count = 1;
+  Widget build() => SizedBox(key: Key(this.title));
 }
-Widget a(Ids ids) => Column(children: [
-  SizedBox(key: Key(ids.title)),
-  SizedBox(key: ValueKey(ids.count)),
-]);
-'''),
-          {'home_title': 'used', 'home_menu': 'unused'},
-        );
-        // A subclass may override it, a field that is not final may
-        // change, and a class of another package is not known.
-        expect(
-          await check('''
-class Ids { final title = 'home_title'; }
-class Other extends Ids { @override String get title => readId(); }
-Widget a(Ids ids) => SizedBox(key: Key(ids.title));
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-        expect(
-          await check('''
-class Ids {
-  final title = 'other';
-  Widget build() => SizedBox(key: Key(title));
+''',
+          '''
+class Tile extends StatelessWidget {
+  const Tile(this.id);
+  final String id;
+  Widget build(BuildContext context) => SizedBox(key: Key(id));
 }
-class Other extends Ids { @override String get title => readId(); }
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
+final a = Tile('other');
+''',
+          '''
+class Tile extends StatefulWidget {
+  const Tile(this.id);
+  final String id;
+  State<Tile> createState() => _TileState();
+}
+class _TileState extends State<Tile> {
+  Widget build(BuildContext context) => SizedBox(key: Key(widget.id));
+}
+final a = Tile('other');
+''',
+        ]) {
+          expect(await check(code), {
+            'home_title': 'unknown',
+            'home_menu': 'unknown',
+          }, reason: code);
+        }
+        // A field of the class whose type is not a string is not a key.
         expect(
           await check('''
-class Ids { String title = 'home_title'; }
-Widget a(Ids ids) => SizedBox(key: Key(ids.title));
+class Item {
+  final int n = 1;
+  Widget build() => SizedBox(key: ValueKey(n));
+}
 '''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
+          {'home_title': 'unused', 'home_menu': 'unused'},
         );
-        expect(
-          await check('''
-Widget a(Product p) => SizedBox(key: Key(p.title));
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-      });
-
-      test('a class outside the app\'s lib is not followed', () async {
-        write('packages/ui/lib/ids.dart', '''
-class Ids { final title = 'home_title'; }
-Widget a(Ids ids) => SizedBox(key: Key(ids.title));
-''');
-        final (_, doc) = await _json([
-          'ids',
-          '--check',
-          '--dir',
-          'packages/ui/lib',
-        ], dir.path);
-        // Another package may extend Ids.
-        expect(_usage(doc), {'home_title': 'unknown', 'home_menu': 'unknown'});
       });
 
       test('the key type from the declared type', () async {
@@ -790,131 +777,6 @@ class Ids {
           }, reason: code);
         }
       });
-
-      test('a wrapper widget takes its identifier from its callers', () async {
-        write('lib/button.dart', '''
-class AppButton extends StatelessWidget {
-  const AppButton({super.key, required this.testId, this.label = 'menu'});
-  final String testId;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Column(children: [
-    SizedBox(key: Key(testId)),
-    SizedBox(key: ValueKey('home_\$label')),
-  ]);
-}
-
-class Tile extends StatefulWidget {
-  const Tile(this.id, {super.key});
-  final String id;
-  @override
-  State<Tile> createState() => _TileState();
-}
-
-class _TileState extends State<Tile> {
-  @override
-  Widget build(BuildContext context) => SizedBox(key: Key(widget.id));
-}
-''');
-        expect(
-          await check('''
-import 'button.dart';
-final a = AppButton(testId: 'home_title');
-final b = const Tile('other');
-'''),
-          {'home_title': 'used', 'home_menu': 'used'},
-        );
-        // A caller that passes a value built at run time, or a tear-off of
-        // the constructor, leaves it unknown (the other key gives
-        // `home_x`).
-        expect(
-          await check('''
-import 'button.dart';
-final a = AppButton(testId: 'other', label: 'x');
-final b = Tile(readId());
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-        expect(
-          await check('''
-import 'button.dart';
-final a = AppButton(testId: 'other', label: 'x');
-final b = ['x'].map(Tile.new);
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-        // A subclass can call the constructor with `super`.
-        expect(
-          await check('''
-import 'button.dart';
-final a = AppButton(testId: 'other', label: 'x');
-final b = Tile('other');
-class Big extends Tile { const Big() : super('x'); }
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-        // A named constructor, through an import prefix; a tear-off with
-        // type arguments.
-        write('lib/chip.dart', '''
-class AppChip extends StatelessWidget {
-  const AppChip.small(this.id, {super.key});
-  final String id;
-  @override
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-''');
-        expect(
-          await check('''
-import 'button.dart';
-import 'chip.dart' as ui;
-final a = AppButton(testId: 'other', label: 'x');
-final b = Tile('other');
-const c = ui.AppChip.small('home_title');
-final d = ui.AppChip.small('home_menu');
-'''),
-          {'home_title': 'used', 'home_menu': 'used'},
-        );
-        File(p.join(dir.path, 'lib', 'chip.dart')).deleteSync();
-        expect(
-          await check('''
-import 'button.dart';
-final a = AppButton(testId: 'other', label: 'x');
-final b = Tile('other');
-final c = ['x'].map(Tile<int>.new);
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-        // Never called: nothing tells its value.
-        expect(
-          await check('''
-import 'button.dart';
-final a = AppButton(testId: 'other', label: 'x');
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-        // A factory that redirects to the constructor passes on what it is
-        // given.
-        write('lib/chip.dart', '''
-class AppChip extends StatelessWidget {
-  const AppChip(this.id, {super.key});
-  const factory AppChip.make(String id) = AppChip;
-  final String id;
-  @override
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-''');
-        expect(
-          await check('''
-import 'button.dart';
-import 'chip.dart';
-final a = AppButton(testId: 'other', label: 'x');
-final b = Tile('other');
-final c = AppChip('other');
-final d = AppChip.make('home_title');
-'''),
-          {'home_title': 'unknown', 'home_menu': 'unknown'},
-        );
-      });
     });
 
     // Programs where a key with `home_title` exists at run time: none may
@@ -936,65 +798,6 @@ Widget f() {
 var _id = 'other';
 void load() { for (_id in ['home_title']) {} }
 final k = Key(_id);
-''',
-        },
-        // The class a dot shorthand makes is not known.
-        'a dot shorthand call': {
-          'lib/main.dart': '''
-class Tile extends StatelessWidget {
-  const Tile({required this.testId});
-  final String testId;
-  Widget build(BuildContext context) => SizedBox(key: Key(testId));
-}
-final a = Tile(testId: 'other');
-final Tile b = .new(testId: 'home_title');
-''',
-        },
-        // Called as `testId:`.
-        'a private named parameter': {
-          'lib/main.dart': '''
-class Tile extends StatelessWidget {
-  const Tile({required this._testId});
-  final String _testId;
-  Widget build(BuildContext context) => SizedBox(key: Key(_testId));
-}
-final w = Tile(testId: 'home_title');
-''',
-        },
-        'a class name in lower case': {
-          'lib/main.dart': '''
-class _box { const _box({required this.id}); final String id; }
-final a = const _box(id: 'other');
-final b = _box(id: 'home_title');
-Widget f(_box x) => SizedBox(key: Key(x.id));
-''',
-        },
-        // The library's own enum hides the imported class.
-        'an enum hiding an imported class': {
-          'lib/a.dart': '''
-class Item { const Item(this.id); final String id; }
-final x = Item('other');
-''',
-          'lib/main.dart': '''
-import 'a.dart';
-enum Item { home('home_title'); const Item(this.id); final String id; }
-Widget f(Item item) => SizedBox(key: Key(item.id));
-''',
-        },
-        // Lexical scope wins over the inherited `State.widget`.
-        'a top-level getter named widget': {
-          'lib/main.dart': '''
-class _Item { const _Item(this.id); final String id; }
-_Item get widget => const _Item('home_title');
-class MyButton extends StatefulWidget {
-  const MyButton({required this.id});
-  final String id;
-  State<MyButton> createState() => _S();
-}
-class _S extends State<MyButton> {
-  Widget build(BuildContext c) => SizedBox(key: Key(widget.id));
-}
-final b = MyButton(id: 'other');
 ''',
         },
         'a static getter hiding an imported enum value': {
@@ -1095,104 +898,57 @@ Widget b(o.Count n) => SizedBox(key: ValueKey(n));
         expect(await check(), {'home_title': 'unused', 'home_menu': 'unused'});
       });
 
-      test(
-        'callers outside the directories read leave a field unknown',
-        () async {
-          write('lib/widgets/tile.dart', '''
-class Tile extends StatelessWidget {
-  const Tile(this.id);
-  final String id;
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-final a = Tile('other');
-''');
-          write('lib/main.dart', '''
-import 'widgets/tile.dart';
-final b = Tile('home_title');
-''');
-          expect(await check(['lib/widgets']), {
-            'home_title': 'unknown',
-            'home_menu': 'unknown',
-          });
-          expect(await check(['lib']), {
-            'home_title': 'used',
-            'home_menu': 'unused',
-          });
-          // A value the parser had to make up is not known.
-          write('lib/main.dart', '''
+      test('a value the parser had to make up is not known', () async {
+        write('lib/main.dart', '''
 const id = 'home_' + ;
 final k = Key(id);
 ''');
-          expect(await check(['lib']), {
-            'home_title': 'unknown',
-            'home_menu': 'unknown',
-          });
-          // A file the parser could not read in full may hold a call.
-          write('lib/main.dart', '''
-import 'widgets/tile.dart';
-final b = Tile('home_title'
-''');
-          expect(await check(['lib']), {
-            'home_title': 'unknown',
-            'home_menu': 'unknown',
-          });
-        },
-      );
-
-      test('a private class needs its whole library', () async {
-        write('lib/a.dart', '''
-part '../parts/a_part.dart';
-class _Tile extends StatelessWidget {
-  const _Tile(this.id);
-  final String id;
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-final a = _Tile('other');
-''');
-        write('parts/a_part.dart', '''
-part of '../lib/a.dart';
-final b = _Tile('home_title');
-''');
-        expect(await check(['lib']), {
+        expect(await check(), {
           'home_title': 'unknown',
           'home_menu': 'unknown',
         });
-        expect(await check(['lib', 'parts']), {
-          'home_title': 'used',
-          'home_menu': 'unused',
-        });
       });
 
-      test(
-        'a dot shorthand in `? :` is a call the check cannot place',
-        () async {
-          write('lib/main.dart', '''
-class Tile extends StatelessWidget {
-  const Tile(this.id);
-  final String id;
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-Tile a(bool flag) => flag ? .new('home_title') : Tile('other');
+      test('a type of a library not read is not Dart\'s own', () async {
+        // `alias.Object` may be any type, `String` too.
+        write('lib/main.dart', '''
+import 'package:other/other.dart' as alias;
+final a = ValueKey<alias.Object>('home_title');
+Widget b(alias.Locale id) => SizedBox(key: ValueKey(id));
+final c = ValueKey<alias.Object?>('home_menu');
 ''');
-          expect(await check(), {
-            'home_title': 'unknown',
-            'home_menu': 'unknown',
-          });
-          // `?.` is not one.
-          write('lib/main.dart', '''
-class Tile extends StatelessWidget {
-  const Tile(this.id);
-  final String id;
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-Tile a(Tile? t) => t?.build(null) ?? Tile('other');
+        expect(await check(), {'home_title': 'used', 'home_menu': 'unknown'});
+        // Without a prefix, it is Dart's own.
+        write('lib/main.dart', '''
+final a = ValueKey<Object>('home_title');
+Widget b(Locale id) => SizedBox(key: ValueKey(id));
 ''');
-          expect(await check(), {
-            'home_title': 'unused',
-            'home_menu': 'unused',
-          });
-        },
-      );
+        expect(await check(), {'home_title': 'unused', 'home_menu': 'unused'});
+      });
+
+      test('a dot shorthand .new(...) may be a key anywhere', () async {
+        write('lib/main.dart', '''
+final Key a = .new('home_title');
+Widget b(bool f) => SizedBox(key: f ? .new('home_menu') : null);
+''');
+        expect(await check(), {'home_title': 'used', 'home_menu': 'used'});
+        // Another value is any text; a number, a named argument or two
+        // arguments are not a key.
+        write('lib/main.dart', '''
+final Key a = .new(readId());
+''');
+        expect(await check(), {
+          'home_title': 'unknown',
+          'home_menu': 'unknown',
+        });
+        write('lib/main.dart', '''
+final Thing a = .new(1);
+final Thing b = .new(id: 'home_title');
+final Thing c = .new('home_title', 'home_menu');
+final EdgeInsets d = .all(8);
+''');
+        expect(await check(), {'home_title': 'unused', 'home_menu': 'unused'});
+      });
 
       test("a library's own name hides one it exports", () async {
         write('lib/consts.dart', "const title = 'home_title';\n");
@@ -1205,30 +961,6 @@ import 'ids.dart';
 final a = Key(title);
 ''');
         expect(await check(), {'home_title': 'unused', 'home_menu': 'used'});
-      });
-
-      test('a field set by an initializer counts the calls', () async {
-        write('lib/main.dart', '''
-class Tile extends StatelessWidget {
-  Tile() : id = 'home_title';
-  final String id;
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-final a = Tile();
-''');
-        expect(await check(), {'home_title': 'used', 'home_menu': 'unused'});
-        // Never called: not known.
-        write('lib/main.dart', '''
-class Tile extends StatelessWidget {
-  Tile() : id = 'other';
-  final String id;
-  Widget build(BuildContext context) => SizedBox(key: Key(id));
-}
-''');
-        expect(await check(), {
-          'home_title': 'unknown',
-          'home_menu': 'unknown',
-        });
       });
     });
 

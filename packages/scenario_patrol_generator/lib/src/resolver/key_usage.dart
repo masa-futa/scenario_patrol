@@ -181,16 +181,6 @@ KeyScan scanKeys(String root, List<String> dirs, IdCatalog catalog) {
     if (parsed.errors.isNotEmpty) program.files[relative]!.broken = true;
   }
   program.link();
-  // Every file of the app's `lib/` was read: no call of a constructor of
-  // a class there can be missed.
-  program.wholeLib =
-      dirs.any((d) {
-        final dir = p.posix.normalize(d.replaceAll(r'\', '/'));
-        return dir == 'lib' || dir == '.';
-      }) &&
-      !unreadable.keys.any((k) => k == 'lib' || k.startsWith('lib/')) &&
-      !program.files.values.any((f) => f.broken && f.path.startsWith('lib/'));
-
   final constants = <String, List<KeySite>>{};
   final keys = <KeyUse>[];
   for (final file in program.files.values) {
@@ -292,12 +282,8 @@ typedef _Import = ({
 });
 
 /// A name declared around a use: what it can hold, worked out only when
-/// asked, and its type as written, if any.
-typedef _Local = ({_Strings Function() value, String? type});
-
-/// A call of a constructor, or of what may be one: the class name, the
-/// constructor name (null for the unnamed one) and the arguments.
-typedef _Creation = ({String type, String? constructor, ArgumentList args});
+/// asked.
+typedef _Local = ({_Strings Function() value});
 
 /// A parsed Dart file.
 class _File {
@@ -315,13 +301,6 @@ class _File {
   /// `Class.name`.
   final decls = <String, List<_Decl>>{};
 
-  /// The classes it declares (not mixins or enums), by name.
-  final classInfos = <String, _Class>{};
-
-  /// Every type it declares: classes, mixins, enums, extension types and
-  /// type aliases.
-  final types = <String>{};
-
   /// Whether it has syntax errors: the parser may have left out part of it.
   var broken = false;
 
@@ -332,30 +311,6 @@ class _File {
 /// A type a file declares: a class, mixin or enum (never a string), an
 /// extension type (may be a string), or a type alias of [target].
 typedef _TypeDecl = ({bool notString, TypeAnnotation? target});
-
-/// A class declared in a file read.
-class _Class {
-  _Class(this.name, this.file);
-
-  final String name;
-  final _File file;
-
-  /// The class it extends, as written (`State<MyButton>`).
-  String? superclass;
-
-  /// Instance fields, by name.
-  final fields = <String, (VariableDeclarationList, VariableDeclaration)>{};
-
-  /// Every member it declares: fields, getters, setters and methods.
-  final members = <String>{};
-
-  final constructors = <ConstructorDeclaration>[];
-
-  /// The names of its constructors, `new` for the unnamed one.
-  Set<String> get constructorNames => {
-    for (final c in constructors) c.name?.lexeme ?? 'new',
-  };
-}
 
 /// The files read, and how their names refer to each other: a name is
 /// looked up in its own library (the file and its parts), then in the files
@@ -370,7 +325,6 @@ class _Program {
 
   final files = <String, _File>{};
   final _byUnit = Expando<_File>();
-  final _byClass = Expando<_Class>();
 
   /// Library file → files of the library.
   final _members = <String, List<String>>{};
@@ -382,25 +336,6 @@ class _Program {
   /// Library file → exported files, as for [_imports].
   final _exports = <String, List<_Import>>{};
 
-  /// Type aliases (`typedef ScreenId = String;`) → the types they stand
-  /// for, from every file read.
-  final aliases = <String, List<String>>{};
-
-  /// Names written in an `extends`, `implements`, `with` or `on` clause:
-  /// classes that may have subtypes.
-  final _supertypes = <String>{};
-
-  /// Calls of constructors, by class name.
-  final _creations = <String, List<_Creation>>{};
-
-  /// `Class.name` written without a call (a tear-off such as `Item.new`, or
-  /// a static member), by class name.
-  final _references = <String, Set<String>>{};
-
-  /// Classes whose constructor is named outside a call (a redirecting
-  /// factory, a tear-off).
-  final _constructorReferences = <String>{};
-
   /// Library file → the names its files assign to.
   final _assigned = <String, Set<String>>{};
 
@@ -410,12 +345,8 @@ class _Program {
     _byUnit[unit] = file;
     unit.accept(_Declarations(path, file.decls));
     unit.accept(_TypeParameters(typeParameters));
-    for (Token? t = unit.beginToken; t != null && !t.isEof; t = t.next) {
-      if (_isShorthand(t)) shorthands.add(t.next!.lexeme);
-    }
     for (final member in unit.declarations) {
       if (_typeName(member) case final name?) {
-        file.types.add(name);
         file.typeDecls[name] = switch (member) {
           GenericTypeAlias() => (notString: false, target: member.type),
           FunctionTypeAlias() => (notString: true, target: null),
@@ -424,30 +355,12 @@ class _Program {
           _ => (notString: true, target: null),
         };
       }
-      if (_className(member) case final name?) {
-        if (member is ClassDeclaration) {
-          final c = _Class(name, file);
-          _readClass(c, member);
-          file.classInfos[name] = c;
-          _byClass[member] = c;
-        }
-      }
-      if (member is GenericTypeAlias) {
-        (aliases[member.name.lexeme] ??= []).add(member.type.toSource());
-      } else if (member is FunctionTypeAlias) {
-        (aliases[member.name.lexeme] ??= []).add('Function');
-      }
     }
   }
 
   /// Names of type parameters declared anywhere (`class Cell<Item>`): such
   /// a name may stand for any type, whatever class has it too.
   final typeParameters = <String>{};
-
-  /// Dot shorthands (`.new(...)`, `.named`) written anywhere: the class
-  /// they make is not known, so a class with a constructor of that name
-  /// is not followed.
-  final shorthands = <String>{};
 
   /// The name of the type [member] declares, if it declares one.
   static String? _typeName(CompilationUnitMember member) {
@@ -461,43 +374,6 @@ class _Program {
     }
     return null;
   }
-
-  /// Reads the members of class [node] into [c].
-  static void _readClass(_Class c, ClassDeclaration node) {
-    for (final member in _classMembers(node)) {
-      // Not a `switch`: newer analyzer versions have more kinds of member.
-      if (member is FieldDeclaration) {
-        for (final v in member.fields.variables) {
-          c.members.add(v.name.lexeme);
-          if (!member.isStatic) c.fields[v.name.lexeme] = (member.fields, v);
-        }
-      } else if (member is MethodDeclaration) {
-        c.members.add(member.name.lexeme);
-      } else if (member is ConstructorDeclaration) {
-        c.constructors.add(member);
-      }
-    }
-    c.superclass = _clauseTypes<ExtendsClause>(node).firstOrNull;
-  }
-
-  /// The types the [T] clauses of [node] name, as written, without looking
-  /// into the class body.
-  static Iterable<String> _clauseTypes<T extends AstNode>(AstNode node) sync* {
-    for (final child in node.childEntities) {
-      if (child is T) {
-        for (final type in child.childEntities) {
-          if (type is NamedType) yield type.toSource();
-        }
-      } else if (child is AstNode &&
-          child is! ClassMember &&
-          child is! FunctionBody) {
-        yield* _clauseTypes<T>(child);
-      }
-    }
-  }
-
-  /// The class [node] declares, if it is a class of the files read.
-  _Class? classOfNode(AstNode node) => _byClass[node];
 
   /// The name [member] declares if it is a class, mixin or enum.
   static String? _className(CompilationUnitMember member) {
@@ -534,7 +410,8 @@ class _Program {
     final (prefix, name) = _splitType(t);
     if (typeParameters.contains(name)) return true;
     final decls = _typeDecls(name, prefix, at);
-    if (decls == null) return true;
+    // `ui.Locale` with a prefix of a library not read: not Dart's own type.
+    if (decls == null || decls.isEmpty && prefix != null) return true;
     if (decls.isNotEmpty) {
       return decls.any(
         (d) => switch (d.target) {
@@ -560,6 +437,9 @@ class _Program {
     }
     final decls = _typeDecls(name, prefix, at);
     if (decls == null) return false;
+    // `alias.Object` with a prefix of a library not read may be any type,
+    // `String` too: it is not Dart's own `Object`. Only `?` settles it.
+    if (decls.isEmpty && prefix != null) return nullable;
     if (decls.isNotEmpty) {
       return depth <= 8 &&
           decls.every(
@@ -601,8 +481,7 @@ class _Program {
     return unit is CompilationUnit ? _byUnit[unit] : null;
   }
 
-  /// Works out libraries, imports, exports and the calls of constructors,
-  /// once every file is added.
+  /// Works out libraries, imports and exports, once every file is added.
   void link() {
     for (final file in files.values) {
       for (final d in file.unit.directives) {
@@ -613,7 +492,6 @@ class _Program {
     }
     for (final file in files.values) {
       (_members[file.library] ??= []).add(file.path);
-      file.unit.accept(_Uses(this));
       if (file.library != file.path) continue;
       _imports[file.path] = [
         for (final d in file.unit.directives)
@@ -755,28 +633,6 @@ class _Program {
     return unread ? <_Decl>[...found, _unknown] : found;
   }
 
-  /// The class named [name] from [from], with the import [prefix] if any;
-  /// null when it is not one class of the files read.
-  _Class? lookupClass(String name, _File from, {String? prefix}) {
-    if (typeParameters.contains(name)) return null;
-    // An enum, mixin, extension type or alias of the library hides an
-    // imported class of the same name.
-    if (prefix == null) {
-      for (final path in _members[from.library] ?? [from.path]) {
-        if (files[path] case final file? when file.types.contains(name)) {
-          return file.classInfos[name];
-        }
-      }
-    }
-    final (found, unread) = _visible(
-      name,
-      from,
-      prefix,
-      (file) => [?file.classInfos[name]],
-    );
-    return found.length == 1 && !unread ? found.single : null;
-  }
-
   /// Whether [name] is an import prefix in [from]'s library, also of an
   /// import of a file that was not read.
   bool isPrefix(String name, _File from) {
@@ -785,9 +641,6 @@ class _Program {
       (d) => d is ImportDirective && d.prefix?.name == name,
     );
   }
-
-  /// Whether the whole of the app's `lib/` was read.
-  var wholeLib = false;
 
   /// Whether every file of the library of [path] was read: its library
   /// file and all its parts.
@@ -809,44 +662,6 @@ class _Program {
   /// first value: every file of the library was read, and none assigns it.
   bool keepsValue(String path, String name) =>
       libraryComplete(path) && !assignedIn(path).contains(name);
-
-  /// Whether every object of [c] is made by a constructor call the files
-  /// read show, so that its fields can be followed. Two things must hold.
-  /// No other package can use it: it is private, or in the app's own
-  /// `lib/`, which nothing imports. And every place that could use it was
-  /// read: its whole library for a private class, the whole of `lib/` for
-  /// another. Then it must have no subtypes (no class names it in
-  /// `extends`, `implements`, `with` or `on`), no type alias may stand for
-  /// it, and no constructor of it may be torn off, redirected to, or
-  /// written as a dot shorthand.
-  bool followable(_Class c) {
-    final private = c.name.startsWith('_');
-    if (!private && !c.file.path.startsWith('lib/')) return false;
-    if (!libraryComplete(c.file.path) || !private && !wholeLib) return false;
-    if (_supertypes.contains(c.name) ||
-        _constructorReferences.contains(c.name)) {
-      return false;
-    }
-    for (final targets in aliases.values) {
-      if (targets.any((t) => _baseName(t) == c.name)) return false;
-    }
-    final names = c.constructorNames;
-    if (names.any(shorthands.contains)) return false;
-    return !(_references[c.name]?.any(names.contains) ?? false);
-  }
-
-  /// The arguments of every call of [c]'s constructor [name] (`new` for the
-  /// unnamed one) in the files read. Calls of another class of the same
-  /// name are included too, which only adds values.
-  Iterable<ArgumentList> callsOf(_Class c, String name) sync* {
-    final names = c.constructorNames;
-    for (final call in _creations[c.name] ?? const <_Creation>[]) {
-      final constructor = call.constructor ?? 'new';
-      // `Item.of(...)` that is not a constructor is a static method.
-      if (!names.contains(constructor)) continue;
-      if (constructor == name) yield call.args;
-    }
-  }
 
   /// The names assigned anywhere in the library of [path].
   Set<String> assignedIn(String path) {
@@ -954,131 +769,6 @@ class _Declarations extends RecursiveAstVisitor<void> {
       return name?.lexeme;
     }
     return null;
-  }
-}
-
-/// Collects how a file uses classes: calls of constructors, constructors
-/// named outside a call, and supertypes.
-class _Uses extends RecursiveAstVisitor<void> {
-  _Uses(this.program);
-
-  final _Program program;
-
-  void _call(String type, String? constructor, ArgumentList args) {
-    (program._creations[type] ??= []).add((
-      type: type,
-      constructor: constructor == 'new' ? null : constructor,
-      args: args,
-    ));
-  }
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final constructor = node.constructorName;
-    final type = constructor.type.toSource().replaceFirst(
-      RegExp(r'<.*$', dotAll: true),
-      '',
-    );
-    final parts = type.split('.');
-    _call(parts.last, constructor.name?.name, node.argumentList);
-    // Without types, `const a.b()` may be `Item.named` as well as
-    // `ui.Item`.
-    if (constructor.name == null && parts.length == 2) {
-      _call(parts.first, parts.last, node.argumentList);
-    }
-    super.visitInstanceCreationExpression(node);
-  }
-
-  // `Item(...)`, `Item.named(...)`, `ui.Item(...)` and `ui.Item.named(...)`
-  // without `const` or `new` are method calls to the parser.
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    final target = node.target;
-    final method = node.methodName.name;
-    // Any name may be a class (`_box`, `$Box`): calls of a name that is not
-    // a class, or of a static method, are left out by [_Program.callsOf].
-    switch (target) {
-      case null:
-        _call(method, null, node.argumentList);
-      case SimpleIdentifier():
-        // `Item.named(...)`, or `ui.Item(...)` with an import prefix.
-        _call(target.name, method, node.argumentList);
-        _call(method, null, node.argumentList);
-      case PrefixedIdentifier():
-        _call(target.identifier.name, method, node.argumentList);
-      default:
-        break;
-    }
-    super.visitMethodInvocation(node);
-  }
-
-  // A constructor named outside `Item(...)`: a tear-off, or the target of a
-  // redirecting factory.
-  @override
-  void visitConstructorName(ConstructorName node) {
-    if (node.parent is! InstanceCreationExpression) {
-      program._constructorReferences.add(_baseName(node.type.toSource()));
-    }
-    super.visitConstructorName(node);
-  }
-
-  // `Item.new` and `Item.named` without a call.
-  @override
-  void visitPrefixedIdentifier(PrefixedIdentifier node) {
-    (program._references[node.prefix.name] ??= {}).add(node.identifier.name);
-    super.visitPrefixedIdentifier(node);
-  }
-
-  // `ui.Item.new` and `Item<int>.new`.
-  @override
-  void visitPropertyAccess(PropertyAccess node) {
-    if (node.target case final target?) {
-      (program._references[_baseName(target.toSource())] ??= {}).add(
-        node.propertyName.name,
-      );
-    }
-    super.visitPropertyAccess(node);
-  }
-
-  @override
-  void visitExtendsClause(ExtendsClause node) {
-    _supertypes(node);
-    super.visitExtendsClause(node);
-  }
-
-  @override
-  void visitImplementsClause(ImplementsClause node) {
-    _supertypes(node);
-    super.visitImplementsClause(node);
-  }
-
-  @override
-  void visitWithClause(WithClause node) {
-    _supertypes(node);
-    super.visitWithClause(node);
-  }
-
-  @override
-  void visitMixinOnClause(MixinOnClause node) {
-    _supertypes(node);
-    super.visitMixinOnClause(node);
-  }
-
-  // `class B = A with M;`.
-  @override
-  void visitClassTypeAlias(ClassTypeAlias node) {
-    _supertypes(node);
-    super.visitClassTypeAlias(node);
-  }
-
-  /// Records the types [node] names directly, not its type arguments:
-  /// `extends State<MyButton>` gives `MyButton` no subtype.
-  void _supertypes(AstNode node) {
-    for (final child in node.childEntities) {
-      if (child is NamedType) {
-        program._supertypes.add(_baseName(child.toSource()));
-      }
-    }
   }
 }
 
@@ -1365,17 +1055,13 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         final name = e.identifier.name;
         final from = program.fileOf(e);
         if (from == null) return _anyString;
-        // `item.id` where `item` is a parameter or a variable: a field of
-        // its type, even if an import has the prefix `item`.
-        if (_lookupLocal(prefix, e) case final local?) {
-          return _fieldOfType(local.type, name, from);
-        }
+        // `item.id` where `item` is a parameter or a variable, even if an
+        // import has the prefix `item`: a field, whose value is not known.
+        if (_isLocal(prefix, e)) return _anyString;
         // `consts.submit`: a top-level constant imported with a prefix.
         if (program.isPrefix(prefix, from)) {
           return _declared(program.lookup(name, from, prefix: prefix));
         }
-        // `widget.testId` in a `State<MyButton>`.
-        if (prefix == 'widget') return _widgetField(name, e, from);
         // `Ids.submit`: a static constant of the app's class `Ids`;
         // `item.id` of a top-level `item`: not known.
         return _capitalized.hasMatch(prefix)
@@ -1385,11 +1071,6 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         final target = e.target;
         final from = program.fileOf(e);
         if (from == null) return _anyString;
-        // `this.testId`: a field of the class.
-        if (target is ThisExpression) {
-          final c = _enclosingClass(e);
-          return c == null ? _anyString : _field(c, e.propertyName.name);
-        }
         // `consts.Ids.submit`, with an import prefix.
         if (target is PrefixedIdentifier &&
             !_isLocal(target.prefix.name, e) &&
@@ -1519,10 +1200,10 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
           // `on FormatException catch (e)`; without `on`, anything can be
           // thrown, a string too.
           final type = scope.exceptionType?.toSource();
-          return (value: () => _typed(type, scope), type: type);
+          return (value: () => _typed(type, scope));
         }
         if (scope.stackTraceParameter?.name.lexeme == name) {
-          return (value: () => null, type: 'StackTrace');
+          return (value: () => null);
         }
       case ClassDeclaration():
         return _classMember(name, scope);
@@ -1537,12 +1218,12 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       final type = parameterTypeOf(param);
       // `this.id`: the field's type is not looked up.
       if (type != null && !type.endsWith('.')) {
-        return (value: () => _typed(type, param), type: type);
+        return (value: () => _typed(type, param));
       }
       // `itemBuilder: (context, index)`: Flutter's builders pass the index
       // as an int, and `List.generate` its first parameter.
-      if (_isIndex(scope, i)) return (value: () => null, type: 'int');
-      return (value: () => _anyString, type: null);
+      if (_isIndex(scope, i)) return (value: () => null);
+      return (value: () => _anyString);
     }
     return null;
   }
@@ -1561,10 +1242,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     return null;
   }
 
-  /// A member [name] of the class [node] declares: a static field, an
-  /// instance field (see [_field]), or a getter or method, whose value is
-  /// not known. Members it inherits are not in scope: a top-level name
-  /// wins over them.
+  /// A member [name] of the class [node] declares: a static field, or an
+  /// instance field, getter or method, whose value is not known. Members it
+  /// inherits are not in scope: a top-level name wins over them.
   _Local? _classMember(String name, ClassDeclaration node) {
     for (final field in _classMembers(node).whereType<FieldDeclaration>()) {
       final list = field.fields;
@@ -1572,15 +1252,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         if (v.name.lexeme != name) continue;
         final type = list.type?.toSource();
         if (type != null && !program.maybeString(type, list)) {
-          return (value: () => null, type: type);
+          return (value: () => null);
         }
-        if (!field.isStatic) {
-          final c = program.classOfNode(node);
-          return (
-            value: () => c == null ? _anyString : _field(c, name),
-            type: type,
-          );
-        }
+        if (!field.isStatic) return (value: () => _anyString);
         final init = v.initializer;
         final fixed = list.isConst || list.isFinal;
         // A private static `var` keeps its value unless its library
@@ -1592,134 +1266,13 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
         return (
           value: () =>
               init == null || !fixed && !kept ? _anyString : _follow(init),
-          type: type,
         );
       }
     }
-    final c = program.classOfNode(node);
-    if (c != null && c.members.contains(name)) {
-      return (value: () => _anyString, type: null);
-    }
-    return null;
-  }
-
-  /// The strings instance field [name] of [c] can hold: its value, or the
-  /// arguments every call of a constructor gives it. Any string when it is
-  /// not a final field of [c], or [c] is not [_Program.followable].
-  _Strings _field(_Class c, String name) {
-    final field = c.fields[name];
-    if (field == null) return _anyString;
-    final (list, v) = field;
-    final type = list.type?.toSource();
-    // A subclass can only narrow the type.
-    if (type != null && !program.maybeString(type, list)) return null;
-    if (!list.isFinal || list.isLate || !program.followable(c)) {
-      return _anyString;
-    }
-    if (!_following.add(v)) return _anyString;
-    try {
-      final init = v.initializer;
-      return init != null ? _strings(init) : _constructed(c, name);
-    } finally {
-      _following.remove(v);
-    }
-  }
-
-  /// What the constructors of [c] give field [name]: an initializer
-  /// (`: id = 'x'`), or for a parameter `this.id`, the argument at every
-  /// call, its default value when a call leaves it out. Any string when a
-  /// constructor sets it some other way, a constructor redirects, or no
-  /// call is found.
-  _Strings _constructed(_Class c, String name) {
-    final values = <_Strings>[];
-    var calls = 0;
-    for (final k in c.constructors) {
-      if (k.factoryKeyword != null) {
-        // `factory C() = D;`; another factory makes the object with a
-        // call of its own.
-        if (k.redirectedConstructor != null) return _anyString;
-        continue;
+    for (final member in _classMembers(node)) {
+      if (member is MethodDeclaration && member.name.lexeme == name) {
+        return (value: () => _anyString);
       }
-      if (k.initializers.any((i) => i is RedirectingConstructorInvocation)) {
-        return _anyString;
-      }
-      final initializer = [
-        for (final i in k.initializers)
-          if (i is ConstructorFieldInitializer && i.fieldName.name == name) i,
-      ];
-      if (initializer.isNotEmpty) {
-        values.add(_strings(initializer.first.expression));
-        calls += program.callsOf(c, k.name?.lexeme ?? 'new').length;
-        continue;
-      }
-      FormalParameter? param;
-      var position = 0;
-      for (final candidate in k.parameters.parameters) {
-        if (candidate.name?.lexeme == name && _isFieldFormal(candidate)) {
-          param = candidate;
-          break;
-        }
-        if (!candidate.isNamed) position++;
-      }
-      if (param == null) return _anyString;
-      final byDefault = _defaultValue(param);
-      for (final args in program.callsOf(c, k.name?.lexeme ?? 'new')) {
-        calls++;
-        // A private named parameter (`this._id`) is passed as `id:`.
-        final arg = param.isNamed
-            ? _namedArgumentOf(args, name.replaceFirst(RegExp('^_'), ''))
-            : _positionalArgumentOf(args, position);
-        if (arg != null) {
-          values.add(_strings(arg));
-        } else if (byDefault != null) {
-          values.add(_strings(byDefault));
-        }
-        // Left out without a default value: null.
-      }
-    }
-    if (calls == 0) return _anyString;
-    return _unionOf(values);
-  }
-
-  /// `widget.name` in a `State<W>`: field [name] of `W`.
-  _Strings _widgetField(String name, AstNode use, _File from) {
-    final state = _enclosingClass(use);
-    final type = state?.superclass;
-    if (state == null ||
-        type == null ||
-        state.members.contains('widget') ||
-        program.lookup('widget', from) != null) {
-      return _anyString;
-    }
-    final match = RegExp(
-      r'^(?:\w+\.)?State<(.+)>$',
-      dotAll: true,
-    ).firstMatch(type);
-    if (match == null) return _anyString;
-    return _fieldOfType(match.group(1), name, state.file);
-  }
-
-  /// Field [name] of a value of [type], as written in [from].
-  _Strings _fieldOfType(String? type, String name, _File from) {
-    if (type == null) return _anyString;
-    final t = type
-        .replaceAll('?', '')
-        .replaceFirst(RegExp(r'<.*$', dotAll: true), '');
-    final parts = t.split('.');
-    final c = parts.length > 2
-        ? null
-        : program.lookupClass(
-            parts.last,
-            from,
-            prefix: parts.length == 2 ? parts.first : null,
-          );
-    return c == null ? _anyString : _field(c, name);
-  }
-
-  /// The class of the files read that [node] is in.
-  _Class? _enclosingClass(AstNode node) {
-    for (AstNode? n = node.parent; n != null; n = n.parent) {
-      if (n is ClassDeclaration) return program.classOfNode(n);
     }
     return null;
   }
@@ -1741,11 +1294,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
       for (final pattern in patterns) ..._patternVariables(pattern, name),
     ];
     if (found.isEmpty) return null;
-    final types = [for (final v in found) v.type?.toSource()];
     return (
       value: () =>
           _union([for (final v in found) _typed(v.type?.toSource(), v)]),
-      type: types.length == 1 ? types.single : null,
     );
   }
 
@@ -1772,7 +1323,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
     ];
     if (declaring.isEmpty) return null;
     if (declaring.length < group.length) {
-      return (value: () => _anyString, type: null);
+      return (value: () => _anyString);
     }
     return _pattern(name, declaring);
   }
@@ -1785,7 +1336,7 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
           when parts.loopVariable.name.lexeme == name &&
               !_within(use, parts.iterable):
         final type = parts.loopVariable.type?.toSource();
-        return (value: () => _typed(type, parts), type: type);
+        return (value: () => _typed(type, parts));
       case ForPartsWithDeclarations():
         return _variable(name, parts.variables, scope);
       // `for (final (a, b) in pairs)`: not seen in `pairs`.
@@ -1802,10 +1353,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   _Local? _variable(String name, VariableDeclarationList list, AstNode scope) {
     for (final v in list.variables) {
       if (v.name.lexeme != name) continue;
-      final type = list.type?.toSource() ?? _createdType(v.initializer);
       if (list.type case final declared?
           when !program.maybeString(declared.toSource(), list)) {
-        return (value: () => null, type: type);
+        return (value: () => null);
       }
       final init = v.initializer;
       // A variable with no value here, or one that is assigned again:
@@ -1815,9 +1365,9 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
               !list.isFinal &&
               (_assignedIn(scope).contains(name) ||
                   (program.fileOf(scope)?.broken ?? true))) {
-        return (value: () => _anyString, type: type);
+        return (value: () => _anyString);
       }
-      return (value: () => _follow(init), type: type);
+      return (value: () => _follow(init));
     }
     return null;
   }
@@ -1825,15 +1375,6 @@ class _KeyFinder extends RecursiveAstVisitor<void> {
   /// The names assigned in [scope].
   Set<String> _assignedIn(AstNode scope) =>
       _assignedNamesIn[scope] ??= _assignedNames(scope);
-
-  /// The class [e] makes, when it is a constructor call (`Item(...)`).
-  static String? _createdType(Expression? e) => switch (e) {
-    InstanceCreationExpression() => e.constructorName.type.toSource(),
-    MethodInvocation(target: null)
-        when _capitalized.hasMatch(e.methodName.name) =>
-      e.methodName.name,
-    _ => null,
-  };
 
   _Strings _typed(String? type, AstNode at) =>
       type == null || program.maybeString(type, at) ? _anyString : null;
@@ -2007,18 +1548,19 @@ bool _isShorthand(Token dot) {
       previous.type != TokenType.STRING_INTERPOLATION_IDENTIFIER;
 }
 
-/// `key: .new('home_title')` and other dot shorthands given as `key:`,
-/// found in the tokens: older analyzer versions cannot parse them. A
-/// string written in full is that value; anything else may be any text.
+/// Keys written as dot shorthands, found in the tokens: older analyzer
+/// versions cannot parse them. Any shorthand given as `key:`, and any
+/// `.new(...)` with one argument, wherever it is (`final Key k =
+/// .new('x')`, `key: f ? .new('x') : null`): the type it makes is not
+/// known, so it may be a key. A string written in full is that value;
+/// anything else may be any text.
 List<KeyUse> _shorthandKeys(_File file) {
   final found = <KeyUse>[];
   for (Token? t = file.unit.beginToken; t != null && !t.isEof; t = t.next) {
+    if (!_isShorthand(t)) continue;
     final colon = _before(t);
-    if (!_isShorthand(t) ||
-        colon?.lexeme != ':' ||
-        _before(colon!)?.lexeme != 'key') {
-      continue;
-    }
+    final asKey = colon?.lexeme == ':' && _before(colon!)?.lexeme == 'key';
+    if (!asKey && !_oneArgumentNew(t.next!)) continue;
     final name = t.next!;
     var end = name;
     List<String?> value = [null];
@@ -2039,6 +1581,9 @@ List<KeyUse> _shorthandKeys(_File file) {
       ).firstMatch(literal?.lexeme ?? '');
       if (name.lexeme == 'new' && match != null && literal!.next == end) {
         value = [match.group(1) ?? match.group(2)];
+      } else if (!asKey && literal!.next == end && _notStringToken(literal)) {
+        // `.new(1)`: not a string, so not a key a scenario can name.
+        continue;
       }
     }
     final source = file.source.getText(t.offset, end.end);
@@ -2055,6 +1600,34 @@ List<KeyUse> _shorthandKeys(_File file) {
   }
   return found;
 }
+
+/// Whether [name] (after the `.` of a shorthand) is `new(...)` with a
+/// single positional argument, as `Key(...)` and `ValueKey(...)` take.
+bool _oneArgumentNew(Token name) {
+  final open = name.next;
+  if (name.lexeme != 'new' || open?.lexeme != '(') return false;
+  final first = open!.next;
+  if (first == null || first.lexeme == ')') return false;
+  // `.new(id: x)`: a named argument.
+  if (first.isIdentifier && first.next?.lexeme == ':') return false;
+  var depth = 0;
+  for (Token? u = first; u != null && !u.isEof; u = u.next) {
+    if (const {'(', '[', '{'}.contains(u.lexeme)) depth++;
+    if (const {')', ']', '}'}.contains(u.lexeme)) {
+      if (depth == 0) return true;
+      depth--;
+    }
+    // A second argument; a trailing comma is not one.
+    if (depth == 0 && u.lexeme == ',' && u.next?.lexeme != ')') return false;
+  }
+  return false;
+}
+
+/// Whether [token] alone is a value that is not a string.
+bool _notStringToken(Token token) =>
+    token.type == TokenType.INT ||
+    token.type == TokenType.DOUBLE ||
+    const {'true', 'false', 'null'}.contains(token.lexeme);
 
 /// The variables named [name] that [pattern] declares.
 List<DeclaredVariablePattern> _patternVariables(
@@ -2088,52 +1661,6 @@ bool _hasSynthetic(AstNode node) {
 bool _within(AstNode use, AstNode? node) =>
     node != null && node.offset <= use.offset && use.end <= node.end;
 
-/// Whether [param] is `this.name`.
-bool _isFieldFormal(FormalParameter param) =>
-    param is FieldFormalParameter ||
-    param.childEntities.any((c) => c is FieldFormalParameter);
-
-/// The default value of [param], found without naming the nodes that hold
-/// it, which differ between analyzer versions.
-Expression? _defaultValue(FormalParameter param) {
-  final end = param.name?.end ?? param.end;
-  Expression? search(AstNode node) {
-    for (final child in node.childEntities) {
-      if (child is Expression && child.offset >= end) return child;
-      if (child is AstNode &&
-          child is! Expression &&
-          child is! TypeAnnotation &&
-          child is! FormalParameterList &&
-          child is! Annotation) {
-        final found = search(child);
-        if (found != null) return found;
-      }
-    }
-    return null;
-  }
-
-  return search(param);
-}
-
-/// The argument named [name] in [args].
-Expression? _namedArgumentOf(ArgumentList args, String name) {
-  for (final AstNode arg in args.arguments) {
-    final match = _namedArgument.firstMatch(arg.toSource());
-    if (match == null || match.group(1) != name) continue;
-    return arg.childEntities.whereType<Expression>().lastOrNull;
-  }
-  return null;
-}
-
-/// The positional argument at [index] in [args].
-Expression? _positionalArgumentOf(ArgumentList args, int index) {
-  final positional = [
-    for (final AstNode arg in args.arguments)
-      if (arg is Expression && !_namedArgument.hasMatch(arg.toSource())) arg,
-  ];
-  return index < positional.length ? positional[index] : null;
-}
-
 /// The members a class declares, found without naming the nodes between,
 /// which differ between analyzer versions.
 Iterable<ClassMember> _classMembers(AstNode node) sync* {
@@ -2156,15 +1683,6 @@ Iterable<ClassMember> _classMembers(AstNode node) sync* {
       .split('.');
   return (parts.length > 1 ? parts[parts.length - 2] : null, parts.last);
 }
-
-/// A type's name without its import prefix, type arguments and `?`:
-/// `ui.Item<int>?` is `Item`.
-String _baseName(String type) => type
-    .replaceFirst(RegExp(r'<.*$', dotAll: true), '')
-    .replaceAll('?', '')
-    .trim()
-    .split('.')
-    .last;
 
 /// A class name, by Dart's naming convention.
 final _capitalized = RegExp(r'^_?[A-Z]');
