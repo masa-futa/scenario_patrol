@@ -154,7 +154,7 @@ Future<ProcessResult> runWithTimeout(
   List<String> arguments,
   Duration timeout, {
   bool runInShell = false,
-  void Function(Process process) kill = killProcessTree,
+  FutureOr<void> Function(Process process) kill = killProcessTree,
 }) async {
   final process = await Process.start(
     executable,
@@ -180,7 +180,7 @@ Future<ProcessResult> runWithTimeout(
       systemEncoding.decode(stderrBytes),
     );
   } on TimeoutException {
-    kill(process);
+    await kill(process);
     await stdoutSub.cancel();
     await stderrSub.cancel();
     rethrow;
@@ -191,10 +191,29 @@ Future<ProcessResult> runWithTimeout(
 /// `cmd.exe`, which starts the Dart process that does the work, and killing
 /// only `cmd.exe` would leave that one running. `taskkill /T` ends the whole
 /// tree; if it cannot run, the process alone is killed.
-void killProcessTree(Process process, {bool? windows}) {
+///
+/// `taskkill` gets [taskkillTimeout]; if it cannot start or does not end in
+/// time, only the process itself is killed and its children may be left.
+Future<void> killProcessTree(
+  Process process, {
+  bool? windows,
+  Duration taskkillTimeout = const Duration(seconds: 10),
+}) async {
   if (windows ?? Platform.isWindows) {
     try {
-      Process.runSync('taskkill', ['/PID', '${process.pid}', '/T', '/F']);
+      final taskkill = await Process.start('taskkill', [
+        '/PID',
+        '${process.pid}',
+        '/T',
+        '/F',
+      ]);
+      await taskkill.exitCode.timeout(
+        taskkillTimeout,
+        onTimeout: () {
+          taskkill.kill(ProcessSignal.sigkill);
+          return -1;
+        },
+      );
     } on ProcessException {
       // Fall through to killing the process itself.
     }
@@ -227,7 +246,10 @@ String? findExecutable(
     for (final ext in extensions) {
       final candidate = p.join(dir, '$name$ext');
       try {
-        if (FileSystemEntity.typeSync(candidate) == FileSystemEntityType.file) {
+        final stat = FileStat.statSync(candidate);
+        // On POSIX the shell skips a file it cannot execute.
+        if (stat.type == FileSystemEntityType.file &&
+            (onWindows || stat.mode & 0x49 != 0)) {
           return candidate;
         }
       } on FileSystemException {
@@ -257,7 +279,7 @@ class DoctorCommand extends Command<int> {
       'verbose',
       abbr: 'v',
       negatable: false,
-      help: 'Also report which patrol and git executables on PATH were used.',
+      help: 'Also report which patrol and git executables are first on PATH.',
     );
   }
 
@@ -1280,6 +1302,17 @@ class _Doctor {
     final all = [
       for (final m in _codeMatches(runnerPattern, text)) m.group(1)!,
     ];
+    // Outside defaultConfig, a runner counts as the default only when it is
+    // not in a flavor (such as `defaultConfig.testInstrumentationRunner =`).
+    final flavorsBody = _blockBody(text, RegExp(r'\bproductFlavors\s*\{'));
+    final flavorsStart = flavorsBody == null ? -1 : text.indexOf(flavorsBody);
+    final outsideFlavors = [
+      for (final m in _codeMatches(runnerPattern, text))
+        if (flavorsStart < 0 ||
+            m.start < flavorsStart ||
+            m.start >= flavorsStart + flavorsBody!.length)
+          m.group(1)!,
+    ];
     // The flavor `patrol test` builds (pubspec.yaml) overrides defaultConfig
     // when it sets its own runner.
     final flavor = _patrolFlavor();
@@ -1289,7 +1322,7 @@ class _Doctor {
     final runner =
         flavorRunner ??
         runnerIn(_blockBody(text, RegExp(r'\bdefaultConfig\s*\{'))) ??
-        all.firstOrNull;
+        outsideFlavors.firstOrNull;
     if (runner == patrolRunner) {
       section.ok(
         flavorRunner == null
@@ -1300,7 +1333,7 @@ class _Doctor {
       section.error(
         msg.doctorFlavorRunnerWrong(flavor!, flavorRunner),
         path: gradle,
-        hint: msg.doctorRunnerHint(gradle),
+        hint: msg.doctorFlavorRunnerHint(gradle, flavor),
       );
     } else if (all.contains(patrolRunner)) {
       // Set somewhere other than defaultConfig, such as a flavor that a
@@ -1865,19 +1898,27 @@ bool _ignored(List<String> patterns, String target, {required bool isDir}) {
 /// string literals is kept, so `"https://..."` stays whole.
 String _withoutComments(String text) {
   final out = StringBuffer();
+  // The open quote: `'` or `"`, which ends at the line's end at the latest,
+  // or `'''` / `"""`, which may span lines (as in [_stringRanges]).
   String? quote;
   var i = 0;
   while (i < text.length) {
     final c = text[i];
     final next = i + 1 < text.length ? text[i + 1] : '';
     if (quote != null) {
-      out.write(c);
       if (c == r'\' && next.isNotEmpty) {
-        out.write(next);
+        out.write('$c$next');
         i += 2;
         continue;
       }
-      if (c == quote || c == '\n') quote = null;
+      if (text.startsWith(quote, i)) {
+        out.write(quote);
+        i += quote.length;
+        quote = null;
+        continue;
+      }
+      out.write(c);
+      if (c == '\n' && quote.length == 1) quote = null;
       i++;
     } else if (c == '/' && next == '/') {
       final end = text.indexOf('\n', i);
@@ -1889,8 +1930,11 @@ String _withoutComments(String text) {
       // Keep line breaks, so that line-based matches still work.
       out.write('\n' * '\n'.allMatches(text.substring(i, end)).length);
       i = end + 2;
+    } else if (c == '"' || c == "'") {
+      quote = text.startsWith(c * 3, i) ? c * 3 : c;
+      out.write(quote);
+      i += quote.length;
     } else {
-      if (c == '"' || c == "'") quote = c;
       out.write(c);
       i++;
     }

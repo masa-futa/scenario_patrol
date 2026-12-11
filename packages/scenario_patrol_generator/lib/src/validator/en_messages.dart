@@ -986,7 +986,8 @@ class EnMessages implements Messages {
   String doctorPackageConfigFromParent(String path) =>
       'This project\'s packages do not seem to be resolved. $path in a folder above was used, but it does not list this project (it is not a member of that pub workspace).';
   @override
-  String doctorExecutable(String name, String path) => '$name: used $path';
+  String doctorExecutable(String name, String path) =>
+      '$name: first on PATH is $path';
   @override
   String doctorExecutableNotOnPath(String name) =>
       '$name was not found on PATH.';
@@ -1076,6 +1077,9 @@ class EnMessages implements Messages {
   @override
   String doctorFlavorRunnerWrong(String flavor, String runner) =>
       'testInstrumentationRunner of flavor $flavor, which patrol: selects, is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
+  @override
+  String doctorFlavorRunnerHint(String file, String flavor) =>
+      'In productFlavors of $file, set testInstrumentationRunner of flavor $flavor to pl.leancode.patrol.PatrolJUnitRunner, or remove it so that the one in defaultConfig applies.';
   @override
   String doctorRunnerElsewhere(String runner) =>
       'testInstrumentationRunner in defaultConfig is $runner; PatrolJUnitRunner is set only somewhere else (such as a flavor). Runs that do not select that flavor cannot run tests on Android.';

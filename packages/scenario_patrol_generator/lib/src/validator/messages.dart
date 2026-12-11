@@ -405,6 +405,7 @@ abstract class Messages {
   String doctorRunnerWrong(String runner);
   String doctorFlavorRunnerOk(String flavor);
   String doctorFlavorRunnerWrong(String flavor, String runner);
+  String doctorFlavorRunnerHint(String file, String flavor);
   String doctorRunnerElsewhere(String runner);
   String doctorRunnerHint(String file);
   String get doctorClearPackageDataOk;
@@ -1379,7 +1380,8 @@ class JaMessages implements Messages {
   String doctorPackageConfigFromParent(String path) =>
       'このプロジェクトのパッケージは解決されていないようです。上のフォルダの $path を使いましたが、そこにこのプロジェクトは入っていません（pub workspace のメンバーではありません）。';
   @override
-  String doctorExecutable(String name, String path) => '$name: $path を使いました';
+  String doctorExecutable(String name, String path) =>
+      '$name: PATH で最初に見つかったのは $path';
   @override
   String doctorExecutableNotOnPath(String name) => '$name は PATH に見つかりませんでした。';
   @override
@@ -1466,6 +1468,9 @@ class JaMessages implements Messages {
   @override
   String doctorFlavorRunnerWrong(String flavor, String runner) =>
       'patrol: で選んだ flavor $flavor の testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
+  @override
+  String doctorFlavorRunnerHint(String file, String flavor) =>
+      '$file の productFlavors で、flavor $flavor の testInstrumentationRunner を pl.leancode.patrol.PatrolJUnitRunner にするか、消して defaultConfig の値を使ってください。';
   @override
   String doctorRunnerElsewhere(String runner) =>
       'defaultConfig の testInstrumentationRunner は $runner で、PatrolJUnitRunner は別の場所（flavor など）にだけあります。その flavor を選ばない実行では Android でテストを動かせません。';

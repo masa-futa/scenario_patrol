@@ -95,7 +95,7 @@ doctor:
   platforms: [android]
 ```
 
-When the iOS (or Android) checks report errors and `doctor.platforms` is not set, `doctor` adds a note with this snippet.
+When the iOS (or Android) checks report errors and `doctor.platforms` is not set, `doctor` adds a note with this snippet. Skipping without the setting looks at scenario files only; if the project also passes hand-written tests to `patrol test`, list the platforms they run on.
 
 ## Patrol's settings
 

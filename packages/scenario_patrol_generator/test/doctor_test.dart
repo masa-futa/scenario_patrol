@@ -669,7 +669,7 @@ void main() {
       test('the Windows tree kill still kills without taskkill', () async {
         // Here taskkill does not exist; the process itself must still go.
         final process = await Process.start('sleep', ['30']);
-        killProcessTree(process, windows: !Platform.isWindows);
+        await killProcessTree(process, windows: !Platform.isWindows);
         expect(
           await process.exitCode.timeout(const Duration(seconds: 10)),
           isNot(0),
@@ -1183,6 +1183,47 @@ dependencies {
         expect(report, has(DoctorLevel.warning, 'only somewhere else'));
       });
 
+      test(
+        'a runner only in a flavor, with none in defaultConfig, is a warning',
+        () async {
+          final text = gradle(devRunner: 'pl.leancode.patrol.PatrolJUnitRunner')
+              .replaceFirst(
+                '        testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"\n',
+                '',
+              );
+          expect(text, contains('create("dev")'));
+          project.write('android/app/build.gradle.kts', text);
+          final report = await project.run();
+          expect(report.hasErrors, isFalse);
+          expect(report, has(DoctorLevel.warning, 'only somewhere else'));
+        },
+      );
+
+      test('a runner set outside defaultConfig and flavors counts', () async {
+        project.write(
+          'android/app/build.gradle.kts',
+          '${_gradle.replaceFirst('        testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"\n', '')}'
+              'android.defaultConfig.testInstrumentationRunner = '
+              '"pl.leancode.patrol.PatrolJUnitRunner"\n',
+        );
+        expect(problems(await project.run()), isEmpty);
+      });
+
+      test('the fix for a wrong flavor runner names the flavor', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write(
+            'android/app/build.gradle.kts',
+            gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
+          );
+        final report = await project.run();
+        final finding = report.findings.firstWhere(
+          (f) => f.message.contains('flavor dev'),
+        );
+        expect(finding.hint, contains('productFlavors'));
+        expect(finding.hint, contains('flavor dev'));
+      });
+
       test('flavors that keep the default runner pass', () async {
         project
           ..write('pubspec.yaml', '$_pubspec  flavor: prod\n')
@@ -1331,6 +1372,24 @@ dependencies {
         );
       },
     );
+
+    test('// inside a multi-line string is not a comment', () async {
+      project.write(
+        'android/app/build.gradle.kts',
+        'val note = """\ntext // example"""\n$_gradle',
+      );
+      expect(problems(await project.run()), isEmpty);
+      project
+        ..delete('android/app/build.gradle.kts')
+        ..write(
+          'android/app/build.gradle',
+          "def note = '''\ntext // example'''\n${_gradle.replaceAll(' = ', ' ')}",
+        );
+      expect(
+        await project.run(),
+        has(DoctorLevel.ok, 'testInstrumentationRunner is PatrolJUnitRunner'),
+      );
+    });
 
     test('// inside a string is not a comment', () async {
       project.write(
@@ -1662,27 +1721,43 @@ dependencies {
     setUp(() => bin = Directory.systemTemp.createTempSync('sp_path_'));
     tearDown(() => bin.deleteSync(recursive: true));
 
+    /// An empty file that may be run.
+    void executable(String path) {
+      File(path).writeAsStringSync('');
+      if (!Platform.isWindows) Process.runSync('chmod', ['755', path]);
+    }
+
+    final windows = Platform.isWindows;
+
     test('findExecutable searches PATH in order', () {
       final first = Directory(p.join(bin.path, 'a'))..createSync();
       final second = Directory(p.join(bin.path, 'b'))..createSync();
-      File(p.join(second.path, 'patrol')).writeAsStringSync('');
-      final path = '${first.path}:${second.path}';
+      executable(p.join(second.path, 'patrol'));
+      final path = [first.path, second.path].join(windows ? ';' : ':');
       expect(
-        findExecutable('patrol', environment: {'PATH': path}, windows: false),
+        findExecutable('patrol', environment: {'PATH': path}, windows: windows),
         p.join(second.path, 'patrol'),
       );
-      File(p.join(first.path, 'patrol')).writeAsStringSync('');
+      // A file that cannot be run is skipped, as the shell does.
+      if (!windows) {
+        File(p.join(first.path, 'patrol')).writeAsStringSync('');
+        expect(
+          findExecutable('patrol', environment: {'PATH': path}, windows: false),
+          p.join(second.path, 'patrol'),
+        );
+      }
+      executable(p.join(first.path, 'patrol'));
       expect(
-        findExecutable('patrol', environment: {'PATH': path}, windows: false),
+        findExecutable('patrol', environment: {'PATH': path}, windows: windows),
         p.join(first.path, 'patrol'),
       );
       // A directory of that name is not the command.
       expect(
-        findExecutable('a', environment: {'PATH': bin.path}, windows: false),
+        findExecutable('a', environment: {'PATH': bin.path}, windows: windows),
         isNull,
       );
       expect(
-        findExecutable('git', environment: {'PATH': path}, windows: false),
+        findExecutable('git', environment: {'PATH': path}, windows: windows),
         isNull,
       );
     });
@@ -1700,7 +1775,7 @@ dependencies {
     });
 
     test('only --verbose names the executables', () async {
-      File(p.join(bin.path, 'patrol')).writeAsStringSync('');
+      executable(p.join(bin.path, 'patrol'));
       final env = {'PATH': bin.path};
       Future<DoctorReport> run({required bool verbose}) => runDoctor(
         project.root,
@@ -1710,11 +1785,14 @@ dependencies {
         environment: env,
       );
       final quiet = await run(verbose: false);
-      expect(quiet, isNot(has(DoctorLevel.info, 'patrol: used')));
+      expect(quiet, isNot(has(DoctorLevel.info, 'patrol: first on PATH')));
       final loud = await run(verbose: true);
       expect(
         loud,
-        has(DoctorLevel.info, 'patrol: used ${p.join(bin.path, 'patrol')}'),
+        has(
+          DoctorLevel.info,
+          'patrol: first on PATH is ${p.join(bin.path, 'patrol')}',
+        ),
       );
       // git is not on this PATH; the run itself used the real one (or none).
       expect(
