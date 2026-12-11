@@ -983,6 +983,9 @@ class EnMessages implements Messages {
   String doctorPackageVersionUnknown(String package) =>
       'Could not read the version of $package.';
   @override
+  String doctorPackageConfigFromParent(String path) =>
+      'This project\'s packages do not seem to be resolved. $path in a folder above was used, but it does not list this project (it is not a member of that pub workspace).';
+  @override
   String doctorLockUnreadable(String path, String reason) =>
       'Could not read $path ($reason). Package versions were read from each package\'s pubspec.yaml instead.';
   @override

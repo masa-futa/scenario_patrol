@@ -741,12 +741,27 @@ class _Doctor {
       final json = jsonDecode(config.readAsStringSync());
       final packages = (json as Map<String, dynamic>)['packages'] as List;
       final base = Uri.directory(p.dirname(config.path));
-      return {
+      final resolved = {
         for (final entry in packages.cast<Map<String, dynamic>>())
           entry['name'] as String: p.normalize(
             base.resolve(entry['rootUri'] as String).toFilePath(),
           ),
       };
+      // A package config above the project counts only for a member of
+      // that workspace, which it lists. Another project's config means
+      // this one never ran pub get. Paths are compared once symbolic links
+      // are resolved, and a mismatch is only a warning.
+      if (!p.equals(dir, p.absolute(root))) {
+        final self = _canonical(root);
+        if (!resolved.values.any((path) => _canonical(path) == self)) {
+          section.warning(
+            msg.doctorPackageConfigFromParent(shown),
+            path: shown,
+            hint: msg.doctorPubGetHint,
+          );
+        }
+      }
+      return resolved;
     } on FileSystemException catch (e) {
       section.error(
         msg.doctorFileUnreadable(shown, e.osError?.message ?? e.message),
@@ -768,6 +783,15 @@ class _Doctor {
       );
     }
     return null;
+  }
+
+  /// [path] with symbolic links resolved, or normalized when that fails.
+  static String _canonical(String path) {
+    try {
+      return p.normalize(Directory(path).resolveSymbolicLinksSync());
+    } on FileSystemException {
+      return p.normalize(p.absolute(path));
+    }
   }
 
   /// Resolved versions from the `pubspec.lock` next to the package config.

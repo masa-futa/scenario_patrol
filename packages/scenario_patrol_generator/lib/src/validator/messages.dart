@@ -374,6 +374,7 @@ abstract class Messages {
   String doctorBundleIdOk(String id);
   String doctorPackageVersionUnknown(String package);
   String doctorLockUnreadable(String path, String reason);
+  String doctorPackageConfigFromParent(String path);
   String doctorScenariosUnlisted(String dir, String reason);
   String doctorUiTestRunnerIncludeFirst(String path);
   String doctorTestSuffixOk(String suffix);
@@ -1371,6 +1372,9 @@ class JaMessages implements Messages {
   String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
   @override
   String doctorPackageVersionUnknown(String package) => '$package の版を読めませんでした。';
+  @override
+  String doctorPackageConfigFromParent(String path) =>
+      'このプロジェクトのパッケージは解決されていないようです。上のフォルダの $path を使いましたが、そこにこのプロジェクトは入っていません（pub workspace のメンバーではありません）。';
   @override
   String doctorLockUnreadable(String path, String reason) =>
       '$path を読めませんでした（$reason）。パッケージの版は、それぞれの pubspec.yaml から読みました。';

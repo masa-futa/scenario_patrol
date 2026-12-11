@@ -442,6 +442,81 @@ void main() {
       expect(problems(await project.run()), isEmpty);
     });
 
+    group('a package config above the project', () {
+      /// A copy of the project's files in apps/inner, without its own
+      /// package config, so the one in the project above is found.
+      String inner() {
+        final inner = p.join(project.root, 'apps', 'inner');
+        for (final name in [
+          'pubspec.yaml',
+          'scenario_patrol.yaml',
+          'android/app/build.gradle.kts',
+          'patrol_test/launch.dart',
+        ]) {
+          File(p.join(inner, name))
+            ..createSync(recursive: true)
+            ..writeAsStringSync(
+              File(p.join(project.root, name)).readAsStringSync(),
+            );
+        }
+        return inner;
+      }
+
+      Future<DoctorReport> run(String root) => runDoctor(
+        root,
+        messagesLocale: 'en',
+        patrolCli: () async => const PatrolCliInfo.found('4.10.0'),
+      );
+
+      test('of another project is a warning', () async {
+        final report = await run(inner());
+        final finding = report.findings.firstWhere(
+          (f) => f.message.contains('not seem to be resolved'),
+        );
+        expect(finding.level, DoctorLevel.warning);
+        expect(finding.path, '../../.dart_tool/package_config.json');
+      });
+
+      test('of the workspace the project is in is fine', () async {
+        final root = inner();
+        project.package('inner', '1.0.0');
+        // The workspace lists its member at its real path.
+        final config = File(
+          p.join(project.root, '.dart_tool/package_config.json'),
+        );
+        config.writeAsStringSync(
+          config.readAsStringSync().replaceFirst(
+            '"../pkgs/inner"',
+            '"../apps/inner"',
+          ),
+        );
+        expect(
+          await run(root),
+          isNot(has(DoctorLevel.warning, 'not seem to be resolved')),
+        );
+
+        // Also when the project is reached through a symbolic link.
+        if (!Platform.isWindows) {
+          final link = Directory.systemTemp.createTempSync('sp_link_');
+          addTearDown(() => link.deleteSync(recursive: true));
+          final linked = p.join(link.path, 'inner');
+          Link(linked).createSync(root);
+          // The workspace is found from the real folder only, so the link
+          // must lead into it: point the member at the link instead.
+          config.writeAsStringSync(
+            config.readAsStringSync().replaceFirst(
+              '"../apps/inner"',
+              jsonEncode(Uri.directory(linked).toString()),
+            ),
+          );
+          expect(
+            await run(root),
+            isNot(has(DoctorLevel.warning, 'not seem to be resolved')),
+          );
+        }
+      });
+    });
+
     test('a generator other than the running one is a warning', () async {
       project
         ..package('scenario_patrol', '9.9.9')
