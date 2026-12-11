@@ -986,6 +986,14 @@ class EnMessages implements Messages {
   String doctorPackageConfigFromParent(String path) =>
       'This project\'s packages do not seem to be resolved. $path in a folder above was used, but it does not list this project (it is not a member of that pub workspace).';
   @override
+  String doctorExecutable(String name, String path) => '$name: used $path';
+  @override
+  String doctorExecutableNotOnPath(String name) =>
+      '$name was not found on PATH.';
+  @override
+  String doctorGitNotUsed(String gitignore) =>
+      'git could not be used, so $gitignore was read instead.';
+  @override
   String doctorLockUnreadable(String path, String reason) =>
       'Could not read $path ($reason). Package versions were read from each package\'s pubspec.yaml instead.';
   @override

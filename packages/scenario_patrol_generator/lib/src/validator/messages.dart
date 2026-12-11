@@ -375,6 +375,9 @@ abstract class Messages {
   String doctorPackageVersionUnknown(String package);
   String doctorLockUnreadable(String path, String reason);
   String doctorPackageConfigFromParent(String path);
+  String doctorExecutable(String name, String path);
+  String doctorExecutableNotOnPath(String name);
+  String doctorGitNotUsed(String gitignore);
   String doctorScenariosUnlisted(String dir, String reason);
   String doctorUiTestRunnerIncludeFirst(String path);
   String doctorTestSuffixOk(String suffix);
@@ -1375,6 +1378,13 @@ class JaMessages implements Messages {
   @override
   String doctorPackageConfigFromParent(String path) =>
       'このプロジェクトのパッケージは解決されていないようです。上のフォルダの $path を使いましたが、そこにこのプロジェクトは入っていません（pub workspace のメンバーではありません）。';
+  @override
+  String doctorExecutable(String name, String path) => '$name: $path を使いました';
+  @override
+  String doctorExecutableNotOnPath(String name) => '$name は PATH に見つかりませんでした。';
+  @override
+  String doctorGitNotUsed(String gitignore) =>
+      'git を使えなかったため、$gitignore を読みました。';
   @override
   String doctorLockUnreadable(String path, String reason) =>
       '$path を読めませんでした（$reason）。パッケージの版は、それぞれの pubspec.yaml から読みました。';

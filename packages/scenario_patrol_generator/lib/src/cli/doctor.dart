@@ -146,13 +146,15 @@ Future<PatrolCliInfo> probePatrolCli({
 }
 
 /// Runs [executable] and waits up to [timeout] for it to exit. On timeout
-/// the process is killed and [TimeoutException] is thrown, so a hanging
-/// check does not leave processes behind.
+/// the process is killed with [kill] (by default with the processes it
+/// started, see [killProcessTree]) and [TimeoutException] is thrown, so a
+/// hanging check does not leave processes behind.
 Future<ProcessResult> runWithTimeout(
   String executable,
   List<String> arguments,
   Duration timeout, {
   bool runInShell = false,
+  void Function(Process process) kill = killProcessTree,
 }) async {
   final process = await Process.start(
     executable,
@@ -178,11 +180,62 @@ Future<ProcessResult> runWithTimeout(
       systemEncoding.decode(stderrBytes),
     );
   } on TimeoutException {
-    process.kill(ProcessSignal.sigkill);
+    kill(process);
     await stdoutSub.cancel();
     await stderrSub.cancel();
     rethrow;
   }
+}
+
+/// Kills [process]. On Windows its child processes too: `patrol` runs in
+/// `cmd.exe`, which starts the Dart process that does the work, and killing
+/// only `cmd.exe` would leave that one running. `taskkill /T` ends the whole
+/// tree; if it cannot run, the process alone is killed.
+void killProcessTree(Process process, {bool? windows}) {
+  if (windows ?? Platform.isWindows) {
+    try {
+      Process.runSync('taskkill', ['/PID', '${process.pid}', '/T', '/F']);
+    } on ProcessException {
+      // Fall through to killing the process itself.
+    }
+  }
+  process.kill(ProcessSignal.sigkill);
+}
+
+/// Where [name] is found on the `PATH` in [environment], as the shell would
+/// find it: the first directory that has it, with an extension from
+/// `PATHEXT` on Windows. Null when it is not found.
+String? findExecutable(
+  String name, {
+  Map<String, String>? environment,
+  bool? windows,
+}) {
+  final env = environment ?? Platform.environment;
+  final onWindows = windows ?? Platform.isWindows;
+  final path = env['PATH'] ?? env['Path'] ?? '';
+  final extensions = onWindows
+      ? [
+          '',
+          ...(env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD')
+              .split(';')
+              .where((e) => e.isNotEmpty)
+              .map((e) => e.toLowerCase()),
+        ]
+      : [''];
+  for (final dir in path.split(onWindows ? ';' : ':')) {
+    if (dir.isEmpty) continue;
+    for (final ext in extensions) {
+      final candidate = p.join(dir, '$name$ext');
+      try {
+        if (FileSystemEntity.typeSync(candidate) == FileSystemEntityType.file) {
+          return candidate;
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+  }
+  return null;
 }
 
 /// The version in `patrol --version` output, or null.
@@ -200,6 +253,12 @@ class DoctorCommand extends Command<int> {
     PatrolCliProbe? patrolCli,
   }) : patrolCli = patrolCli ?? probePatrolCli {
     addFormatOption(argParser);
+    argParser.addFlag(
+      'verbose',
+      abbr: 'v',
+      negatable: false,
+      help: 'Also report which patrol and git executables on PATH were used.',
+    );
   }
 
   final String root;
@@ -221,6 +280,7 @@ class DoctorCommand extends Command<int> {
       root,
       messagesLocale: messagesLocale,
       patrolCli: patrolCli,
+      verbose: argResults!.flag('verbose'),
     );
     final code = sections.hasErrors ? 1 : 0;
     if (formatOf(argResults!) == OutputFormat.json) {
@@ -353,10 +413,15 @@ class DoctorReport {
 
 /// Runs every check on the project at [root]. Never throws for a missing or
 /// unreadable file: it becomes a finding.
+///
+/// [verbose] adds which `patrol` and `git` executables on the `PATH` in
+/// [environment] (the process's by default) were used.
 Future<DoctorReport> runDoctor(
   String root, {
   String? messagesLocale,
   PatrolCliProbe patrolCli = probePatrolCli,
+  bool verbose = false,
+  Map<String, String>? environment,
 }) async {
   final diags = Diagnostics();
   final config = ScenarioPatrolConfig.load(
@@ -365,7 +430,9 @@ Future<DoctorReport> runDoctor(
     messagesLocale: messagesLocale,
   );
   final msg = config.messages;
-  final d = _Doctor(root, config, msg);
+  final d = _Doctor(root, config, msg)
+    ..verbose = verbose
+    ..environment = environment;
 
   final configSection = DoctorSection(msg.doctorSectionConfig);
   for (final diag in diags.sorted) {
@@ -417,6 +484,20 @@ class _Doctor {
   final String root;
   final ScenarioPatrolConfig config;
   final Messages msg;
+  var verbose = false;
+  Map<String, String>? environment;
+
+  /// With [verbose], an info finding in [section] that names the
+  /// executable that `name` runs.
+  void _addExecutable(DoctorSection section, String name) {
+    if (!verbose) return;
+    final path = findExecutable(name, environment: environment);
+    section.info(
+      path == null
+          ? msg.doctorExecutableNotOnPath(name)
+          : msg.doctorExecutable(name, path),
+    );
+  }
 
   late final _android = _plan('android');
   late final _ios = _plan('ios');
@@ -852,6 +933,7 @@ class _Doctor {
     Version? patrolVersion,
   ) async {
     final section = DoctorSection(msg.doctorSectionPatrolCli);
+    _addExecutable(section, 'patrol');
     final PatrolCliInfo info;
     try {
       info = await probe();
@@ -1726,6 +1808,13 @@ class _Doctor {
         path: path,
         hint: msg.doctorSchemaNotIgnoredHint('/$schemaDir/'),
       );
+    }
+    if (verbose) {
+      if (_gitUnusable) {
+        section.info(msg.doctorGitNotUsed(path));
+      } else {
+        _addExecutable(section, 'git');
+      }
     }
     return section;
   }

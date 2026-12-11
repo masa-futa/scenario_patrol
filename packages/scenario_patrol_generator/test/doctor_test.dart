@@ -649,6 +649,32 @@ void main() {
         }
         expect(alive, isFalse);
       }, skip: posixOnly);
+      test('a timeout kills with the process tree killer', () async {
+        final killed = <int>[];
+        await expectLater(
+          runWithTimeout(
+            script('hang2', 'exec sleep 30'),
+            const [],
+            const Duration(milliseconds: 500),
+            kill: (process) {
+              killed.add(process.pid);
+              process.kill(ProcessSignal.sigkill);
+            },
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(killed, hasLength(1));
+      }, skip: posixOnly);
+
+      test('the Windows tree kill still kills without taskkill', () async {
+        // Here taskkill does not exist; the process itself must still go.
+        final process = await Process.start('sleep', ['30']);
+        killProcessTree(process, windows: !Platform.isWindows);
+        expect(
+          await process.exitCode.timeout(const Duration(seconds: 10)),
+          isNot(0),
+        );
+      }, skip: posixOnly);
     });
 
     test('reads the version from patrol --version output', () {
@@ -1631,6 +1657,97 @@ dependencies {
         ..write('.gitignore', '*.dart\n!lib/**\n/.scenario_patrol/\n');
       final report = await project.run();
       expect(report, has(DoctorLevel.warning, 'says to commit patrol_test'));
+    });
+  });
+
+  group('executables (--verbose)', () {
+    late Directory bin;
+    setUp(() => bin = Directory.systemTemp.createTempSync('sp_path_'));
+    tearDown(() => bin.deleteSync(recursive: true));
+
+    test('findExecutable searches PATH in order', () {
+      final first = Directory(p.join(bin.path, 'a'))..createSync();
+      final second = Directory(p.join(bin.path, 'b'))..createSync();
+      File(p.join(second.path, 'patrol')).writeAsStringSync('');
+      final path = '${first.path}:${second.path}';
+      expect(
+        findExecutable('patrol', environment: {'PATH': path}, windows: false),
+        p.join(second.path, 'patrol'),
+      );
+      File(p.join(first.path, 'patrol')).writeAsStringSync('');
+      expect(
+        findExecutable('patrol', environment: {'PATH': path}, windows: false),
+        p.join(first.path, 'patrol'),
+      );
+      // A directory of that name is not the command.
+      expect(
+        findExecutable('a', environment: {'PATH': bin.path}, windows: false),
+        isNull,
+      );
+      expect(
+        findExecutable('git', environment: {'PATH': path}, windows: false),
+        isNull,
+      );
+    });
+
+    test('findExecutable uses PATHEXT on Windows', () {
+      File(p.join(bin.path, 'patrol.bat')).writeAsStringSync('');
+      expect(
+        findExecutable(
+          'patrol',
+          environment: {'Path': bin.path, 'PATHEXT': '.EXE;.BAT'},
+          windows: true,
+        ),
+        p.join(bin.path, 'patrol.bat'),
+      );
+    });
+
+    test('only --verbose names the executables', () async {
+      File(p.join(bin.path, 'patrol')).writeAsStringSync('');
+      final env = {'PATH': bin.path};
+      Future<DoctorReport> run({required bool verbose}) => runDoctor(
+        project.root,
+        messagesLocale: 'en',
+        patrolCli: () async => const PatrolCliInfo.found('4.10.0'),
+        verbose: verbose,
+        environment: env,
+      );
+      final quiet = await run(verbose: false);
+      expect(quiet, isNot(has(DoctorLevel.info, 'patrol: used')));
+      final loud = await run(verbose: true);
+      expect(
+        loud,
+        has(DoctorLevel.info, 'patrol: used ${p.join(bin.path, 'patrol')}'),
+      );
+      // git is not on this PATH; the run itself used the real one (or none).
+      expect(
+        loud.findings.any(
+          (f) =>
+              f.level == DoctorLevel.info &&
+              (f.message.contains('git was not found on PATH') ||
+                  f.message.contains('git could not be used')),
+        ),
+        isTrue,
+      );
+      // Still a passing project.
+      expect(problems(loud), isEmpty);
+    });
+
+    test('doctor takes --verbose', () async {
+      final buffer = _Buffer();
+      final sink = IOSink(buffer);
+      final runner = CommandRunner<int>('scenario_patrol', '')
+        ..addCommand(
+          DoctorCommand(
+            project.root,
+            sink,
+            messagesLocale: 'en',
+            patrolCli: () async => const PatrolCliInfo.found('4.10.0'),
+          ),
+        );
+      expect(await runner.run(['doctor', '--verbose']), 0);
+      await sink.flush();
+      expect(buffer.text, contains('i info: patrol'));
     });
   });
 
