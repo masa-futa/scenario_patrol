@@ -981,6 +981,118 @@ def more = '''
       expect(problems(await project.run()), isEmpty);
     });
 
+    group('flavors', () {
+      String gradle({
+        String defaultRunner = 'pl.leancode.patrol.PatrolJUnitRunner',
+        String devRunner = '',
+        String prodRunner = '',
+      }) {
+        String runner(String r) =>
+            r.isEmpty ? '' : '            testInstrumentationRunner = "$r"\n';
+        return _gradle
+            .replaceFirst('pl.leancode.patrol.PatrolJUnitRunner', defaultRunner)
+            .replaceFirst(
+              '    testOptions {',
+              '    productFlavors {\n'
+                  '        create("dev") {\n'
+                  '            dimension = "env"\n'
+                  '${runner(devRunner)}'
+                  '        }\n'
+                  '        create("prod") {\n'
+                  '${runner(prodRunner)}'
+                  '        }\n'
+                  '    }\n'
+                  '    testOptions {',
+            );
+      }
+
+      test('the runner of the selected flavor is checked', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write(
+            'android/app/build.gradle.kts',
+            gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
+          );
+        var report = await project.run();
+        expect(report, has(DoctorLevel.error, 'flavor dev'));
+
+        // patrol.android.flavor wins over patrol.flavor.
+        project.write(
+          'pubspec.yaml',
+          _pubspec.replaceFirst(
+                'package_name: com.example.shop\n',
+                'package_name: com.example.shop\n    flavor: prod\n',
+              ) +
+              '  flavor: dev\n',
+        );
+        report = await project.run();
+        expect(problems(report), isEmpty);
+      });
+
+      test('a flavor that sets the Patrol runner passes', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write(
+            'android/app/build.gradle.kts',
+            gradle(
+              defaultRunner: 'androidx.test.runner.AndroidJUnitRunner',
+              devRunner: 'pl.leancode.patrol.PatrolJUnitRunner',
+            ),
+          );
+        final report = await project.run();
+        expect(problems(report), isEmpty);
+        expect(report, has(DoctorLevel.ok, 'flavor dev'));
+      });
+
+      test('a Groovy flavor block is read', () async {
+        project
+          ..delete('android/app/build.gradle.kts')
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write('android/app/build.gradle', '''
+android {
+    defaultConfig {
+        applicationId "com.example.shop"
+        testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"
+        testInstrumentationRunnerArguments clearPackageData: "true"
+    }
+    productFlavors {
+        prod { }
+        dev {
+            testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        }
+    }
+    testOptions {
+        execution "ANDROIDX_TEST_ORCHESTRATOR"
+    }
+}
+dependencies {
+    androidTestUtil "androidx.test:orchestrator:1.5.1"
+}
+''');
+        expect(await project.run(), has(DoctorLevel.error, 'flavor dev'));
+      });
+
+      test('a runner only in a flavor nobody selects is a warning', () async {
+        project.write(
+          'android/app/build.gradle.kts',
+          gradle(
+            defaultRunner: 'androidx.test.runner.AndroidJUnitRunner',
+            devRunner: 'pl.leancode.patrol.PatrolJUnitRunner',
+          ),
+        );
+        final report = await project.run();
+        expect(report.hasErrors, isFalse);
+        expect(report, has(DoctorLevel.warning, 'only somewhere else'));
+      });
+
+      test('flavors that keep the default runner pass', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: prod\n')
+          ..write('android/app/build.gradle.kts', gradle());
+        expect(problems(await project.run()), isEmpty);
+      });
+    });
+
     test('another runner is an error', () async {
       project.write(
         'android/app/build.gradle.kts',

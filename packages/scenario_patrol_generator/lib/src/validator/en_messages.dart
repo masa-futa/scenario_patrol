@@ -1060,6 +1060,15 @@ class EnMessages implements Messages {
   String doctorRunnerWrong(String runner) =>
       'testInstrumentationRunner is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
   @override
+  String doctorFlavorRunnerOk(String flavor) =>
+      'testInstrumentationRunner of flavor $flavor is PatrolJUnitRunner';
+  @override
+  String doctorFlavorRunnerWrong(String flavor, String runner) =>
+      'testInstrumentationRunner of flavor $flavor, which patrol: selects, is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
+  @override
+  String doctorRunnerElsewhere(String runner) =>
+      'testInstrumentationRunner in defaultConfig is $runner; PatrolJUnitRunner is set only somewhere else (such as a flavor). Runs that do not select that flavor cannot run tests on Android.';
+  @override
   String doctorRunnerHint(String file) =>
       'Add this to defaultConfig in $file (https://patrol.leancode.co/documentation):\n${_groovy(file) ? 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"' : 'testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"'}';
   @override

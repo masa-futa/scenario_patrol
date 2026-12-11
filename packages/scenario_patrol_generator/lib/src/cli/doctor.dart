@@ -1092,6 +1092,34 @@ class _Doctor {
     return m?.group(1);
   }
 
+  /// The Android flavor `patrol test` builds when no `--flavor` is given:
+  /// `patrol.android.flavor`, else `patrol.flavor` in pubspec.yaml.
+  String? _patrolFlavor() {
+    final patrol = _pubspec(DoctorSection(''))?['patrol'];
+    if (patrol is! YamlMap) return null;
+    final android = patrol['android'];
+    final flavor = android is YamlMap && android['flavor'] is String
+        ? android['flavor']
+        : patrol['flavor'];
+    return flavor is String && flavor.isNotEmpty ? flavor : null;
+  }
+
+  /// The body of the block of [flavor] under `productFlavors`: `dev { }`
+  /// (Groovy) or `create("dev") { }` (Kotlin; also `register`, `getByName`
+  /// and `maybeCreate`).
+  String? _flavorBlock(String text, String flavor) {
+    final flavors = _blockBody(text, RegExp(r'\bproductFlavors\s*\{'));
+    if (flavors == null) return null;
+    final name = RegExp.escape(flavor);
+    return _blockBody(
+      flavors,
+      RegExp(
+        '(?:\\b(?:create|register|getByName|maybeCreate)\\s*\\(\\s*'
+        '["\']$name["\']\\s*\\)|(?<![\\w.])$name|["\']$name["\'])\\s*\\{',
+      ),
+    );
+  }
+
   /// The `PRODUCT_BUNDLE_IDENTIFIER` values in the Xcode project.
   List<String> _iosBundleIds() {
     try {
@@ -1135,15 +1163,48 @@ class _Doctor {
   }
 
   void _checkGradle(DoctorSection section, String gradle, String text) {
-    final runner = _codeMatches(
-      // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
-      RegExp(
-        r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
-      ),
-      text,
-    ).firstOrNull?.group(1);
-    if (runner == 'pl.leancode.patrol.PatrolJUnitRunner') {
-      section.ok(msg.doctorRunnerOk);
+    // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
+    final runnerPattern = RegExp(
+      r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
+    );
+    String? runnerIn(String? block) => block == null
+        ? null
+        : _codeMatches(runnerPattern, block).firstOrNull?.group(1);
+    const patrolRunner = 'pl.leancode.patrol.PatrolJUnitRunner';
+    final all = [
+      for (final m in _codeMatches(runnerPattern, text)) m.group(1)!,
+    ];
+    // The flavor `patrol test` builds (pubspec.yaml) overrides defaultConfig
+    // when it sets its own runner.
+    final flavor = _patrolFlavor();
+    final flavorRunner = flavor == null
+        ? null
+        : runnerIn(_flavorBlock(text, flavor));
+    final runner =
+        flavorRunner ??
+        runnerIn(_blockBody(text, RegExp(r'\bdefaultConfig\s*\{'))) ??
+        all.firstOrNull;
+    if (runner == patrolRunner) {
+      section.ok(
+        flavorRunner == null
+            ? msg.doctorRunnerOk
+            : msg.doctorFlavorRunnerOk(flavor!),
+      );
+    } else if (flavorRunner != null) {
+      section.error(
+        msg.doctorFlavorRunnerWrong(flavor!, flavorRunner),
+        path: gradle,
+        hint: msg.doctorRunnerHint(gradle),
+      );
+    } else if (all.contains(patrolRunner)) {
+      // Set somewhere other than defaultConfig, such as a flavor that a
+      // --flavor option on the command line may select: not known to be
+      // wrong.
+      section.warning(
+        msg.doctorRunnerElsewhere(runner ?? '—'),
+        path: gradle,
+        hint: msg.doctorRunnerHint(gradle),
+      );
     } else {
       section.error(
         runner == null
@@ -1766,4 +1827,20 @@ List<(int, int)> _stringRanges(String text) {
     ranges.add((start, i));
   }
   return ranges;
+}
+
+/// The text between the braces of the first block whose [header] (ending
+/// with `{`) is outside string literals in [text], or null.
+String? _blockBody(String text, RegExp header) {
+  final match = _codeMatches(header, text).firstOrNull;
+  if (match == null) return null;
+  final strings = _stringRanges(text);
+  var depth = 1;
+  for (var i = match.end; i < text.length; i++) {
+    final inString = strings.any((r) => i >= r.$1 && i < r.$2);
+    if (inString) continue;
+    if (text[i] == '{') depth++;
+    if (text[i] == '}' && --depth == 0) return text.substring(match.end, i);
+  }
+  return null;
 }

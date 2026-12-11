@@ -399,6 +399,9 @@ abstract class Messages {
   String get doctorRunnerOk;
   String get doctorRunnerMissing;
   String doctorRunnerWrong(String runner);
+  String doctorFlavorRunnerOk(String flavor);
+  String doctorFlavorRunnerWrong(String flavor, String runner);
+  String doctorRunnerElsewhere(String runner);
   String doctorRunnerHint(String file);
   String get doctorClearPackageDataOk;
   String get doctorClearPackageDataMissing;
@@ -1443,6 +1446,15 @@ class JaMessages implements Messages {
   @override
   String doctorRunnerWrong(String runner) =>
       'testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
+  @override
+  String doctorFlavorRunnerOk(String flavor) =>
+      'flavor $flavor の testInstrumentationRunner は PatrolJUnitRunner';
+  @override
+  String doctorFlavorRunnerWrong(String flavor, String runner) =>
+      'patrol: で選んだ flavor $flavor の testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
+  @override
+  String doctorRunnerElsewhere(String runner) =>
+      'defaultConfig の testInstrumentationRunner は $runner で、PatrolJUnitRunner は別の場所（flavor など）にだけあります。その flavor を選ばない実行では Android でテストを動かせません。';
   @override
   String doctorRunnerHint(String file) =>
       '$file の defaultConfig に次を書いてください（https://patrol.leancode.co/documentation）:\n${_groovy(file) ? 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"' : 'testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"'}';
