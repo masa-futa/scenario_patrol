@@ -1115,7 +1115,24 @@ def more = '''
             gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
           );
         var report = await project.run();
-        expect(report, has(DoctorLevel.error, 'flavor dev'));
+        // defaultConfig has the Patrol runner, which a --flavor option may
+        // still give: a warning.
+        expect(report.hasErrors, isFalse);
+        expect(report, has(DoctorLevel.warning, 'flavor dev'));
+
+        // With the Patrol runner nowhere, the selected flavor is an error.
+        project.write(
+          'android/app/build.gradle.kts',
+          gradle(
+            defaultRunner: 'androidx.test.runner.AndroidJUnitRunner',
+            devRunner: 'androidx.test.runner.AndroidJUnitRunner',
+          ),
+        );
+        expect(await project.run(), has(DoctorLevel.error, 'flavor dev'));
+        project.write(
+          'android/app/build.gradle.kts',
+          gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
+        );
 
         // patrol.android.flavor wins over patrol.flavor.
         final withProd = _pubspec.replaceFirst(
@@ -1167,7 +1184,7 @@ dependencies {
     androidTestUtil "androidx.test:orchestrator:1.5.1"
 }
 ''');
-        expect(await project.run(), has(DoctorLevel.error, 'flavor dev'));
+        expect(await project.run(), has(DoctorLevel.warning, 'flavor dev'));
       });
 
       test('a runner only in a flavor nobody selects is a warning', () async {
@@ -1372,6 +1389,14 @@ dependencies {
         );
       },
     );
+
+    test('a backslash in a Kotlin raw string is not an escape', () async {
+      project.write(
+        'android/app/build.gradle.kts',
+        'val note = """C:\\"""\n$_gradle',
+      );
+      expect(problems(await project.run()), isEmpty);
+    });
 
     test('// inside a multi-line string is not a comment', () async {
       project.write(

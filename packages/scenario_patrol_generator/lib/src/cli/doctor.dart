@@ -200,20 +200,30 @@ Future<void> killProcessTree(
   Duration taskkillTimeout = const Duration(seconds: 10),
 }) async {
   if (windows ?? Platform.isWindows) {
+    // By its full path, so that a taskkill in the current directory or
+    // early on PATH is not run instead.
+    final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
     try {
-      final taskkill = await Process.start('taskkill', [
-        '/PID',
-        '${process.pid}',
-        '/T',
-        '/F',
-      ]);
-      await taskkill.exitCode.timeout(
-        taskkillTimeout,
-        onTimeout: () {
-          taskkill.kill(ProcessSignal.sigkill);
-          return -1;
-        },
+      final taskkill = await Process.start(
+        p.windows.join(systemRoot, 'System32', 'taskkill.exe'),
+        ['/PID', '${process.pid}', '/T', '/F'],
       );
+      // Its output is read and dropped, so that its pipes are released.
+      final drained = (
+        taskkill.exitCode,
+        taskkill.stdout.drain<void>(),
+        taskkill.stderr.drain<void>(),
+      ).wait;
+      try {
+        await drained.timeout(taskkillTimeout);
+      } on TimeoutException {
+        taskkill.kill(ProcessSignal.sigkill);
+      } on ParallelWaitError<
+        (int?, void, void),
+        (AsyncError?, AsyncError?, AsyncError?)
+      > {
+        // A stream error: nothing more to release.
+      }
     } on ProcessException {
       // Fall through to killing the process itself.
     }
@@ -1204,7 +1214,10 @@ class _Doctor {
     final file = _gradleFile();
     if (file == null) return null;
     try {
-      return _withoutComments(File(_abs(file)).readAsStringSync());
+      return _withoutComments(
+        File(_abs(file)).readAsStringSync(),
+        kotlin: file.endsWith('.kts'),
+      );
     } on FileSystemException {
       return null;
     }
@@ -1216,6 +1229,7 @@ class _Doctor {
     final m = _codeMatches(
       RegExp(r'''\bapplicationId\s*(?:=\s*|\(\s*)?["']([^"']+)["']'''),
       text,
+      kotlin: _gradleFile()?.endsWith('.kts') ?? false,
     ).firstOrNull;
     return m?.group(1);
   }
@@ -1235,8 +1249,12 @@ class _Doctor {
   /// The body of the block of [flavor] under `productFlavors`: `dev { }`
   /// (Groovy) or `create("dev") { }` (Kotlin; also `register`, `getByName`
   /// and `maybeCreate`).
-  String? _flavorBlock(String text, String flavor) {
-    final flavors = _blockBody(text, RegExp(r'\bproductFlavors\s*\{'));
+  String? _flavorBlock(String text, String flavor, {required bool kotlin}) {
+    final flavors = _blockBody(
+      text,
+      RegExp(r'\bproductFlavors\s*\{'),
+      kotlin: kotlin,
+    );
     if (flavors == null) return null;
     final name = RegExp.escape(flavor);
     return _blockBody(
@@ -1245,6 +1263,7 @@ class _Doctor {
         '(?:\\b(?:create|register|getByName|maybeCreate)\\s*\\(\\s*'
         '["\']$name["\']\\s*\\)|(?<![\\w.])$name|["\']$name["\'])\\s*\\{',
       ),
+      kotlin: kotlin,
     );
   }
 
@@ -1283,7 +1302,13 @@ class _Doctor {
       );
     } else {
       final raw = _read(gradle, section);
-      if (raw != null) _checkGradle(section, gradle, _withoutComments(raw));
+      if (raw != null) {
+        _checkGradle(
+          section,
+          gradle,
+          _withoutComments(raw, kotlin: gradle.endsWith('.kts')),
+        );
+      }
     }
     _checkMainActivityTest(section);
     _addOptOut(section, 'android', 'ios');
@@ -1291,23 +1316,33 @@ class _Doctor {
   }
 
   void _checkGradle(DoctorSection section, String gradle, String text) {
+    final kotlin = gradle.endsWith('.kts');
     // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
     final runnerPattern = RegExp(
       r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
     );
     String? runnerIn(String? block) => block == null
         ? null
-        : _codeMatches(runnerPattern, block).firstOrNull?.group(1);
+        : _codeMatches(
+            runnerPattern,
+            block,
+            kotlin: kotlin,
+          ).firstOrNull?.group(1);
     const patrolRunner = 'pl.leancode.patrol.PatrolJUnitRunner';
     final all = [
-      for (final m in _codeMatches(runnerPattern, text)) m.group(1)!,
+      for (final m in _codeMatches(runnerPattern, text, kotlin: kotlin))
+        m.group(1)!,
     ];
     // Outside defaultConfig, a runner counts as the default only when it is
     // not in a flavor (such as `defaultConfig.testInstrumentationRunner =`).
-    final flavorsBody = _blockBody(text, RegExp(r'\bproductFlavors\s*\{'));
+    final flavorsBody = _blockBody(
+      text,
+      RegExp(r'\bproductFlavors\s*\{'),
+      kotlin: kotlin,
+    );
     final flavorsStart = flavorsBody == null ? -1 : text.indexOf(flavorsBody);
     final outsideFlavors = [
-      for (final m in _codeMatches(runnerPattern, text))
+      for (final m in _codeMatches(runnerPattern, text, kotlin: kotlin))
         if (flavorsStart < 0 ||
             m.start < flavorsStart ||
             m.start >= flavorsStart + flavorsBody!.length)
@@ -1318,10 +1353,12 @@ class _Doctor {
     final flavor = _patrolFlavor();
     final flavorRunner = flavor == null
         ? null
-        : runnerIn(_flavorBlock(text, flavor));
+        : runnerIn(_flavorBlock(text, flavor, kotlin: kotlin));
     final runner =
         flavorRunner ??
-        runnerIn(_blockBody(text, RegExp(r'\bdefaultConfig\s*\{'))) ??
+        runnerIn(
+          _blockBody(text, RegExp(r'\bdefaultConfig\s*\{'), kotlin: kotlin),
+        ) ??
         outsideFlavors.firstOrNull;
     if (runner == patrolRunner) {
       section.ok(
@@ -1330,7 +1367,13 @@ class _Doctor {
             : msg.doctorFlavorRunnerOk(flavor!),
       );
     } else if (flavorRunner != null) {
-      section.error(
+      // A --flavor option on the command line may pick another flavor that
+      // gets the Patrol runner set elsewhere: only certain when there is
+      // none.
+      final finding = all.contains(patrolRunner)
+          ? section.warning
+          : section.error;
+      finding(
         msg.doctorFlavorRunnerWrong(flavor!, flavorRunner),
         path: gradle,
         hint: msg.doctorFlavorRunnerHint(gradle, flavor),
@@ -1372,10 +1415,12 @@ class _Doctor {
     final orchestrator = _codeMatches(
       RegExp(r'''\bexecution\s*=?\s*["']ANDROIDX_TEST_ORCHESTRATOR["']'''),
       text,
+      kotlin: kotlin,
     ).isNotEmpty;
     final orchestratorDependency = _codeMatches(
       RegExp(r'''androidTestUtil\s*\(?\s*["']androidx\.test:orchestrator:'''),
       text,
+      kotlin: kotlin,
     ).isNotEmpty;
     if (orchestrator && orchestratorDependency) {
       section.ok(msg.doctorOrchestratorOk);
@@ -1896,7 +1941,9 @@ bool _ignored(List<String> patterns, String target, {required bool isDir}) {
 /// [text] without `//` and `/* */` comments (Gradle, Java, Kotlin and
 /// Objective-C), so that a commented-out setting does not count. Text in
 /// string literals is kept, so `"https://..."` stays whole.
-String _withoutComments(String text) {
+///
+/// In Kotlin ([kotlin]), a `\` in a `"""` string is not an escape.
+String _withoutComments(String text, {bool kotlin = false}) {
   final out = StringBuffer();
   // The open quote: `'` or `"`, which ends at the line's end at the latest,
   // or `'''` / `"""`, which may span lines (as in [_stringRanges]).
@@ -1906,7 +1953,7 @@ String _withoutComments(String text) {
     final c = text[i];
     final next = i + 1 < text.length ? text[i + 1] : '';
     if (quote != null) {
-      if (c == r'\' && next.isNotEmpty) {
+      if (c == r'\' && next.isNotEmpty && !(kotlin && quote.length == 3)) {
         out.write('$c$next');
         i += 2;
         continue;
@@ -1945,8 +1992,12 @@ String _withoutComments(String text) {
 /// The matches of [pattern] in [text] that start outside string literals,
 /// so that a setting quoted in a string, such as
 /// `def x = 'testInstrumentationRunner "..."'`, does not count.
-List<RegExpMatch> _codeMatches(RegExp pattern, String text) {
-  final strings = _stringRanges(text);
+List<RegExpMatch> _codeMatches(
+  RegExp pattern,
+  String text, {
+  bool kotlin = false,
+}) {
+  final strings = _stringRanges(text, kotlin: kotlin);
   return [
     for (final m in pattern.allMatches(text))
       if (!strings.any((r) => m.start > r.$1 && m.start < r.$2)) m,
@@ -1956,8 +2007,9 @@ List<RegExpMatch> _codeMatches(RegExp pattern, String text) {
 /// The string literals in [text] (Gradle, Kotlin, Java), as the index of the
 /// opening quote and the index after the closing one: `'...'` and `"..."`
 /// end at the line's end at the latest, `"""..."""` and `'''...'''` may
-/// span lines. Comments must already be removed.
-List<(int, int)> _stringRanges(String text) {
+/// span lines. In Kotlin ([kotlin]), a `\` in a `"""` string is not an
+/// escape. Comments must already be removed.
+List<(int, int)> _stringRanges(String text, {bool kotlin = false}) {
   final ranges = <(int, int)>[];
   var i = 0;
   while (i < text.length) {
@@ -1970,7 +2022,7 @@ List<(int, int)> _stringRanges(String text) {
     final triple = text.startsWith(c * 3, i);
     i += triple ? 3 : 1;
     while (i < text.length) {
-      if (text[i] == r'\') {
+      if (text[i] == r'\' && !(kotlin && triple)) {
         i += 2;
         continue;
       }
@@ -1988,10 +2040,10 @@ List<(int, int)> _stringRanges(String text) {
 
 /// The text between the braces of the first block whose [header] (ending
 /// with `{`) is outside string literals in [text], or null.
-String? _blockBody(String text, RegExp header) {
-  final match = _codeMatches(header, text).firstOrNull;
+String? _blockBody(String text, RegExp header, {bool kotlin = false}) {
+  final match = _codeMatches(header, text, kotlin: kotlin).firstOrNull;
   if (match == null) return null;
-  final strings = _stringRanges(text);
+  final strings = _stringRanges(text, kotlin: kotlin);
   var depth = 1;
   for (var i = match.end; i < text.length; i++) {
     final inString = strings.any((r) => i >= r.$1 && i < r.$2);
