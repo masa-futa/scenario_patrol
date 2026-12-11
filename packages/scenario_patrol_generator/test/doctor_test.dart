@@ -296,6 +296,36 @@ void main() {
       expect(report, has(DoctorLevel.warning, 'ios/Podfile'));
     });
 
+    test('a scenario folder that cannot be listed is a warning', () async {
+      if (Platform.isWindows) {
+        markTestSkipped('file permissions differ on Windows');
+        return;
+      }
+      project
+        ..write('pubspec.yaml', '$_pubspec  test_file_suffix: _patrol.dart\n')
+        ..write('e2e/scenarios/login.yaml', 'feature: Login\n')
+        ..write('e2e/scenarios/locked/a.yaml', 'feature: A\n');
+      final locked = p.join(project.root, 'e2e/scenarios/locked');
+      await Process.run('chmod', ['000', locked]);
+      addTearDown(() => Process.runSync('chmod', ['755', locked]));
+      try {
+        Directory(locked).listSync();
+        markTestSkipped('running with permission to read anything');
+        return;
+      } on FileSystemException {
+        // Expected.
+      }
+      final report = await project.run();
+      final unlisted = report.findings
+          .where((f) => f.message.contains('Could not list the scenario'))
+          .toList();
+      // Said once, and the suffix is not compared with a guess.
+      expect(unlisted, hasLength(1));
+      expect(unlisted.single.level, DoctorLevel.warning);
+      expect(report.hasErrors, isFalse);
+      expect(report, isNot(has(DoctorLevel.info, 'test_file_suffix')));
+    });
+
     test('a probe that throws is a warning', () async {
       final report = await runDoctor(
         project.root,
@@ -394,6 +424,22 @@ void main() {
       );
       final report = await project.run();
       expect(report, has(DoctorLevel.error, 'patrol 4.9.0 is not'));
+    });
+
+    test('a pubspec.lock that cannot be read is a warning', () async {
+      project.write('pubspec.lock', 'packages: [\n');
+      final report = await project.run();
+      final finding = report.findings.firstWhere(
+        (f) => f.message.contains('Could not read pubspec.lock'),
+      );
+      expect(finding.level, DoctorLevel.warning);
+      expect(finding.message, contains("each package's pubspec.yaml"));
+      // The versions still come from the packages.
+      expect(report, has(DoctorLevel.ok, 'patrol 4.12.0'));
+      expect(report.hasErrors, isFalse);
+
+      project.write('pubspec.lock', 'packages:\n');
+      expect(problems(await project.run()), isEmpty);
     });
 
     test('a generator other than the running one is a warning', () async {
@@ -905,6 +951,36 @@ void main() {
       );
     });
 
+    test('a setting inside a string does not count', () async {
+      project
+        ..delete('android/app/build.gradle.kts')
+        ..write('android/app/build.gradle', r"""
+android {
+    defaultConfig {
+        applicationId "com.example.shop"
+    }
+}
+def note = 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"'
+def more = '''
+  execution "ANDROIDX_TEST_ORCHESTRATOR"
+'''
+""");
+      final report = await project.run();
+      expect(
+        report,
+        has(DoctorLevel.error, 'testInstrumentationRunner is not'),
+      );
+      expect(report, has(DoctorLevel.warning, 'Orchestrator is not'));
+      // The real setting after a string is still read.
+      project
+        ..delete('android/app/build.gradle')
+        ..write(
+          'android/app/build.gradle.kts',
+          'val note = "testInstrumentationRunner = \\"x\\""\n$_gradle',
+        );
+      expect(problems(await project.run()), isEmpty);
+    });
+
     test('another runner is an error', () async {
       project.write(
         'android/app/build.gradle.kts',
@@ -1075,6 +1151,24 @@ dependencies {
         '$base#include "PatrolGeneratedTests.inc"\n',
       );
       expect(problems(await project.run()), isEmpty);
+    });
+
+    test('the #include before STATIC_BASE is a warning', () async {
+      project.write('pubspec.yaml', '$_pubspec  emit_test_manifest: true\n');
+      final base = _runnerUiTests.replaceFirst(
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+      );
+      project.write(
+        'ios/RunnerUITests/RunnerUITests.m',
+        base.replaceFirst(
+          '@import ObjectiveC.runtime;\n',
+          '@import ObjectiveC.runtime;\n#include "PatrolGeneratedTests.inc"\n',
+        ),
+      );
+      final report = await project.run();
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.warning, 'before PATROL_INTEGRATION'));
     });
 
     test('a missing runner file gets the whole static file as a fix', () async {

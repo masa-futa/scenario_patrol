@@ -373,6 +373,9 @@ abstract class Messages {
   String doctorBundleIdDiffers(String pubspec, String found);
   String doctorBundleIdOk(String id);
   String doctorPackageVersionUnknown(String package);
+  String doctorLockUnreadable(String path, String reason);
+  String doctorScenariosUnlisted(String dir, String reason);
+  String doctorUiTestRunnerIncludeFirst(String path);
   String doctorTestSuffixOk(String suffix);
   String doctorTestSuffixMismatch(String suffix);
   String doctorTestSuffixMissed(String suffix, String files);
@@ -1365,6 +1368,15 @@ class JaMessages implements Messages {
   String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
   @override
   String doctorPackageVersionUnknown(String package) => '$package の版を読めませんでした。';
+  @override
+  String doctorLockUnreadable(String path, String reason) =>
+      '$path を読めませんでした（$reason）。パッケージの版は、それぞれの pubspec.yaml から読みました。';
+  @override
+  String doctorScenariosUnlisted(String dir, String reason) =>
+      'シナリオのフォルダ $dir の中を一覧できませんでした（$reason）。生成されるテストのファイルが分からないため、test_file_suffix とは比べず、.gitignore は出力先のフォルダだけを確かめます。';
+  @override
+  String doctorUiTestRunnerIncludeFirst(String path) =>
+      '$path で #include "PatrolGeneratedTests.inc" が PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) より前にあります。読み込まれるテストのクラスはこのマクロが宣言するクラスを使うため、#include はマクロの後に書いてください。';
   @override
   String doctorTestSuffixOk(String suffix) =>
       'test_file_suffix: $suffix（生成されたテストの名前に合います）';

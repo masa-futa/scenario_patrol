@@ -983,6 +983,15 @@ class EnMessages implements Messages {
   String doctorPackageVersionUnknown(String package) =>
       'Could not read the version of $package.';
   @override
+  String doctorLockUnreadable(String path, String reason) =>
+      'Could not read $path ($reason). Package versions were read from each package\'s pubspec.yaml instead.';
+  @override
+  String doctorScenariosUnlisted(String dir, String reason) =>
+      'Could not list the scenario folder $dir ($reason), so the generated test files are not known: test_file_suffix is not compared with them, and .gitignore is checked for the output folder only.';
+  @override
+  String doctorUiTestRunnerIncludeFirst(String path) =>
+      '$path has #include "PatrolGeneratedTests.inc" before PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests). The included test classes use the class the macro declares, so put the #include after the macro.';
+  @override
   String doctorTestSuffixOk(String suffix) =>
       'test_file_suffix: $suffix (matches the generated test names)';
   @override

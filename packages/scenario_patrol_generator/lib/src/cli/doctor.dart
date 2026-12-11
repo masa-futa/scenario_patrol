@@ -552,6 +552,32 @@ class _Doctor {
     }
   }
 
+  List<String>? _planned;
+  var _plannedRead = false;
+
+  /// The test files `generate` would write, or null after adding a warning
+  /// to [section] when the scenario folder could not be listed. A missing
+  /// folder has no scenarios: an empty list.
+  List<String>? _plannedTests(DoctorSection section) {
+    if (_plannedRead) return _planned;
+    _plannedRead = true;
+    try {
+      return _planned = [
+        for (final f in scenarioFiles(config)) testPathFor(config, f),
+      ];
+    } on FileSystemException catch (e) {
+      // Said once, in the first section that needs them.
+      section.warning(
+        msg.doctorScenariosUnlisted(
+          config.scenarios,
+          e.osError?.message ?? e.message,
+        ),
+        path: config.scenarios,
+      );
+      return null;
+    }
+  }
+
   bool _isDir(String relative) {
     try {
       return Directory(_abs(relative)).existsSync();
@@ -699,7 +725,17 @@ class _Doctor {
       section.error(msg.doctorPackageConfigMissing, hint: msg.doctorPubGetHint);
       return null;
     }
-    _lockVersions = _readLock(p.join(dir, 'pubspec.lock'));
+    final lockPath = p.join(dir, 'pubspec.lock');
+    final lockShown = p.relative(lockPath, from: root).replaceAll(r'\', '/');
+    final (versions, lockProblem) = _readLock(lockPath);
+    _lockVersions = versions;
+    if (lockProblem != null) {
+      section.warning(
+        msg.doctorLockUnreadable(lockShown, lockProblem),
+        path: lockShown,
+        hint: msg.doctorPubGetHint,
+      );
+    }
     final shown = p.relative(config.path, from: root).replaceAll(r'\', '/');
     try {
       final json = jsonDecode(config.readAsStringSync());
@@ -737,22 +773,31 @@ class _Doctor {
   /// Resolved versions from the `pubspec.lock` next to the package config.
   var _lockVersions = const <String, String>{};
 
-  Map<String, String> _readLock(String path) {
+  /// The versions in the lock file at [path], and why it could not be
+  /// read, if so. A missing lock file is no problem: the versions then come
+  /// from the packages' pubspec.yaml files.
+  (Map<String, String>, String?) _readLock(String path) {
     try {
       final file = File(path);
-      if (!file.existsSync()) return const {};
+      if (!file.existsSync()) return (const {}, null);
       final lock = loadYaml(file.readAsStringSync());
-      final packages = lock is YamlMap ? lock['packages'] : null;
-      if (packages is! YamlMap) return const {};
-      return {
-        for (final MapEntry(:key, :value) in packages.entries)
-          if (value is YamlMap && value['version'] is String)
-            '$key': value['version'] as String,
-      };
-    } on FileSystemException {
-      return const {};
-    } on YamlException {
-      return const {};
+      if (lock is! YamlMap) return (const {}, 'unexpected format');
+      final packages = lock['packages'];
+      // A project without dependencies may have no packages at all.
+      if (packages == null) return (const {}, null);
+      if (packages is! YamlMap) return (const {}, 'unexpected format');
+      return (
+        {
+          for (final MapEntry(:key, :value) in packages.entries)
+            if (value is YamlMap && value['version'] is String)
+              '$key': value['version'] as String,
+        },
+        null,
+      );
+    } on FileSystemException catch (e) {
+      return (const {}, e.osError?.message ?? e.message);
+    } on YamlException catch (e) {
+      return (const {}, e.message);
     }
   }
 
@@ -973,19 +1018,16 @@ class _Doctor {
       // `login_test.dart` is right while every one ends with it. With no
       // scenario yet, only a suffix every `_test.dart` name ends with is
       // known to be right; any other is left to a later run.
-      List<String> planned;
-      try {
-        planned = config.usable
-            ? [for (final f in scenarioFiles(config)) testPathFor(config, f)]
-            : const [];
-      } on FileSystemException {
-        planned = const [];
-      }
+      // Null when the scenarios could not be listed (a warning says so):
+      // then only the value itself is checked.
+      final planned = config.usable ? _plannedTests(section) : const <String>[];
       final valid = suffix is String && suffix.isNotEmpty;
-      final missed = valid
+      final missed = valid && planned != null
           ? planned.where((f) => !f.endsWith(suffix)).toList()
           : const <String>[];
-      if (valid && (planned.isEmpty || missed.isEmpty)) {
+      if (valid && planned == null) {
+        // Not known yet either way.
+      } else if (valid && (planned!.isEmpty || missed.isEmpty)) {
         if (planned.isNotEmpty || '_test.dart'.endsWith(suffix)) {
           section.ok(msg.doctorTestSuffixOk(suffix));
         } else {
@@ -1043,9 +1085,10 @@ class _Doctor {
   String? _androidApplicationId() {
     final text = _gradleText();
     if (text == null) return null;
-    final m = RegExp(
-      r'''\bapplicationId\s*(?:=\s*|\(\s*)?["']([^"']+)["']''',
-    ).firstMatch(text);
+    final m = _codeMatches(
+      RegExp(r'''\bapplicationId\s*(?:=\s*|\(\s*)?["']([^"']+)["']'''),
+      text,
+    ).firstOrNull;
     return m?.group(1);
   }
 
@@ -1092,10 +1135,13 @@ class _Doctor {
   }
 
   void _checkGradle(DoctorSection section, String gradle, String text) {
-    final runner = RegExp(
+    final runner = _codeMatches(
       // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
-      r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
-    ).firstMatch(text)?.group(1);
+      RegExp(
+        r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
+      ),
+      text,
+    ).firstOrNull?.group(1);
     if (runner == 'pl.leancode.patrol.PatrolJUnitRunner') {
       section.ok(msg.doctorRunnerOk);
     } else {
@@ -1123,12 +1169,14 @@ class _Doctor {
       );
     }
 
-    final orchestrator = RegExp(
-      r'''\bexecution\s*=?\s*["']ANDROIDX_TEST_ORCHESTRATOR["']''',
-    ).hasMatch(text);
-    final orchestratorDependency = RegExp(
-      r'''androidTestUtil\s*\(?\s*["']androidx\.test:orchestrator:''',
-    ).hasMatch(text);
+    final orchestrator = _codeMatches(
+      RegExp(r'''\bexecution\s*=?\s*["']ANDROIDX_TEST_ORCHESTRATOR["']'''),
+      text,
+    ).isNotEmpty;
+    final orchestratorDependency = _codeMatches(
+      RegExp(r'''androidTestUtil\s*\(?\s*["']androidx\.test:orchestrator:'''),
+      text,
+    ).isNotEmpty;
     if (orchestrator && orchestratorDependency) {
       section.ok(msg.doctorOrchestratorOk);
     } else {
@@ -1258,13 +1306,27 @@ class _Doctor {
       );
       // The macro only declares a base class; the generated tests come in
       // through the #include (patrol_cli checks both).
-      final staticRunner =
-          staticBase &&
-          RegExp(
-            r'^\s*#include\s*"PatrolGeneratedTests\.inc"',
-            multiLine: true,
-          ).hasMatch(text);
-      if (manifest ? staticRunner : plain) {
+      final include = RegExp(
+        r'^\s*#include\s*"PatrolGeneratedTests\.inc"',
+        multiLine: true,
+      ).firstMatch(text);
+      final staticRunner = staticBase && include != null;
+      // The included file declares test classes based on the class the
+      // macro declares, so it has to come after the macro.
+      final includeFirst =
+          staticRunner &&
+          include.start <
+              RegExp(
+                r'^\s*PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE\s*\(',
+                multiLine: true,
+              ).firstMatch(text)!.start;
+      if (manifest && includeFirst) {
+        section.warning(
+          msg.doctorUiTestRunnerIncludeFirst(runner),
+          path: runner,
+          hint: msg.doctorUiTestRunnerStaticHint,
+        );
+      } else if (manifest ? staticRunner : plain) {
         section.ok(msg.doctorUiTestRunnerOk(runner));
       } else if (manifest) {
         section.error(
@@ -1556,12 +1618,7 @@ class _Doctor {
     // a rule such as `*.dart` ignores the files but not the directory, and
     // one for a single file misses the rest. With no scenario yet, the
     // directory is asked about.
-    List<String>? planned;
-    try {
-      planned = [for (final f in scenarioFiles(config)) testPathFor(config, f)];
-    } on FileSystemException {
-      planned = null;
-    }
+    final planned = _plannedTests(section);
     await expectIgnored(
       output,
       !config.commitTests,
@@ -1665,4 +1722,48 @@ String _withoutComments(String text) {
     }
   }
   return out.toString();
+}
+
+/// The matches of [pattern] in [text] that start outside string literals,
+/// so that a setting quoted in a string, such as
+/// `def x = 'testInstrumentationRunner "..."'`, does not count.
+List<RegExpMatch> _codeMatches(RegExp pattern, String text) {
+  final strings = _stringRanges(text);
+  return [
+    for (final m in pattern.allMatches(text))
+      if (!strings.any((r) => m.start > r.$1 && m.start < r.$2)) m,
+  ];
+}
+
+/// The string literals in [text] (Gradle, Kotlin, Java), as the index of the
+/// opening quote and the index after the closing one: `'...'` and `"..."`
+/// end at the line's end at the latest, `"""..."""` and `'''...'''` may
+/// span lines. Comments must already be removed.
+List<(int, int)> _stringRanges(String text) {
+  final ranges = <(int, int)>[];
+  var i = 0;
+  while (i < text.length) {
+    final c = text[i];
+    if (c != '"' && c != "'") {
+      i++;
+      continue;
+    }
+    final start = i;
+    final triple = text.startsWith(c * 3, i);
+    i += triple ? 3 : 1;
+    while (i < text.length) {
+      if (text[i] == r'\') {
+        i += 2;
+        continue;
+      }
+      if (triple ? text.startsWith(c * 3, i) : text[i] == c) {
+        i += triple ? 3 : 1;
+        break;
+      }
+      if (!triple && text[i] == '\n') break;
+      i++;
+    }
+    ranges.add((start, i));
+  }
+  return ranges;
 }
