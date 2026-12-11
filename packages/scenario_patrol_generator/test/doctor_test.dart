@@ -5,6 +5,9 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/src/cli/doctor.dart';
+import 'package:scenario_patrol_generator/src/config/config.dart';
+import 'package:scenario_patrol_generator/src/model/model.dart' as model;
+import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
 import 'package:scenario_patrol_generator/src/version.dart';
 import 'package:test/test.dart';
 
@@ -556,6 +559,39 @@ void main() {
       expect(report, has(DoctorLevel.error, 'no ios.bundle_id'));
     });
 
+    test('a missing id is added to an existing android: / ios: map', () async {
+      project.write(
+        'pubspec.yaml',
+        'name: shop\npatrol:\n  app_name: Shop\n'
+            '  android:\n    flavor: dev\n  ios:\n    flavor: dev\n',
+      );
+      final report = await project.run();
+      final android = report.findings.firstWhere(
+        (f) => f.message.contains('no android.package_name'),
+      );
+      expect(
+        android.hint,
+        'Add this to android: under patrol::\n    package_name: com.example.shop',
+      );
+      final ios = report.findings.firstWhere(
+        (f) => f.message.contains('no ios.bundle_id'),
+      );
+      expect(
+        ios.hint,
+        'Add this to ios: under patrol::\n    bundle_id: com.example.shop',
+      );
+
+      // Without the map, the whole map is the fix.
+      project.write('pubspec.yaml', 'name: shop\npatrol:\n  app_name: Shop\n');
+      final fresh = await project.run();
+      expect(
+        fresh.findings
+            .firstWhere((f) => f.message.contains('no ios.bundle_id'))
+            .hint,
+        contains('  ios:\n    bundle_id:'),
+      );
+    });
+
     test('ids that differ from the native projects are warnings', () async {
       project.write(
         'pubspec.yaml',
@@ -633,6 +669,217 @@ void main() {
       expect(problems(report), isEmpty);
       expect(report, has(DoctorLevel.info, 'no android/'));
       expect(report, has(DoctorLevel.info, 'no ios/'));
+    });
+  });
+
+  group('platforms to check (#76)', () {
+    /// An app with ios/ whose Patrol tests run on Android only: the iOS
+    /// UI test target was never set up.
+    void androidOnlyApp() {
+      project
+        ..write('ios/Runner.xcodeproj/project.pbxproj', '// no UI tests\n')
+        ..delete('ios/RunnerUITests')
+        ..delete('ios/Podfile')
+        ..write(
+          'pubspec.yaml',
+          _pubspec.replaceFirst(
+            '  ios:\n    bundle_id: com.example.shop\n',
+            '',
+          ),
+        );
+    }
+
+    String scenario(String platforms, {String? filePlatforms}) =>
+        'feature: Login\n'
+        '${filePlatforms == null ? '' : 'platforms: $filePlatforms\n'}'
+        'scenarios:\n'
+        '  - name: signs in\n'
+        '${platforms.isEmpty ? '' : '    platforms: $platforms\n'}'
+        '    steps: []\n';
+
+    DoctorFinding finding(DoctorReport report, String text) =>
+        report.findings.firstWhere((f) => f.message.contains(text));
+
+    test('iOS is skipped when no scenario runs on it', () async {
+      androidOnlyApp();
+      project
+        ..write('e2e/scenarios/login.yaml', scenario('[android]'))
+        ..write(
+          'e2e/scenarios/cart.yaml',
+          scenario('', filePlatforms: '[android, web]'),
+        );
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report.hasErrors, isFalse);
+      final skipped = finding(report, 'no scenario runs on ios');
+      expect(skipped.level, DoctorLevel.info);
+      expect(skipped.hint, contains('doctor:\n  platforms: [android, ios]'));
+      expect(report, has(DoctorLevel.ok, 'android.package_name'));
+    });
+
+    test('a complete project whose scenarios are for Android passes', () async {
+      project.write('e2e/scenarios/login.yaml', scenario('[android]'));
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report, has(DoctorLevel.info, 'no scenario runs on ios'));
+      expect(report, has(DoctorLevel.ok, 'testInstrumentationRunner'));
+    });
+
+    test('Android is skipped the same way for iOS-only scenarios', () async {
+      project
+        ..write('android/app/build.gradle.kts', 'android {}\n')
+        ..write('e2e/scenarios/login.yaml', scenario('[ios]'));
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report, has(DoctorLevel.info, 'no scenario runs on android'));
+      expect(report, has(DoctorLevel.ok, 'RunnerUITests target'));
+    });
+
+    test('scenarios without platforms keep the iOS checks', () async {
+      androidOnlyApp();
+      project.write('e2e/scenarios/login.yaml', scenario(''));
+      final report = await project.run();
+      expect(report.hasErrors, isTrue);
+      expect(report, has(DoctorLevel.error, 'RunnerUITests'));
+      expect(report, has(DoctorLevel.error, 'no ios.bundle_id'));
+      // The iOS errors say how to stop checking iOS.
+      final optOut = finding(report, 'never runs its Patrol tests on ios');
+      expect(optOut.level, DoctorLevel.info);
+      expect(optOut.path, 'scenario_patrol.yaml');
+      expect(optOut.hint, contains('doctor:\n  platforms: [android]'));
+    });
+
+    test('no scenario yet keeps the iOS checks', () async {
+      androidOnlyApp();
+      expect((await project.run()).hasErrors, isTrue);
+    });
+
+    test('one scenario that can run on iOS keeps the checks', () async {
+      androidOnlyApp();
+      for (final (name, yaml) in [
+        ('both', scenario('[android, ios]')),
+        // The scenario's platforms replace the file's.
+        ('override', scenario('[ios]', filePlatforms: '[android]')),
+        ('unknown value', scenario('["\${platform}"]')),
+        ('not a list', scenario('android')),
+        ('broken file', 'feature: [\n'),
+        ('no scenarios list', 'feature: Login\nplatforms: [android]\n'),
+      ]) {
+        project
+          ..delete('e2e/scenarios')
+          ..write('e2e/scenarios/login.yaml', scenario('[android]'))
+          ..write('e2e/scenarios/other.yaml', yaml);
+        final report = await project.run();
+        expect(report.hasErrors, isTrue, reason: name);
+        expect(
+          report,
+          isNot(has(DoctorLevel.info, 'no scenario runs on ios')),
+          reason: name,
+        );
+      }
+    });
+
+    test(
+      'doctor.platforms: [android] skips iOS whatever the scenarios',
+      () async {
+        androidOnlyApp();
+        project
+          ..write(
+            'scenario_patrol.yaml',
+            'messages:\n  locale: en\ndoctor:\n  platforms: [android]\n',
+          )
+          ..write('e2e/scenarios/login.yaml', scenario(''));
+        final report = await project.run();
+        expect(problems(report), isEmpty);
+        final skipped = finding(report, 'does not list ios');
+        expect(skipped.level, DoctorLevel.info);
+        expect(skipped.path, 'scenario_patrol.yaml');
+        expect(report, isNot(has(DoctorLevel.info, 'never runs')));
+      },
+    );
+
+    test('doctor.platforms that lists ios checks it', () async {
+      androidOnlyApp();
+      project
+        ..write(
+          'scenario_patrol.yaml',
+          'messages:\n  locale: en\ndoctor:\n  platforms: [android, ios]\n',
+        )
+        ..write('e2e/scenarios/login.yaml', scenario('[android]'));
+      final report = await project.run();
+      expect(report, has(DoctorLevel.error, 'RunnerUITests'));
+      // Asked for explicitly, so no hint to opt out.
+      expect(report, isNot(has(DoctorLevel.info, 'never runs')));
+    });
+
+    test('a complete project passes with both platforms listed', () async {
+      project.write(
+        'scenario_patrol.yaml',
+        'messages:\n  locale: en\ndoctor:\n  platforms: [ios, android]\n',
+      );
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report, has(DoctorLevel.ok, 'RunnerUITests target'));
+      expect(report, has(DoctorLevel.ok, 'testInstrumentationRunner'));
+    });
+
+    test('a listed platform without its folder is a warning', () async {
+      project
+        ..delete('ios')
+        ..write(
+          'scenario_patrol.yaml',
+          'messages:\n  locale: en\ndoctor:\n  platforms: [android, ios]\n',
+        );
+      final report = await project.run();
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.warning, 'no ios/ directory'));
+    });
+
+    test('doctor.platforms is validated', () {
+      Diagnostics load(String yaml) {
+        project.write('scenario_patrol.yaml', yaml);
+        final diags = Diagnostics();
+        ScenarioPatrolConfig.load(project.root, diags, messagesLocale: 'en');
+        return diags;
+      }
+
+      final ok = Diagnostics();
+      project.write('scenario_patrol.yaml', 'doctor:\n  platforms: [ios]\n');
+      final config = ScenarioPatrolConfig.load(project.root, ok);
+      expect(ok.all, isEmpty);
+      expect(config.doctorPlatforms, {model.Platform.ios});
+      expect(
+        ScenarioPatrolConfig.load(
+          project.root,
+          Diagnostics(),
+          messagesLocale: 'en',
+        ).doctorPlatforms,
+        {model.Platform.ios},
+      );
+
+      expect(
+        load('doctor:\n  platforms: [web]\n').all.single.message,
+        contains('android / ios'),
+      );
+      expect(
+        load('doctor:\n  platforms: android\n').all.single.message,
+        contains('doctor.platforms'),
+      );
+      expect(
+        load('doctor:\n  platform: [android]\n').all.single.message,
+        contains('"platform"'),
+      );
+      expect(load('doctor: []\n').hasErrors, isTrue);
+    });
+
+    test('Japanese messages', () async {
+      androidOnlyApp();
+      project.write(
+        'scenario_patrol.yaml',
+        'messages:\n  locale: ja\ndoctor:\n  platforms: [android]\n',
+      );
+      final report = await project.run(locale: 'ja');
+      expect(report, has(DoctorLevel.info, 'doctor.platforms に ios がない'));
     });
   });
 

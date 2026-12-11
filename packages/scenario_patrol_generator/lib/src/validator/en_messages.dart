@@ -955,8 +955,10 @@ class EnMessages implements Messages {
   String get doctorPackageNameMissing =>
       'patrol: has no android.package_name. Tests cannot run on Android.';
   @override
-  String doctorPackageNameHint(String applicationId) =>
-      'Add this under patrol::\n  android:\n    package_name: $applicationId';
+  String doctorPackageNameHint(String applicationId, {required bool hasMap}) =>
+      hasMap
+      ? 'Add this to android: under patrol::\n    package_name: $applicationId'
+      : 'Add this under patrol::\n  android:\n    package_name: $applicationId';
   @override
   String doctorPackageNameDiffers(String pubspec, String gradle) =>
       'android.package_name ($pubspec) differs from the applicationId in Gradle ($gradle).';
@@ -969,8 +971,9 @@ class EnMessages implements Messages {
   String get doctorBundleIdMissing =>
       'patrol: has no ios.bundle_id. Tests cannot run on iOS.';
   @override
-  String doctorBundleIdHint(String bundleId) =>
-      'Add this under patrol::\n  ios:\n    bundle_id: $bundleId';
+  String doctorBundleIdHint(String bundleId, {required bool hasMap}) => hasMap
+      ? 'Add this to ios: under patrol::\n    bundle_id: $bundleId'
+      : 'Add this under patrol::\n  ios:\n    bundle_id: $bundleId';
   @override
   String doctorBundleIdDiffers(String pubspec, String found) =>
       'ios.bundle_id ($pubspec) matches none of the PRODUCT_BUNDLE_IDENTIFIER values in the Xcode project ($found).';
@@ -1015,6 +1018,27 @@ class EnMessages implements Messages {
   @override
   String doctorPlatformSkipped(String dir) =>
       'Skipped: there is no $dir/ directory.';
+  @override
+  String doctorPlatformNotListed(String platform, String config) =>
+      'Skipped: doctor.platforms in $config does not list $platform.';
+  @override
+  String doctorPlatformListedNoDir(String platform, String config) =>
+      'doctor.platforms in $config lists $platform, but there is no $platform/ directory.';
+  @override
+  String doctorPlatformListedNoDirHint(String platform) =>
+      'Remove $platform from doctor.platforms, or add the $platform/ project (flutter create --platforms $platform .).';
+  @override
+  String doctorPlatformNoScenarios(String platform) =>
+      'Skipped: no scenario runs on $platform (every scenario\'s platforms leaves it out).';
+  @override
+  String doctorPlatformNoScenariosHint(String platform, String config) =>
+      'To check $platform anyway, list it in doctor.platforms in $config:\ndoctor:\n  platforms: [android, ios]';
+  @override
+  String doctorPlatformOptOut(String platform) =>
+      'If this project never runs its Patrol tests on $platform, these checks can be skipped.';
+  @override
+  String doctorPlatformOptOutHint(String other, String config) =>
+      'Add this to $config:\ndoctor:\n  platforms: [$other]';
   @override
   String get doctorGradleMissing =>
       'There is no android/app/build.gradle.kts (or build.gradle).';

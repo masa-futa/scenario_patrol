@@ -402,11 +402,126 @@ class _Packages {
   final Version? patrolVersion;
 }
 
+/// Whether `doctor` checks a platform's setup, and if not, the finding
+/// that says why.
+class _PlatformPlan {
+  const _PlatformPlan.check() : check = true, skipped = null;
+  const _PlatformPlan.skip(DoctorFinding this.skipped) : check = false;
+
+  final bool check;
+  final DoctorFinding? skipped;
+}
+
 class _Doctor {
   _Doctor(this.root, this.config, this.msg);
   final String root;
   final ScenarioPatrolConfig config;
   final Messages msg;
+
+  late final _android = _plan('android');
+  late final _ios = _plan('ios');
+
+  /// Whether to check [platform] (`android` or `ios`): `doctor.platforms`
+  /// decides when it is set; otherwise the platform's folder must exist and
+  /// some scenario must be able to run on it.
+  _PlatformPlan _plan(String platform) {
+    final listed = config.doctorPlatforms?.map((p) => p.name).toSet();
+    final hasDir = _isDir(platform);
+    if (listed != null) {
+      if (!listed.contains(platform)) {
+        return _PlatformPlan.skip(
+          DoctorFinding(
+            DoctorLevel.info,
+            msg.doctorPlatformNotListed(platform, configFileName),
+            path: configFileName,
+          ),
+        );
+      }
+      if (!hasDir) {
+        return _PlatformPlan.skip(
+          DoctorFinding(
+            DoctorLevel.warning,
+            msg.doctorPlatformListedNoDir(platform, configFileName),
+            path: configFileName,
+            hint: msg.doctorPlatformListedNoDirHint(platform),
+          ),
+        );
+      }
+      return const _PlatformPlan.check();
+    }
+    if (!hasDir) {
+      return _PlatformPlan.skip(
+        DoctorFinding(DoctorLevel.info, msg.doctorPlatformSkipped(platform)),
+      );
+    }
+    if (config.usable && _noScenarioRunsOn(platform)) {
+      return _PlatformPlan.skip(
+        DoctorFinding(
+          DoctorLevel.info,
+          msg.doctorPlatformNoScenarios(platform),
+          hint: msg.doctorPlatformNoScenariosHint(platform, configFileName),
+        ),
+      );
+    }
+    return const _PlatformPlan.check();
+  }
+
+  /// True only when there are scenarios and every one of them leaves out
+  /// [platform] in its own or its file's `platforms`. A file that cannot be
+  /// read or has an unexpected shape counts as running everywhere, so that
+  /// checks are skipped only when that is certain.
+  bool _noScenarioRunsOn(String platform) {
+    List<String> files;
+    try {
+      files = scenarioFiles(config);
+    } on FileSystemException {
+      return false;
+    }
+    var scenarios = 0;
+    for (final file in files) {
+      Object? top;
+      try {
+        top = loadYaml(File(_abs(file)).readAsStringSync());
+      } on Exception {
+        return false;
+      }
+      if (top is! YamlMap) return false;
+      final list = top['scenarios'];
+      if (list is! YamlList) return false;
+      final filePlatforms = top['platforms'];
+      for (final scenario in list) {
+        if (scenario is! YamlMap) return false;
+        final platforms = scenario.containsKey('platforms')
+            ? scenario['platforms']
+            : filePlatforms;
+        if (platforms is! YamlList) return false;
+        // A value that is not a platform name (a typo, a variable) is not
+        // read as leaving the platform out.
+        const names = {'android', 'ios', 'web', 'macos'};
+        if (platforms.any((p) => p is! String || !names.contains(p))) {
+          return false;
+        }
+        if (platforms.contains(platform)) return false;
+        scenarios++;
+      }
+    }
+    return scenarios > 0;
+  }
+
+  /// After a platform's checks: when they found errors and the platform
+  /// was checked only because nothing said otherwise, how to stop checking
+  /// it in a project that runs Patrol on the other platform only.
+  void _addOptOut(DoctorSection section, String platform, String other) {
+    if (config.doctorPlatforms != null || !config.usable) return;
+    if (!section.findings.any((f) => f.level == DoctorLevel.error)) return;
+    final otherPlan = other == 'android' ? _android : _ios;
+    if (!otherPlan.check) return;
+    section.info(
+      msg.doctorPlatformOptOut(platform),
+      path: configFileName,
+      hint: msg.doctorPlatformOptOutHint(other, configFileName),
+    );
+  }
 
   String _abs(String relative) => p.join(root, p.joinAll(relative.split('/')));
 
@@ -733,8 +848,8 @@ class _Doctor {
       return section;
     }
     final patrol = pubspec['patrol'];
-    final hasAndroid = _isDir('android');
-    final hasIos = _isDir('ios');
+    final hasAndroid = _android.check;
+    final hasIos = _ios.check;
     if (patrol == null) {
       section.error(
         msg.doctorPatrolSectionMissing,
@@ -777,7 +892,10 @@ class _Doctor {
         section.error(
           msg.doctorPackageNameMissing,
           path: path,
-          hint: msg.doctorPackageNameHint(applicationId ?? 'com.example.app'),
+          hint: msg.doctorPackageNameHint(
+            applicationId ?? 'com.example.app',
+            hasMap: patrol['android'] is YamlMap,
+          ),
         );
       } else if (applicationId != null && applicationId != packageName) {
         section.warning(
@@ -796,7 +914,10 @@ class _Doctor {
         section.error(
           msg.doctorBundleIdMissing,
           path: path,
-          hint: msg.doctorBundleIdHint(found.firstOrNull ?? 'com.example.app'),
+          hint: msg.doctorBundleIdHint(
+            found.firstOrNull ?? 'com.example.app',
+            hasMap: patrol['ios'] is YamlMap,
+          ),
         );
       } else if (found.isNotEmpty && !found.contains(bundleId)) {
         section.warning(
@@ -950,8 +1071,8 @@ class _Doctor {
 
   DoctorSection android() {
     final section = DoctorSection(msg.doctorSectionAndroid);
-    if (!_isDir('android')) {
-      section.info(msg.doctorPlatformSkipped('android'));
+    if (_android.skipped case final skipped?) {
+      section.findings.add(skipped);
       return section;
     }
     final gradle = _gradleFile();
@@ -966,6 +1087,7 @@ class _Doctor {
       if (raw != null) _checkGradle(section, gradle, _withoutComments(raw));
     }
     _checkMainActivityTest(section);
+    _addOptOut(section, 'android', 'ios');
     return section;
   }
 
@@ -1079,8 +1201,8 @@ class _Doctor {
 
   DoctorSection ios() {
     final section = DoctorSection(msg.doctorSectionIos);
-    if (!_isDir('ios')) {
-      section.info(msg.doctorPlatformSkipped('ios'));
+    if (_ios.skipped case final skipped?) {
+      section.findings.add(skipped);
       return section;
     }
     const project = 'ios/Runner.xcodeproj/project.pbxproj';
@@ -1194,6 +1316,7 @@ class _Doctor {
         );
       }
     }
+    _addOptOut(section, 'ios', 'android');
     return section;
   }
 
