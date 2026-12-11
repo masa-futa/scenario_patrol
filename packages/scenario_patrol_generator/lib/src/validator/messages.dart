@@ -364,15 +364,22 @@ abstract class Messages {
   String get doctorAppNameHint;
   String doctorAppNameOk(String name);
   String get doctorPackageNameMissing;
-  String doctorPackageNameHint(String applicationId);
+  String doctorPackageNameHint(String applicationId, {required bool hasMap});
   String doctorPackageNameDiffers(String pubspec, String gradle);
   String get doctorPackageNameDiffersHint;
   String doctorPackageNameOk(String name);
   String get doctorBundleIdMissing;
-  String doctorBundleIdHint(String bundleId);
+  String doctorBundleIdHint(String bundleId, {required bool hasMap});
   String doctorBundleIdDiffers(String pubspec, String found);
   String doctorBundleIdOk(String id);
   String doctorPackageVersionUnknown(String package);
+  String doctorLockUnreadable(String path, String reason);
+  String doctorPackageConfigFromParent(String path);
+  String doctorExecutable(String name, String path);
+  String doctorExecutableNotOnPath(String name);
+  String doctorGitNotUsed(String gitignore);
+  String doctorScenariosUnlisted(String dir, String reason);
+  String doctorUiTestRunnerIncludeFirst(String path);
   String doctorTestSuffixOk(String suffix);
   String doctorTestSuffixMismatch(String suffix);
   String doctorTestSuffixMissed(String suffix, String files);
@@ -385,10 +392,21 @@ abstract class Messages {
   String doctorTestDirMismatch(String testDir, String output);
   String doctorTestDirHint(String dir);
   String doctorPlatformSkipped(String dir);
+  String doctorPlatformNotListed(String platform, String config);
+  String doctorPlatformListedNoDir(String platform, String config);
+  String doctorPlatformListedNoDirHint(String platform);
+  String doctorPlatformNoScenarios(String platform);
+  String doctorPlatformNoScenariosHint(String platform, String config);
+  String doctorPlatformOptOut(String platform);
+  String doctorPlatformOptOutHint(String other, String config);
   String get doctorGradleMissing;
   String get doctorRunnerOk;
   String get doctorRunnerMissing;
   String doctorRunnerWrong(String runner);
+  String doctorFlavorRunnerOk(String flavor);
+  String doctorFlavorRunnerWrong(String flavor, String runner);
+  String doctorFlavorRunnerHint(String file, String flavor);
+  String doctorRunnerElsewhere(String runner);
   String doctorRunnerHint(String file);
   String get doctorClearPackageDataOk;
   String get doctorClearPackageDataMissing;
@@ -1332,8 +1350,10 @@ class JaMessages implements Messages {
   String get doctorPackageNameMissing =>
       'patrol: に android.package_name がありません。Android でテストを動かせません。';
   @override
-  String doctorPackageNameHint(String applicationId) =>
-      'patrol: の下に次を書いてください:\n  android:\n    package_name: $applicationId';
+  String doctorPackageNameHint(String applicationId, {required bool hasMap}) =>
+      hasMap
+      ? 'patrol: の android: に次を書き足してください:\n    package_name: $applicationId'
+      : 'patrol: の下に次を書いてください:\n  android:\n    package_name: $applicationId';
   @override
   String doctorPackageNameDiffers(String pubspec, String gradle) =>
       'android.package_name（$pubspec）が Gradle の applicationId（$gradle）と違います。';
@@ -1346,8 +1366,9 @@ class JaMessages implements Messages {
   String get doctorBundleIdMissing =>
       'patrol: に ios.bundle_id がありません。iOS でテストを動かせません。';
   @override
-  String doctorBundleIdHint(String bundleId) =>
-      'patrol: の下に次を書いてください:\n  ios:\n    bundle_id: $bundleId';
+  String doctorBundleIdHint(String bundleId, {required bool hasMap}) => hasMap
+      ? 'patrol: の ios: に次を書き足してください:\n    bundle_id: $bundleId'
+      : 'patrol: の下に次を書いてください:\n  ios:\n    bundle_id: $bundleId';
   @override
   String doctorBundleIdDiffers(String pubspec, String found) =>
       'ios.bundle_id（$pubspec）が Xcode プロジェクトの PRODUCT_BUNDLE_IDENTIFIER（$found）のどれとも違います。';
@@ -1355,6 +1376,26 @@ class JaMessages implements Messages {
   String doctorBundleIdOk(String id) => 'ios.bundle_id: $id';
   @override
   String doctorPackageVersionUnknown(String package) => '$package の版を読めませんでした。';
+  @override
+  String doctorPackageConfigFromParent(String path) =>
+      'このプロジェクトのパッケージは解決されていないようです。上のフォルダの $path を使いましたが、そこにこのプロジェクトは入っていません（pub workspace のメンバーではありません）。';
+  @override
+  String doctorExecutable(String name, String path) =>
+      '$name: PATH で最初に見つかったのは $path';
+  @override
+  String doctorExecutableNotOnPath(String name) => '$name は PATH に見つかりませんでした。';
+  @override
+  String doctorGitNotUsed(String gitignore) =>
+      'git を使えなかったため、$gitignore を読みました。';
+  @override
+  String doctorLockUnreadable(String path, String reason) =>
+      '$path を読めませんでした（$reason）。パッケージの版は、それぞれの pubspec.yaml から読みました。';
+  @override
+  String doctorScenariosUnlisted(String dir, String reason) =>
+      'シナリオのフォルダ $dir の中を一覧できませんでした（$reason）。生成されるテストのファイルが分からないため、test_file_suffix とは比べず、.gitignore は出力先のフォルダだけを確かめます。';
+  @override
+  String doctorUiTestRunnerIncludeFirst(String path) =>
+      '$path で #include "PatrolGeneratedTests.inc" が PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests) より前にあります。読み込まれるテストのクラスはこのマクロが宣言するクラスを使うため、#include はマクロの後に書いてください。';
   @override
   String doctorTestSuffixOk(String suffix) =>
       'test_file_suffix: $suffix（生成されたテストの名前に合います）';
@@ -1390,6 +1431,27 @@ class JaMessages implements Messages {
   @override
   String doctorPlatformSkipped(String dir) => '$dir/ がないため、確かめませんでした。';
   @override
+  String doctorPlatformNotListed(String platform, String config) =>
+      '$config の doctor.platforms に $platform がないため、確かめませんでした。';
+  @override
+  String doctorPlatformListedNoDir(String platform, String config) =>
+      '$config の doctor.platforms に $platform がありますが、$platform/ がありません。';
+  @override
+  String doctorPlatformListedNoDirHint(String platform) =>
+      'doctor.platforms から $platform を外すか、$platform/ を作ってください（flutter create --platforms $platform .）。';
+  @override
+  String doctorPlatformNoScenarios(String platform) =>
+      '$platform で動くシナリオがないため、確かめませんでした（どのシナリオの platforms にも $platform がありません）。';
+  @override
+  String doctorPlatformNoScenariosHint(String platform, String config) =>
+      'それでも $platform を確かめるには、$config の doctor.platforms に書いてください:\ndoctor:\n  platforms: [android, ios]';
+  @override
+  String doctorPlatformOptOut(String platform) =>
+      'このプロジェクトで Patrol のテストを $platform で動かさないなら、ここの確認は省けます。';
+  @override
+  String doctorPlatformOptOutHint(String other, String config) =>
+      '$config に次を書いてください:\ndoctor:\n  platforms: [$other]';
+  @override
   String get doctorGradleMissing =>
       'android/app/build.gradle.kts（または build.gradle）がありません。';
   @override
@@ -1400,6 +1462,18 @@ class JaMessages implements Messages {
   @override
   String doctorRunnerWrong(String runner) =>
       'testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
+  @override
+  String doctorFlavorRunnerOk(String flavor) =>
+      'flavor $flavor の testInstrumentationRunner は PatrolJUnitRunner';
+  @override
+  String doctorFlavorRunnerWrong(String flavor, String runner) =>
+      'patrol: で選んだ flavor $flavor の testInstrumentationRunner が $runner です。Patrol のテストには pl.leancode.patrol.PatrolJUnitRunner が必要です。';
+  @override
+  String doctorFlavorRunnerHint(String file, String flavor) =>
+      '$file の productFlavors で、flavor $flavor の testInstrumentationRunner を pl.leancode.patrol.PatrolJUnitRunner にするか、消して defaultConfig の値を使ってください。';
+  @override
+  String doctorRunnerElsewhere(String runner) =>
+      'defaultConfig の testInstrumentationRunner は $runner で、PatrolJUnitRunner は別の場所（flavor など）にだけあります。その flavor を選ばない実行では Android でテストを動かせません。';
   @override
   String doctorRunnerHint(String file) =>
       '$file の defaultConfig に次を書いてください（https://patrol.leancode.co/documentation）:\n${_groovy(file) ? 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"' : 'testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"'}';

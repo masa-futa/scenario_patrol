@@ -67,7 +67,7 @@ For CI, `validate`, `generate` (and `generate --check`), `schema`, `steps`, `ids
 
 In VS Code with the [YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), scenario and flow files get completion and inline errors for steps, identifiers, custom steps and flows from `.scenario_patrol/schema.json`, which `generate` (or `dart run scenario_patrol schema`) writes.
 
-From 0.4.0-dev.1, `dart run scenario_patrol doctor` checks the setup before tests run: package versions, patrol_cli, Patrol's Android and iOS configuration, the launch function, the VS Code settings and `.gitignore`. It lists every check with ✓ or what is wrong, in which file, and how to fix it, and exits 1 only on errors, so it can run in CI before `patrol test`.
+From 0.4.0-dev.1, `dart run scenario_patrol doctor` checks the setup before tests run: package versions, patrol_cli, Patrol's Android and iOS configuration, the launch function, the VS Code settings and `.gitignore`. It lists every check with ✓ or what is wrong, in which file, and how to fix it, and exits 1 only on errors, so it can run in CI before `patrol test`. An app that runs its Patrol tests on Android only can set `doctor: { platforms: [android] }` in `scenario_patrol.yaml` to skip the iOS checks ([Configuration](docs/configuration.md#doctor)).
 
 [Writing scenarios](docs/writing-scenarios.md) explains what a scenario file holds, how to point at elements, which step to use for what, and common mistakes. See [example/](example/) for a small app with its scenarios and the generated tests.
 

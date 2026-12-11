@@ -34,6 +34,7 @@ class ScenarioPatrolConfig {
     this.appWidget,
     TesterConfig? testerConfig,
     this.messagesLocale = 'en',
+    this.doctorPlatforms,
     this.usable = true,
   }) : testerConfig = testerConfig ?? TesterConfig();
 
@@ -61,6 +62,11 @@ class ScenarioPatrolConfig {
 
   /// Language of validation messages (`messages.locale`).
   final String messagesLocale;
+
+  /// The platforms whose setup `doctor` checks (`doctor.platforms`): only
+  /// [Platform.android] and [Platform.ios]. Null when not set, and then
+  /// `doctor` decides from the project's folders and scenarios.
+  final Set<Platform>? doctorPlatforms;
 
   /// False when the file is missing or is not valid YAML. Other mistakes
   /// fall back to defaults, so the rest of the project is still checked.
@@ -158,7 +164,7 @@ class ScenarioPatrolConfig {
       diags,
       msg,
       where: configFileName,
-      allowed: const ['paths', 'commit', 'app', 'config', 'messages'],
+      allowed: const ['paths', 'commit', 'app', 'config', 'messages', 'doctor'],
     );
 
     final paths = <String, String>{};
@@ -287,6 +293,24 @@ class ScenarioPatrolConfig {
       }
     }
 
+    Set<Platform>? doctorPlatforms;
+    if (nodeFor(top, 'doctor') case final n?) {
+      final m = read.map(n, 'doctor');
+      if (m != null) {
+        checkKeys(m, diags, msg, where: 'doctor', allowed: const ['platforms']);
+        if (nodeFor(m, 'platforms') case final v?) {
+          final list = read.list(v, 'doctor.platforms');
+          if (list != null) {
+            doctorPlatforms = {
+              for (final item in list.nodes)
+                if (read.choice(item, const ['android', 'ios']) case final s?)
+                  Platform.values.byName(s),
+            };
+          }
+        }
+      }
+    }
+
     final defaults = ScenarioPatrolConfig(root: root);
     return ScenarioPatrolConfig(
       root: root,
@@ -304,6 +328,7 @@ class ScenarioPatrolConfig {
       appWidget: appWidget,
       testerConfig: testerConfig,
       messagesLocale: msgLocale,
+      doctorPlatforms: doctorPlatforms,
     );
   }
 

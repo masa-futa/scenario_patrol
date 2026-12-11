@@ -955,8 +955,10 @@ class EnMessages implements Messages {
   String get doctorPackageNameMissing =>
       'patrol: has no android.package_name. Tests cannot run on Android.';
   @override
-  String doctorPackageNameHint(String applicationId) =>
-      'Add this under patrol::\n  android:\n    package_name: $applicationId';
+  String doctorPackageNameHint(String applicationId, {required bool hasMap}) =>
+      hasMap
+      ? 'Add this to android: under patrol::\n    package_name: $applicationId'
+      : 'Add this under patrol::\n  android:\n    package_name: $applicationId';
   @override
   String doctorPackageNameDiffers(String pubspec, String gradle) =>
       'android.package_name ($pubspec) differs from the applicationId in Gradle ($gradle).';
@@ -969,8 +971,9 @@ class EnMessages implements Messages {
   String get doctorBundleIdMissing =>
       'patrol: has no ios.bundle_id. Tests cannot run on iOS.';
   @override
-  String doctorBundleIdHint(String bundleId) =>
-      'Add this under patrol::\n  ios:\n    bundle_id: $bundleId';
+  String doctorBundleIdHint(String bundleId, {required bool hasMap}) => hasMap
+      ? 'Add this to ios: under patrol::\n    bundle_id: $bundleId'
+      : 'Add this under patrol::\n  ios:\n    bundle_id: $bundleId';
   @override
   String doctorBundleIdDiffers(String pubspec, String found) =>
       'ios.bundle_id ($pubspec) matches none of the PRODUCT_BUNDLE_IDENTIFIER values in the Xcode project ($found).';
@@ -979,6 +982,27 @@ class EnMessages implements Messages {
   @override
   String doctorPackageVersionUnknown(String package) =>
       'Could not read the version of $package.';
+  @override
+  String doctorPackageConfigFromParent(String path) =>
+      'This project\'s packages do not seem to be resolved. $path in a folder above was used, but it does not list this project (it is not a member of that pub workspace).';
+  @override
+  String doctorExecutable(String name, String path) =>
+      '$name: first on PATH is $path';
+  @override
+  String doctorExecutableNotOnPath(String name) =>
+      '$name was not found on PATH.';
+  @override
+  String doctorGitNotUsed(String gitignore) =>
+      'git could not be used, so $gitignore was read instead.';
+  @override
+  String doctorLockUnreadable(String path, String reason) =>
+      'Could not read $path ($reason). Package versions were read from each package\'s pubspec.yaml instead.';
+  @override
+  String doctorScenariosUnlisted(String dir, String reason) =>
+      'Could not list the scenario folder $dir ($reason), so the generated test files are not known: test_file_suffix is not compared with them, and .gitignore is checked for the output folder only.';
+  @override
+  String doctorUiTestRunnerIncludeFirst(String path) =>
+      '$path has #include "PatrolGeneratedTests.inc" before PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests). The included test classes use the class the macro declares, so put the #include after the macro.';
   @override
   String doctorTestSuffixOk(String suffix) =>
       'test_file_suffix: $suffix (matches the generated test names)';
@@ -1016,6 +1040,27 @@ class EnMessages implements Messages {
   String doctorPlatformSkipped(String dir) =>
       'Skipped: there is no $dir/ directory.';
   @override
+  String doctorPlatformNotListed(String platform, String config) =>
+      'Skipped: doctor.platforms in $config does not list $platform.';
+  @override
+  String doctorPlatformListedNoDir(String platform, String config) =>
+      'doctor.platforms in $config lists $platform, but there is no $platform/ directory.';
+  @override
+  String doctorPlatformListedNoDirHint(String platform) =>
+      'Remove $platform from doctor.platforms, or add the $platform/ project (flutter create --platforms $platform .).';
+  @override
+  String doctorPlatformNoScenarios(String platform) =>
+      'Skipped: no scenario runs on $platform (every scenario\'s platforms leaves it out).';
+  @override
+  String doctorPlatformNoScenariosHint(String platform, String config) =>
+      'To check $platform anyway, list it in doctor.platforms in $config:\ndoctor:\n  platforms: [android, ios]';
+  @override
+  String doctorPlatformOptOut(String platform) =>
+      'If this project never runs its Patrol tests on $platform, these checks can be skipped.';
+  @override
+  String doctorPlatformOptOutHint(String other, String config) =>
+      'Add this to $config:\ndoctor:\n  platforms: [$other]';
+  @override
   String get doctorGradleMissing =>
       'There is no android/app/build.gradle.kts (or build.gradle).';
   @override
@@ -1026,6 +1071,18 @@ class EnMessages implements Messages {
   @override
   String doctorRunnerWrong(String runner) =>
       'testInstrumentationRunner is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
+  @override
+  String doctorFlavorRunnerOk(String flavor) =>
+      'testInstrumentationRunner of flavor $flavor is PatrolJUnitRunner';
+  @override
+  String doctorFlavorRunnerWrong(String flavor, String runner) =>
+      'testInstrumentationRunner of flavor $flavor, which patrol: selects, is $runner. Patrol tests need pl.leancode.patrol.PatrolJUnitRunner.';
+  @override
+  String doctorFlavorRunnerHint(String file, String flavor) =>
+      'In productFlavors of $file, set testInstrumentationRunner of flavor $flavor to pl.leancode.patrol.PatrolJUnitRunner, or remove it so that the one in defaultConfig applies.';
+  @override
+  String doctorRunnerElsewhere(String runner) =>
+      'testInstrumentationRunner in defaultConfig is $runner; PatrolJUnitRunner is set only somewhere else (such as a flavor). Runs that do not select that flavor cannot run tests on Android.';
   @override
   String doctorRunnerHint(String file) =>
       'Add this to defaultConfig in $file (https://patrol.leancode.co/documentation):\n${_groovy(file) ? 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"' : 'testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"'}';

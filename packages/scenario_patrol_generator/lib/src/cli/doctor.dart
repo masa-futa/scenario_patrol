@@ -146,13 +146,15 @@ Future<PatrolCliInfo> probePatrolCli({
 }
 
 /// Runs [executable] and waits up to [timeout] for it to exit. On timeout
-/// the process is killed and [TimeoutException] is thrown, so a hanging
-/// check does not leave processes behind.
+/// the process is killed with [kill] (by default with the processes it
+/// started, see [killProcessTree]) and [TimeoutException] is thrown, so a
+/// hanging check does not leave processes behind.
 Future<ProcessResult> runWithTimeout(
   String executable,
   List<String> arguments,
   Duration timeout, {
   bool runInShell = false,
+  FutureOr<void> Function(Process process) kill = killProcessTree,
 }) async {
   final process = await Process.start(
     executable,
@@ -178,11 +180,94 @@ Future<ProcessResult> runWithTimeout(
       systemEncoding.decode(stderrBytes),
     );
   } on TimeoutException {
-    process.kill(ProcessSignal.sigkill);
+    await kill(process);
     await stdoutSub.cancel();
     await stderrSub.cancel();
     rethrow;
   }
+}
+
+/// Kills [process]. On Windows its child processes too: `patrol` runs in
+/// `cmd.exe`, which starts the Dart process that does the work, and killing
+/// only `cmd.exe` would leave that one running. `taskkill /T` ends the whole
+/// tree; if it cannot run, the process alone is killed.
+///
+/// `taskkill` gets [taskkillTimeout]; if it cannot start or does not end in
+/// time, only the process itself is killed and its children may be left.
+Future<void> killProcessTree(
+  Process process, {
+  bool? windows,
+  Duration taskkillTimeout = const Duration(seconds: 10),
+}) async {
+  if (windows ?? Platform.isWindows) {
+    // By its full path, so that a taskkill in the current directory or
+    // early on PATH is not run instead.
+    final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+    try {
+      final taskkill = await Process.start(
+        p.windows.join(systemRoot, 'System32', 'taskkill.exe'),
+        ['/PID', '${process.pid}', '/T', '/F'],
+      );
+      // Its output is read and dropped, so that its pipes are released.
+      final drained = (
+        taskkill.exitCode,
+        taskkill.stdout.drain<void>(),
+        taskkill.stderr.drain<void>(),
+      ).wait;
+      try {
+        await drained.timeout(taskkillTimeout);
+      } on TimeoutException {
+        taskkill.kill(ProcessSignal.sigkill);
+      } on ParallelWaitError<
+        (int?, void, void),
+        (AsyncError?, AsyncError?, AsyncError?)
+      > {
+        // A stream error: nothing more to release.
+      }
+    } on ProcessException {
+      // Fall through to killing the process itself.
+    }
+  }
+  process.kill(ProcessSignal.sigkill);
+}
+
+/// Where [name] is found on the `PATH` in [environment], as the shell would
+/// find it: the first directory that has it, with an extension from
+/// `PATHEXT` on Windows. Null when it is not found.
+String? findExecutable(
+  String name, {
+  Map<String, String>? environment,
+  bool? windows,
+}) {
+  final env = environment ?? Platform.environment;
+  final onWindows = windows ?? Platform.isWindows;
+  final path = env['PATH'] ?? env['Path'] ?? '';
+  final extensions = onWindows
+      ? [
+          '',
+          ...(env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD')
+              .split(';')
+              .where((e) => e.isNotEmpty)
+              .map((e) => e.toLowerCase()),
+        ]
+      : [''];
+  for (final dir in path.split(onWindows ? ';' : ':')) {
+    if (dir.isEmpty) continue;
+    for (final ext in extensions) {
+      final candidate = p.join(dir, '$name$ext');
+      try {
+        final stat = FileStat.statSync(candidate);
+        // On POSIX the shell skips a file it cannot execute.
+        if (stat.type == FileSystemEntityType.file &&
+            (onWindows || stat.mode & 0x49 != 0)) {
+          return candidate;
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+  }
+  return null;
 }
 
 /// The version in `patrol --version` output, or null.
@@ -200,6 +285,12 @@ class DoctorCommand extends Command<int> {
     PatrolCliProbe? patrolCli,
   }) : patrolCli = patrolCli ?? probePatrolCli {
     addFormatOption(argParser);
+    argParser.addFlag(
+      'verbose',
+      abbr: 'v',
+      negatable: false,
+      help: 'Also report which patrol and git executables are first on PATH.',
+    );
   }
 
   final String root;
@@ -221,6 +312,7 @@ class DoctorCommand extends Command<int> {
       root,
       messagesLocale: messagesLocale,
       patrolCli: patrolCli,
+      verbose: argResults!.flag('verbose'),
     );
     final code = sections.hasErrors ? 1 : 0;
     if (formatOf(argResults!) == OutputFormat.json) {
@@ -353,10 +445,15 @@ class DoctorReport {
 
 /// Runs every check on the project at [root]. Never throws for a missing or
 /// unreadable file: it becomes a finding.
+///
+/// [verbose] adds which `patrol` and `git` executables on the `PATH` in
+/// [environment] (the process's by default) were used.
 Future<DoctorReport> runDoctor(
   String root, {
   String? messagesLocale,
   PatrolCliProbe patrolCli = probePatrolCli,
+  bool verbose = false,
+  Map<String, String>? environment,
 }) async {
   final diags = Diagnostics();
   final config = ScenarioPatrolConfig.load(
@@ -365,7 +462,9 @@ Future<DoctorReport> runDoctor(
     messagesLocale: messagesLocale,
   );
   final msg = config.messages;
-  final d = _Doctor(root, config, msg);
+  final d = _Doctor(root, config, msg)
+    ..verbose = verbose
+    ..environment = environment;
 
   final configSection = DoctorSection(msg.doctorSectionConfig);
   for (final diag in diags.sorted) {
@@ -402,11 +501,140 @@ class _Packages {
   final Version? patrolVersion;
 }
 
+/// Whether `doctor` checks a platform's setup, and if not, the finding
+/// that says why.
+class _PlatformPlan {
+  const _PlatformPlan.check() : check = true, skipped = null;
+  const _PlatformPlan.skip(DoctorFinding this.skipped) : check = false;
+
+  final bool check;
+  final DoctorFinding? skipped;
+}
+
 class _Doctor {
   _Doctor(this.root, this.config, this.msg);
   final String root;
   final ScenarioPatrolConfig config;
   final Messages msg;
+  var verbose = false;
+  Map<String, String>? environment;
+
+  /// With [verbose], an info finding in [section] that names the
+  /// executable that `name` runs.
+  void _addExecutable(DoctorSection section, String name) {
+    if (!verbose) return;
+    final path = findExecutable(name, environment: environment);
+    section.info(
+      path == null
+          ? msg.doctorExecutableNotOnPath(name)
+          : msg.doctorExecutable(name, path),
+    );
+  }
+
+  late final _android = _plan('android');
+  late final _ios = _plan('ios');
+
+  /// Whether to check [platform] (`android` or `ios`): `doctor.platforms`
+  /// decides when it is set; otherwise the platform's folder must exist and
+  /// some scenario must be able to run on it.
+  _PlatformPlan _plan(String platform) {
+    final listed = config.doctorPlatforms?.map((p) => p.name).toSet();
+    final hasDir = _isDir(platform);
+    if (listed != null) {
+      if (!listed.contains(platform)) {
+        return _PlatformPlan.skip(
+          DoctorFinding(
+            DoctorLevel.info,
+            msg.doctorPlatformNotListed(platform, configFileName),
+            path: configFileName,
+          ),
+        );
+      }
+      if (!hasDir) {
+        return _PlatformPlan.skip(
+          DoctorFinding(
+            DoctorLevel.warning,
+            msg.doctorPlatformListedNoDir(platform, configFileName),
+            path: configFileName,
+            hint: msg.doctorPlatformListedNoDirHint(platform),
+          ),
+        );
+      }
+      return const _PlatformPlan.check();
+    }
+    if (!hasDir) {
+      return _PlatformPlan.skip(
+        DoctorFinding(DoctorLevel.info, msg.doctorPlatformSkipped(platform)),
+      );
+    }
+    if (config.usable && _noScenarioRunsOn(platform)) {
+      return _PlatformPlan.skip(
+        DoctorFinding(
+          DoctorLevel.info,
+          msg.doctorPlatformNoScenarios(platform),
+          hint: msg.doctorPlatformNoScenariosHint(platform, configFileName),
+        ),
+      );
+    }
+    return const _PlatformPlan.check();
+  }
+
+  /// True only when there are scenarios and every one of them leaves out
+  /// [platform] in its own or its file's `platforms`. A file that cannot be
+  /// read or has an unexpected shape counts as running everywhere, so that
+  /// checks are skipped only when that is certain.
+  bool _noScenarioRunsOn(String platform) {
+    List<String> files;
+    try {
+      files = scenarioFiles(config);
+    } on FileSystemException {
+      return false;
+    }
+    var scenarios = 0;
+    for (final file in files) {
+      Object? top;
+      try {
+        top = loadYaml(File(_abs(file)).readAsStringSync());
+      } on Exception {
+        return false;
+      }
+      if (top is! YamlMap) return false;
+      final list = top['scenarios'];
+      if (list is! YamlList) return false;
+      final filePlatforms = top['platforms'];
+      for (final scenario in list) {
+        if (scenario is! YamlMap) return false;
+        final platforms = scenario.containsKey('platforms')
+            ? scenario['platforms']
+            : filePlatforms;
+        if (platforms is! YamlList) return false;
+        // A value that is not a platform name (a typo, a variable) is not
+        // read as leaving the platform out.
+        const names = {'android', 'ios', 'web', 'macos'};
+        if (platforms.any((p) => p is! String || !names.contains(p))) {
+          return false;
+        }
+        if (platforms.contains(platform)) return false;
+        scenarios++;
+      }
+    }
+    return scenarios > 0;
+  }
+
+  /// After a platform's checks: when they found errors and the platform
+  /// was checked only because nothing said otherwise, how to stop checking
+  /// it in a project that runs Patrol on the other platform only.
+  void _addOptOut(DoctorSection section, String platform, String other) {
+    if (config.doctorPlatforms != null || !config.usable) return;
+    if (!section.findings.any((f) => f.level == DoctorLevel.error)) return;
+    final otherPlan = other == 'android' ? _android : _ios;
+    if (!otherPlan.check) return;
+    section.info(
+      msg.doctorPlatformOptOut(platform),
+      path: configFileName,
+      hint: msg.doctorPlatformOptOutHint(other, configFileName),
+    );
+  }
 
   String _abs(String relative) => p.join(root, p.joinAll(relative.split('/')));
 
@@ -433,6 +661,32 @@ class _Doctor {
       } else {
         section.error(message, path: relative);
       }
+      return null;
+    }
+  }
+
+  List<String>? _planned;
+  var _plannedRead = false;
+
+  /// The test files `generate` would write, or null after adding a warning
+  /// to [section] when the scenario folder could not be listed. A missing
+  /// folder has no scenarios: an empty list.
+  List<String>? _plannedTests(DoctorSection section) {
+    if (_plannedRead) return _planned;
+    _plannedRead = true;
+    try {
+      return _planned = [
+        for (final f in scenarioFiles(config)) testPathFor(config, f),
+      ];
+    } on FileSystemException catch (e) {
+      // Said once, in the first section that needs them.
+      section.warning(
+        msg.doctorScenariosUnlisted(
+          config.scenarios,
+          e.osError?.message ?? e.message,
+        ),
+        path: config.scenarios,
+      );
       return null;
     }
   }
@@ -584,18 +838,43 @@ class _Doctor {
       section.error(msg.doctorPackageConfigMissing, hint: msg.doctorPubGetHint);
       return null;
     }
-    _lockVersions = _readLock(p.join(dir, 'pubspec.lock'));
+    final lockPath = p.join(dir, 'pubspec.lock');
+    final lockShown = p.relative(lockPath, from: root).replaceAll(r'\', '/');
+    final (versions, lockProblem) = _readLock(lockPath);
+    _lockVersions = versions;
+    if (lockProblem != null) {
+      section.warning(
+        msg.doctorLockUnreadable(lockShown, lockProblem),
+        path: lockShown,
+        hint: msg.doctorPubGetHint,
+      );
+    }
     final shown = p.relative(config.path, from: root).replaceAll(r'\', '/');
     try {
       final json = jsonDecode(config.readAsStringSync());
       final packages = (json as Map<String, dynamic>)['packages'] as List;
       final base = Uri.directory(p.dirname(config.path));
-      return {
+      final resolved = {
         for (final entry in packages.cast<Map<String, dynamic>>())
           entry['name'] as String: p.normalize(
             base.resolve(entry['rootUri'] as String).toFilePath(),
           ),
       };
+      // A package config above the project counts only for a member of
+      // that workspace, which it lists. Another project's config means
+      // this one never ran pub get. Paths are compared once symbolic links
+      // are resolved, and a mismatch is only a warning.
+      if (!p.equals(dir, p.absolute(root))) {
+        final self = _canonical(root);
+        if (!resolved.values.any((path) => _canonical(path) == self)) {
+          section.warning(
+            msg.doctorPackageConfigFromParent(shown),
+            path: shown,
+            hint: msg.doctorPubGetHint,
+          );
+        }
+      }
+      return resolved;
     } on FileSystemException catch (e) {
       section.error(
         msg.doctorFileUnreadable(shown, e.osError?.message ?? e.message),
@@ -619,25 +898,43 @@ class _Doctor {
     return null;
   }
 
+  /// [path] with symbolic links resolved, or normalized when that fails.
+  static String _canonical(String path) {
+    try {
+      return p.normalize(Directory(path).resolveSymbolicLinksSync());
+    } on FileSystemException {
+      return p.normalize(p.absolute(path));
+    }
+  }
+
   /// Resolved versions from the `pubspec.lock` next to the package config.
   var _lockVersions = const <String, String>{};
 
-  Map<String, String> _readLock(String path) {
+  /// The versions in the lock file at [path], and why it could not be
+  /// read, if so. A missing lock file is no problem: the versions then come
+  /// from the packages' pubspec.yaml files.
+  (Map<String, String>, String?) _readLock(String path) {
     try {
       final file = File(path);
-      if (!file.existsSync()) return const {};
+      if (!file.existsSync()) return (const {}, null);
       final lock = loadYaml(file.readAsStringSync());
-      final packages = lock is YamlMap ? lock['packages'] : null;
-      if (packages is! YamlMap) return const {};
-      return {
-        for (final MapEntry(:key, :value) in packages.entries)
-          if (value is YamlMap && value['version'] is String)
-            '$key': value['version'] as String,
-      };
-    } on FileSystemException {
-      return const {};
-    } on YamlException {
-      return const {};
+      if (lock is! YamlMap) return (const {}, 'unexpected format');
+      final packages = lock['packages'];
+      // A project without dependencies may have no packages at all.
+      if (packages == null) return (const {}, null);
+      if (packages is! YamlMap) return (const {}, 'unexpected format');
+      return (
+        {
+          for (final MapEntry(:key, :value) in packages.entries)
+            if (value is YamlMap && value['version'] is String)
+              '$key': value['version'] as String,
+        },
+        null,
+      );
+    } on FileSystemException catch (e) {
+      return (const {}, e.osError?.message ?? e.message);
+    } on YamlException catch (e) {
+      return (const {}, e.message);
     }
   }
 
@@ -668,6 +965,7 @@ class _Doctor {
     Version? patrolVersion,
   ) async {
     final section = DoctorSection(msg.doctorSectionPatrolCli);
+    _addExecutable(section, 'patrol');
     final PatrolCliInfo info;
     try {
       info = await probe();
@@ -733,8 +1031,8 @@ class _Doctor {
       return section;
     }
     final patrol = pubspec['patrol'];
-    final hasAndroid = _isDir('android');
-    final hasIos = _isDir('ios');
+    final hasAndroid = _android.check;
+    final hasIos = _ios.check;
     if (patrol == null) {
       section.error(
         msg.doctorPatrolSectionMissing,
@@ -777,7 +1075,10 @@ class _Doctor {
         section.error(
           msg.doctorPackageNameMissing,
           path: path,
-          hint: msg.doctorPackageNameHint(applicationId ?? 'com.example.app'),
+          hint: msg.doctorPackageNameHint(
+            applicationId ?? 'com.example.app',
+            hasMap: patrol['android'] is YamlMap,
+          ),
         );
       } else if (applicationId != null && applicationId != packageName) {
         section.warning(
@@ -796,7 +1097,10 @@ class _Doctor {
         section.error(
           msg.doctorBundleIdMissing,
           path: path,
-          hint: msg.doctorBundleIdHint(found.firstOrNull ?? 'com.example.app'),
+          hint: msg.doctorBundleIdHint(
+            found.firstOrNull ?? 'com.example.app',
+            hasMap: patrol['ios'] is YamlMap,
+          ),
         );
       } else if (found.isNotEmpty && !found.contains(bundleId)) {
         section.warning(
@@ -852,19 +1156,16 @@ class _Doctor {
       // `login_test.dart` is right while every one ends with it. With no
       // scenario yet, only a suffix every `_test.dart` name ends with is
       // known to be right; any other is left to a later run.
-      List<String> planned;
-      try {
-        planned = config.usable
-            ? [for (final f in scenarioFiles(config)) testPathFor(config, f)]
-            : const [];
-      } on FileSystemException {
-        planned = const [];
-      }
+      // Null when the scenarios could not be listed (a warning says so):
+      // then only the value itself is checked.
+      final planned = config.usable ? _plannedTests(section) : const <String>[];
       final valid = suffix is String && suffix.isNotEmpty;
-      final missed = valid
+      final missed = valid && planned != null
           ? planned.where((f) => !f.endsWith(suffix)).toList()
           : const <String>[];
-      if (valid && (planned.isEmpty || missed.isEmpty)) {
+      if (valid && planned == null) {
+        // Not known yet either way.
+      } else if (valid && (planned!.isEmpty || missed.isEmpty)) {
         if (planned.isNotEmpty || '_test.dart'.endsWith(suffix)) {
           section.ok(msg.doctorTestSuffixOk(suffix));
         } else {
@@ -913,7 +1214,10 @@ class _Doctor {
     final file = _gradleFile();
     if (file == null) return null;
     try {
-      return _withoutComments(File(_abs(file)).readAsStringSync());
+      return _withoutComments(
+        File(_abs(file)).readAsStringSync(),
+        kotlin: file.endsWith('.kts'),
+      );
     } on FileSystemException {
       return null;
     }
@@ -922,10 +1226,45 @@ class _Doctor {
   String? _androidApplicationId() {
     final text = _gradleText();
     if (text == null) return null;
-    final m = RegExp(
-      r'''\bapplicationId\s*(?:=\s*|\(\s*)?["']([^"']+)["']''',
-    ).firstMatch(text);
+    final m = _codeMatches(
+      RegExp(r'''\bapplicationId\s*(?:=\s*|\(\s*)?["']([^"']+)["']'''),
+      text,
+      kotlin: _gradleFile()?.endsWith('.kts') ?? false,
+    ).firstOrNull;
     return m?.group(1);
+  }
+
+  /// The Android flavor `patrol test` builds when no `--flavor` is given:
+  /// `patrol.android.flavor`, else `patrol.flavor` in pubspec.yaml.
+  String? _patrolFlavor() {
+    final patrol = _pubspec(DoctorSection(''))?['patrol'];
+    if (patrol is! YamlMap) return null;
+    final android = patrol['android'];
+    final flavor = android is YamlMap && android['flavor'] is String
+        ? android['flavor']
+        : patrol['flavor'];
+    return flavor is String && flavor.isNotEmpty ? flavor : null;
+  }
+
+  /// The body of the block of [flavor] under `productFlavors`: `dev { }`
+  /// (Groovy) or `create("dev") { }` (Kotlin; also `register`, `getByName`
+  /// and `maybeCreate`).
+  String? _flavorBlock(String text, String flavor, {required bool kotlin}) {
+    final flavors = _blockBody(
+      text,
+      RegExp(r'\bproductFlavors\s*\{'),
+      kotlin: kotlin,
+    );
+    if (flavors == null) return null;
+    final name = RegExp.escape(flavor);
+    return _blockBody(
+      flavors,
+      RegExp(
+        '(?:\\b(?:create|register|getByName|maybeCreate)\\s*\\(\\s*'
+        '["\']$name["\']\\s*\\)|(?<![\\w.])$name|["\']$name["\'])\\s*\\{',
+      ),
+      kotlin: kotlin,
+    );
   }
 
   /// The `PRODUCT_BUNDLE_IDENTIFIER` values in the Xcode project.
@@ -950,8 +1289,8 @@ class _Doctor {
 
   DoctorSection android() {
     final section = DoctorSection(msg.doctorSectionAndroid);
-    if (!_isDir('android')) {
-      section.info(msg.doctorPlatformSkipped('android'));
+    if (_android.skipped case final skipped?) {
+      section.findings.add(skipped);
       return section;
     }
     final gradle = _gradleFile();
@@ -963,19 +1302,91 @@ class _Doctor {
       );
     } else {
       final raw = _read(gradle, section);
-      if (raw != null) _checkGradle(section, gradle, _withoutComments(raw));
+      if (raw != null) {
+        _checkGradle(
+          section,
+          gradle,
+          _withoutComments(raw, kotlin: gradle.endsWith('.kts')),
+        );
+      }
     }
     _checkMainActivityTest(section);
+    _addOptOut(section, 'android', 'ios');
     return section;
   }
 
   void _checkGradle(DoctorSection section, String gradle, String text) {
-    final runner = RegExp(
-      // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
+    final kotlin = gradle.endsWith('.kts');
+    // `= "..."` (Kotlin), `"..."` or `("...")` (Groovy).
+    final runnerPattern = RegExp(
       r'''\btestInstrumentationRunner\s*(?:=\s*|\(\s*)?["']([^"']*)["']''',
-    ).firstMatch(text)?.group(1);
-    if (runner == 'pl.leancode.patrol.PatrolJUnitRunner') {
-      section.ok(msg.doctorRunnerOk);
+    );
+    String? runnerIn(String? block) => block == null
+        ? null
+        : _codeMatches(
+            runnerPattern,
+            block,
+            kotlin: kotlin,
+          ).firstOrNull?.group(1);
+    const patrolRunner = 'pl.leancode.patrol.PatrolJUnitRunner';
+    final all = [
+      for (final m in _codeMatches(runnerPattern, text, kotlin: kotlin))
+        m.group(1)!,
+    ];
+    // Outside defaultConfig, a runner counts as the default only when it is
+    // not in a flavor (such as `defaultConfig.testInstrumentationRunner =`).
+    final flavorsBody = _blockBody(
+      text,
+      RegExp(r'\bproductFlavors\s*\{'),
+      kotlin: kotlin,
+    );
+    final flavorsStart = flavorsBody == null ? -1 : text.indexOf(flavorsBody);
+    final outsideFlavors = [
+      for (final m in _codeMatches(runnerPattern, text, kotlin: kotlin))
+        if (flavorsStart < 0 ||
+            m.start < flavorsStart ||
+            m.start >= flavorsStart + flavorsBody!.length)
+          m.group(1)!,
+    ];
+    // The flavor `patrol test` builds (pubspec.yaml) overrides defaultConfig
+    // when it sets its own runner.
+    final flavor = _patrolFlavor();
+    final flavorRunner = flavor == null
+        ? null
+        : runnerIn(_flavorBlock(text, flavor, kotlin: kotlin));
+    final runner =
+        flavorRunner ??
+        runnerIn(
+          _blockBody(text, RegExp(r'\bdefaultConfig\s*\{'), kotlin: kotlin),
+        ) ??
+        outsideFlavors.firstOrNull;
+    if (runner == patrolRunner) {
+      section.ok(
+        flavorRunner == null
+            ? msg.doctorRunnerOk
+            : msg.doctorFlavorRunnerOk(flavor!),
+      );
+    } else if (flavorRunner != null) {
+      // A --flavor option on the command line may pick another flavor that
+      // gets the Patrol runner set elsewhere: only certain when there is
+      // none.
+      final finding = all.contains(patrolRunner)
+          ? section.warning
+          : section.error;
+      finding(
+        msg.doctorFlavorRunnerWrong(flavor!, flavorRunner),
+        path: gradle,
+        hint: msg.doctorFlavorRunnerHint(gradle, flavor),
+      );
+    } else if (all.contains(patrolRunner)) {
+      // Set somewhere other than defaultConfig, such as a flavor that a
+      // --flavor option on the command line may select: not known to be
+      // wrong.
+      section.warning(
+        msg.doctorRunnerElsewhere(runner ?? '—'),
+        path: gradle,
+        hint: msg.doctorRunnerHint(gradle),
+      );
     } else {
       section.error(
         runner == null
@@ -1001,12 +1412,16 @@ class _Doctor {
       );
     }
 
-    final orchestrator = RegExp(
-      r'''\bexecution\s*=?\s*["']ANDROIDX_TEST_ORCHESTRATOR["']''',
-    ).hasMatch(text);
-    final orchestratorDependency = RegExp(
-      r'''androidTestUtil\s*\(?\s*["']androidx\.test:orchestrator:''',
-    ).hasMatch(text);
+    final orchestrator = _codeMatches(
+      RegExp(r'''\bexecution\s*=?\s*["']ANDROIDX_TEST_ORCHESTRATOR["']'''),
+      text,
+      kotlin: kotlin,
+    ).isNotEmpty;
+    final orchestratorDependency = _codeMatches(
+      RegExp(r'''androidTestUtil\s*\(?\s*["']androidx\.test:orchestrator:'''),
+      text,
+      kotlin: kotlin,
+    ).isNotEmpty;
     if (orchestrator && orchestratorDependency) {
       section.ok(msg.doctorOrchestratorOk);
     } else {
@@ -1079,8 +1494,8 @@ class _Doctor {
 
   DoctorSection ios() {
     final section = DoctorSection(msg.doctorSectionIos);
-    if (!_isDir('ios')) {
-      section.info(msg.doctorPlatformSkipped('ios'));
+    if (_ios.skipped case final skipped?) {
+      section.findings.add(skipped);
       return section;
     }
     const project = 'ios/Runner.xcodeproj/project.pbxproj';
@@ -1136,13 +1551,27 @@ class _Doctor {
       );
       // The macro only declares a base class; the generated tests come in
       // through the #include (patrol_cli checks both).
-      final staticRunner =
-          staticBase &&
-          RegExp(
-            r'^\s*#include\s*"PatrolGeneratedTests\.inc"',
-            multiLine: true,
-          ).hasMatch(text);
-      if (manifest ? staticRunner : plain) {
+      final include = RegExp(
+        r'^\s*#include\s*"PatrolGeneratedTests\.inc"',
+        multiLine: true,
+      ).firstMatch(text);
+      final staticRunner = staticBase && include != null;
+      // The included file declares test classes based on the class the
+      // macro declares, so it has to come after the macro.
+      final includeFirst =
+          staticRunner &&
+          include.start <
+              RegExp(
+                r'^\s*PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE\s*\(',
+                multiLine: true,
+              ).firstMatch(text)!.start;
+      if (manifest && includeFirst) {
+        section.warning(
+          msg.doctorUiTestRunnerIncludeFirst(runner),
+          path: runner,
+          hint: msg.doctorUiTestRunnerStaticHint,
+        );
+      } else if (manifest ? staticRunner : plain) {
         section.ok(msg.doctorUiTestRunnerOk(runner));
       } else if (manifest) {
         section.error(
@@ -1194,6 +1623,7 @@ class _Doctor {
         );
       }
     }
+    _addOptOut(section, 'ios', 'android');
     return section;
   }
 
@@ -1433,12 +1863,7 @@ class _Doctor {
     // a rule such as `*.dart` ignores the files but not the directory, and
     // one for a single file misses the rest. With no scenario yet, the
     // directory is asked about.
-    List<String>? planned;
-    try {
-      planned = [for (final f in scenarioFiles(config)) testPathFor(config, f)];
-    } on FileSystemException {
-      planned = null;
-    }
+    final planned = _plannedTests(section);
     await expectIgnored(
       output,
       !config.commitTests,
@@ -1461,6 +1886,13 @@ class _Doctor {
         path: path,
         hint: msg.doctorSchemaNotIgnoredHint('/$schemaDir/'),
       );
+    }
+    if (verbose) {
+      if (_gitUnusable) {
+        section.info(msg.doctorGitNotUsed(path));
+      } else {
+        _addExecutable(section, 'git');
+      }
     }
     return section;
   }
@@ -1509,21 +1941,31 @@ bool _ignored(List<String> patterns, String target, {required bool isDir}) {
 /// [text] without `//` and `/* */` comments (Gradle, Java, Kotlin and
 /// Objective-C), so that a commented-out setting does not count. Text in
 /// string literals is kept, so `"https://..."` stays whole.
-String _withoutComments(String text) {
+///
+/// In Kotlin ([kotlin]), a `\` in a `"""` string is not an escape.
+String _withoutComments(String text, {bool kotlin = false}) {
   final out = StringBuffer();
+  // The open quote: `'` or `"`, which ends at the line's end at the latest,
+  // or `'''` / `"""`, which may span lines (as in [_stringRanges]).
   String? quote;
   var i = 0;
   while (i < text.length) {
     final c = text[i];
     final next = i + 1 < text.length ? text[i + 1] : '';
     if (quote != null) {
-      out.write(c);
-      if (c == r'\' && next.isNotEmpty) {
-        out.write(next);
+      if (c == r'\' && next.isNotEmpty && !(kotlin && quote.length == 3)) {
+        out.write('$c$next');
         i += 2;
         continue;
       }
-      if (c == quote || c == '\n') quote = null;
+      if (text.startsWith(quote, i)) {
+        out.write(quote);
+        i += quote.length;
+        quote = null;
+        continue;
+      }
+      out.write(c);
+      if (c == '\n' && quote.length == 1) quote = null;
       i++;
     } else if (c == '/' && next == '/') {
       final end = text.indexOf('\n', i);
@@ -1535,11 +1977,79 @@ String _withoutComments(String text) {
       // Keep line breaks, so that line-based matches still work.
       out.write('\n' * '\n'.allMatches(text.substring(i, end)).length);
       i = end + 2;
+    } else if (c == '"' || c == "'") {
+      quote = text.startsWith(c * 3, i) ? c * 3 : c;
+      out.write(quote);
+      i += quote.length;
     } else {
-      if (c == '"' || c == "'") quote = c;
       out.write(c);
       i++;
     }
   }
   return out.toString();
+}
+
+/// The matches of [pattern] in [text] that start outside string literals,
+/// so that a setting quoted in a string, such as
+/// `def x = 'testInstrumentationRunner "..."'`, does not count.
+List<RegExpMatch> _codeMatches(
+  RegExp pattern,
+  String text, {
+  bool kotlin = false,
+}) {
+  final strings = _stringRanges(text, kotlin: kotlin);
+  return [
+    for (final m in pattern.allMatches(text))
+      if (!strings.any((r) => m.start > r.$1 && m.start < r.$2)) m,
+  ];
+}
+
+/// The string literals in [text] (Gradle, Kotlin, Java), as the index of the
+/// opening quote and the index after the closing one: `'...'` and `"..."`
+/// end at the line's end at the latest, `"""..."""` and `'''...'''` may
+/// span lines. In Kotlin ([kotlin]), a `\` in a `"""` string is not an
+/// escape. Comments must already be removed.
+List<(int, int)> _stringRanges(String text, {bool kotlin = false}) {
+  final ranges = <(int, int)>[];
+  var i = 0;
+  while (i < text.length) {
+    final c = text[i];
+    if (c != '"' && c != "'") {
+      i++;
+      continue;
+    }
+    final start = i;
+    final triple = text.startsWith(c * 3, i);
+    i += triple ? 3 : 1;
+    while (i < text.length) {
+      if (text[i] == r'\' && !(kotlin && triple)) {
+        i += 2;
+        continue;
+      }
+      if (triple ? text.startsWith(c * 3, i) : text[i] == c) {
+        i += triple ? 3 : 1;
+        break;
+      }
+      if (!triple && text[i] == '\n') break;
+      i++;
+    }
+    ranges.add((start, i));
+  }
+  return ranges;
+}
+
+/// The text between the braces of the first block whose [header] (ending
+/// with `{`) is outside string literals in [text], or null.
+String? _blockBody(String text, RegExp header, {bool kotlin = false}) {
+  final match = _codeMatches(header, text, kotlin: kotlin).firstOrNull;
+  if (match == null) return null;
+  final strings = _stringRanges(text, kotlin: kotlin);
+  var depth = 1;
+  for (var i = match.end; i < text.length; i++) {
+    final inString = strings.any((r) => i >= r.$1 && i < r.$2);
+    if (inString) continue;
+    if (text[i] == '{') depth++;
+    if (text[i] == '}' && --depth == 0) return text.substring(match.end, i);
+  }
+  return null;
 }

@@ -29,6 +29,9 @@ config:                             # not set by default: Patrol's defaults appl
 
 messages:
   locale: en                        # en (default) / ja
+
+doctor:                             # not set by default
+  platforms: [android]              # android / ios: which platforms doctor checks
 ```
 
 Mistakes in this file are reported like mistakes in scenarios, with the line and a fix, before anything is generated. The [design document](design.md#configuration-file) has the full rules.
@@ -78,6 +81,21 @@ Patrol's waiting settings for every generated test, under the names of Patrol's 
 | `locale` | `en` | The language of validation messages, `doctor`, and the descriptions in the JSON Schema that the editor shows: `en` or `ja`. `init` writes it, and `init --locale ja` sets it to `ja` |
 
 `messages.locale` and `app.locale` are separate: one is the language of scenario_patrol's messages, the other the language the app runs in.
+
+## `doctor`
+
+| Key | Default | What it is |
+| --- | --- | --- |
+| `platforms` | not set | The platforms whose Patrol setup `doctor` checks: a list of `android` and `ios`. A platform left out is skipped with a note, even if its folder exists. Without it, `doctor` checks each platform that has its folder (`android/`, `ios/`), except one that no scenario can run on: when every scenario's `platforms` (or its file's) leaves out `ios`, the iOS checks are skipped with a note |
+
+Set it when a Flutter app has an `ios/` folder but runs its Patrol tests on Android only (or the other way round), so that `doctor` can run in CI before the tests:
+
+```yaml
+doctor:
+  platforms: [android]
+```
+
+When the iOS (or Android) checks report errors and `doctor.platforms` is not set, `doctor` adds a note with this snippet. Skipping without the setting looks at scenario files only; if the project also passes hand-written tests to `patrol test`, list the platforms they run on.
 
 ## Patrol's settings
 

@@ -5,6 +5,9 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/src/cli/doctor.dart';
+import 'package:scenario_patrol_generator/src/config/config.dart';
+import 'package:scenario_patrol_generator/src/model/model.dart' as model;
+import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
 import 'package:scenario_patrol_generator/src/version.dart';
 import 'package:test/test.dart';
 
@@ -293,6 +296,36 @@ void main() {
       expect(report, has(DoctorLevel.warning, 'ios/Podfile'));
     });
 
+    test('a scenario folder that cannot be listed is a warning', () async {
+      if (Platform.isWindows) {
+        markTestSkipped('file permissions differ on Windows');
+        return;
+      }
+      project
+        ..write('pubspec.yaml', '$_pubspec  test_file_suffix: _patrol.dart\n')
+        ..write('e2e/scenarios/login.yaml', 'feature: Login\n')
+        ..write('e2e/scenarios/locked/a.yaml', 'feature: A\n');
+      final locked = p.join(project.root, 'e2e/scenarios/locked');
+      await Process.run('chmod', ['000', locked]);
+      addTearDown(() => Process.runSync('chmod', ['755', locked]));
+      try {
+        Directory(locked).listSync();
+        markTestSkipped('running with permission to read anything');
+        return;
+      } on FileSystemException {
+        // Expected.
+      }
+      final report = await project.run();
+      final unlisted = report.findings
+          .where((f) => f.message.contains('Could not list the scenario'))
+          .toList();
+      // Said once, and the suffix is not compared with a guess.
+      expect(unlisted, hasLength(1));
+      expect(unlisted.single.level, DoctorLevel.warning);
+      expect(report.hasErrors, isFalse);
+      expect(report, isNot(has(DoctorLevel.info, 'test_file_suffix')));
+    });
+
     test('a probe that throws is a warning', () async {
       final report = await runDoctor(
         project.root,
@@ -391,6 +424,97 @@ void main() {
       );
       final report = await project.run();
       expect(report, has(DoctorLevel.error, 'patrol 4.9.0 is not'));
+    });
+
+    test('a pubspec.lock that cannot be read is a warning', () async {
+      project.write('pubspec.lock', 'packages: [\n');
+      final report = await project.run();
+      final finding = report.findings.firstWhere(
+        (f) => f.message.contains('Could not read pubspec.lock'),
+      );
+      expect(finding.level, DoctorLevel.warning);
+      expect(finding.message, contains("each package's pubspec.yaml"));
+      // The versions still come from the packages.
+      expect(report, has(DoctorLevel.ok, 'patrol 4.12.0'));
+      expect(report.hasErrors, isFalse);
+
+      project.write('pubspec.lock', 'packages:\n');
+      expect(problems(await project.run()), isEmpty);
+    });
+
+    group('a package config above the project', () {
+      /// A copy of the project's files in apps/inner, without its own
+      /// package config, so the one in the project above is found.
+      String inner() {
+        final inner = p.join(project.root, 'apps', 'inner');
+        for (final name in [
+          'pubspec.yaml',
+          'scenario_patrol.yaml',
+          'android/app/build.gradle.kts',
+          'patrol_test/launch.dart',
+        ]) {
+          File(p.join(inner, name))
+            ..createSync(recursive: true)
+            ..writeAsStringSync(
+              File(p.join(project.root, name)).readAsStringSync(),
+            );
+        }
+        return inner;
+      }
+
+      Future<DoctorReport> run(String root) => runDoctor(
+        root,
+        messagesLocale: 'en',
+        patrolCli: () async => const PatrolCliInfo.found('4.10.0'),
+      );
+
+      test('of another project is a warning', () async {
+        final report = await run(inner());
+        final finding = report.findings.firstWhere(
+          (f) => f.message.contains('not seem to be resolved'),
+        );
+        expect(finding.level, DoctorLevel.warning);
+        expect(finding.path, '../../.dart_tool/package_config.json');
+      });
+
+      test('of the workspace the project is in is fine', () async {
+        final root = inner();
+        project.package('inner', '1.0.0');
+        // The workspace lists its member at its real path.
+        final config = File(
+          p.join(project.root, '.dart_tool/package_config.json'),
+        );
+        config.writeAsStringSync(
+          config.readAsStringSync().replaceFirst(
+            '"../pkgs/inner"',
+            '"../apps/inner"',
+          ),
+        );
+        expect(
+          await run(root),
+          isNot(has(DoctorLevel.warning, 'not seem to be resolved')),
+        );
+
+        // Also when the project is reached through a symbolic link.
+        if (!Platform.isWindows) {
+          final link = Directory.systemTemp.createTempSync('sp_link_');
+          addTearDown(() => link.deleteSync(recursive: true));
+          final linked = p.join(link.path, 'inner');
+          Link(linked).createSync(root);
+          // The workspace is found from the real folder only, so the link
+          // must lead into it: point the member at the link instead.
+          config.writeAsStringSync(
+            config.readAsStringSync().replaceFirst(
+              '"../apps/inner"',
+              jsonEncode(Uri.directory(linked).toString()),
+            ),
+          );
+          expect(
+            await run(root),
+            isNot(has(DoctorLevel.warning, 'not seem to be resolved')),
+          );
+        }
+      });
     });
 
     test('a generator other than the running one is a warning', () async {
@@ -525,6 +649,32 @@ void main() {
         }
         expect(alive, isFalse);
       }, skip: posixOnly);
+      test('a timeout kills with the process tree killer', () async {
+        final killed = <int>[];
+        await expectLater(
+          runWithTimeout(
+            script('hang2', 'exec sleep 30'),
+            const [],
+            const Duration(milliseconds: 500),
+            kill: (process) {
+              killed.add(process.pid);
+              process.kill(ProcessSignal.sigkill);
+            },
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(killed, hasLength(1));
+      }, skip: posixOnly);
+
+      test('the Windows tree kill still kills without taskkill', () async {
+        // Here taskkill does not exist; the process itself must still go.
+        final process = await Process.start('sleep', ['30']);
+        await killProcessTree(process, windows: !Platform.isWindows);
+        expect(
+          await process.exitCode.timeout(const Duration(seconds: 10)),
+          isNot(0),
+        );
+      }, skip: posixOnly);
     });
 
     test('reads the version from patrol --version output', () {
@@ -554,6 +704,39 @@ void main() {
       expect(report, has(DoctorLevel.warning, 'no app_name'));
       expect(report, has(DoctorLevel.error, 'no android.package_name'));
       expect(report, has(DoctorLevel.error, 'no ios.bundle_id'));
+    });
+
+    test('a missing id is added to an existing android: / ios: map', () async {
+      project.write(
+        'pubspec.yaml',
+        'name: shop\npatrol:\n  app_name: Shop\n'
+            '  android:\n    flavor: dev\n  ios:\n    flavor: dev\n',
+      );
+      final report = await project.run();
+      final android = report.findings.firstWhere(
+        (f) => f.message.contains('no android.package_name'),
+      );
+      expect(
+        android.hint,
+        'Add this to android: under patrol::\n    package_name: com.example.shop',
+      );
+      final ios = report.findings.firstWhere(
+        (f) => f.message.contains('no ios.bundle_id'),
+      );
+      expect(
+        ios.hint,
+        'Add this to ios: under patrol::\n    bundle_id: com.example.shop',
+      );
+
+      // Without the map, the whole map is the fix.
+      project.write('pubspec.yaml', 'name: shop\npatrol:\n  app_name: Shop\n');
+      final fresh = await project.run();
+      expect(
+        fresh.findings
+            .firstWhere((f) => f.message.contains('no ios.bundle_id'))
+            .hint,
+        contains('  ios:\n    bundle_id:'),
+      );
     });
 
     test('ids that differ from the native projects are warnings', () async {
@@ -636,6 +819,217 @@ void main() {
     });
   });
 
+  group('platforms to check (#76)', () {
+    /// An app with ios/ whose Patrol tests run on Android only: the iOS
+    /// UI test target was never set up.
+    void androidOnlyApp() {
+      project
+        ..write('ios/Runner.xcodeproj/project.pbxproj', '// no UI tests\n')
+        ..delete('ios/RunnerUITests')
+        ..delete('ios/Podfile')
+        ..write(
+          'pubspec.yaml',
+          _pubspec.replaceFirst(
+            '  ios:\n    bundle_id: com.example.shop\n',
+            '',
+          ),
+        );
+    }
+
+    String scenario(String platforms, {String? filePlatforms}) =>
+        'feature: Login\n'
+        '${filePlatforms == null ? '' : 'platforms: $filePlatforms\n'}'
+        'scenarios:\n'
+        '  - name: signs in\n'
+        '${platforms.isEmpty ? '' : '    platforms: $platforms\n'}'
+        '    steps: []\n';
+
+    DoctorFinding finding(DoctorReport report, String text) =>
+        report.findings.firstWhere((f) => f.message.contains(text));
+
+    test('iOS is skipped when no scenario runs on it', () async {
+      androidOnlyApp();
+      project
+        ..write('e2e/scenarios/login.yaml', scenario('[android]'))
+        ..write(
+          'e2e/scenarios/cart.yaml',
+          scenario('', filePlatforms: '[android, web]'),
+        );
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report.hasErrors, isFalse);
+      final skipped = finding(report, 'no scenario runs on ios');
+      expect(skipped.level, DoctorLevel.info);
+      expect(skipped.hint, contains('doctor:\n  platforms: [android, ios]'));
+      expect(report, has(DoctorLevel.ok, 'android.package_name'));
+    });
+
+    test('a complete project whose scenarios are for Android passes', () async {
+      project.write('e2e/scenarios/login.yaml', scenario('[android]'));
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report, has(DoctorLevel.info, 'no scenario runs on ios'));
+      expect(report, has(DoctorLevel.ok, 'testInstrumentationRunner'));
+    });
+
+    test('Android is skipped the same way for iOS-only scenarios', () async {
+      project
+        ..write('android/app/build.gradle.kts', 'android {}\n')
+        ..write('e2e/scenarios/login.yaml', scenario('[ios]'));
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report, has(DoctorLevel.info, 'no scenario runs on android'));
+      expect(report, has(DoctorLevel.ok, 'RunnerUITests target'));
+    });
+
+    test('scenarios without platforms keep the iOS checks', () async {
+      androidOnlyApp();
+      project.write('e2e/scenarios/login.yaml', scenario(''));
+      final report = await project.run();
+      expect(report.hasErrors, isTrue);
+      expect(report, has(DoctorLevel.error, 'RunnerUITests'));
+      expect(report, has(DoctorLevel.error, 'no ios.bundle_id'));
+      // The iOS errors say how to stop checking iOS.
+      final optOut = finding(report, 'never runs its Patrol tests on ios');
+      expect(optOut.level, DoctorLevel.info);
+      expect(optOut.path, 'scenario_patrol.yaml');
+      expect(optOut.hint, contains('doctor:\n  platforms: [android]'));
+    });
+
+    test('no scenario yet keeps the iOS checks', () async {
+      androidOnlyApp();
+      expect((await project.run()).hasErrors, isTrue);
+    });
+
+    test('one scenario that can run on iOS keeps the checks', () async {
+      androidOnlyApp();
+      for (final (name, yaml) in [
+        ('both', scenario('[android, ios]')),
+        // The scenario's platforms replace the file's.
+        ('override', scenario('[ios]', filePlatforms: '[android]')),
+        ('unknown value', scenario('["\${platform}"]')),
+        ('not a list', scenario('android')),
+        ('broken file', 'feature: [\n'),
+        ('no scenarios list', 'feature: Login\nplatforms: [android]\n'),
+      ]) {
+        project
+          ..delete('e2e/scenarios')
+          ..write('e2e/scenarios/login.yaml', scenario('[android]'))
+          ..write('e2e/scenarios/other.yaml', yaml);
+        final report = await project.run();
+        expect(report.hasErrors, isTrue, reason: name);
+        expect(
+          report,
+          isNot(has(DoctorLevel.info, 'no scenario runs on ios')),
+          reason: name,
+        );
+      }
+    });
+
+    test(
+      'doctor.platforms: [android] skips iOS whatever the scenarios',
+      () async {
+        androidOnlyApp();
+        project
+          ..write(
+            'scenario_patrol.yaml',
+            'messages:\n  locale: en\ndoctor:\n  platforms: [android]\n',
+          )
+          ..write('e2e/scenarios/login.yaml', scenario(''));
+        final report = await project.run();
+        expect(problems(report), isEmpty);
+        final skipped = finding(report, 'does not list ios');
+        expect(skipped.level, DoctorLevel.info);
+        expect(skipped.path, 'scenario_patrol.yaml');
+        expect(report, isNot(has(DoctorLevel.info, 'never runs')));
+      },
+    );
+
+    test('doctor.platforms that lists ios checks it', () async {
+      androidOnlyApp();
+      project
+        ..write(
+          'scenario_patrol.yaml',
+          'messages:\n  locale: en\ndoctor:\n  platforms: [android, ios]\n',
+        )
+        ..write('e2e/scenarios/login.yaml', scenario('[android]'));
+      final report = await project.run();
+      expect(report, has(DoctorLevel.error, 'RunnerUITests'));
+      // Asked for explicitly, so no hint to opt out.
+      expect(report, isNot(has(DoctorLevel.info, 'never runs')));
+    });
+
+    test('a complete project passes with both platforms listed', () async {
+      project.write(
+        'scenario_patrol.yaml',
+        'messages:\n  locale: en\ndoctor:\n  platforms: [ios, android]\n',
+      );
+      final report = await project.run();
+      expect(problems(report), isEmpty);
+      expect(report, has(DoctorLevel.ok, 'RunnerUITests target'));
+      expect(report, has(DoctorLevel.ok, 'testInstrumentationRunner'));
+    });
+
+    test('a listed platform without its folder is a warning', () async {
+      project
+        ..delete('ios')
+        ..write(
+          'scenario_patrol.yaml',
+          'messages:\n  locale: en\ndoctor:\n  platforms: [android, ios]\n',
+        );
+      final report = await project.run();
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.warning, 'no ios/ directory'));
+    });
+
+    test('doctor.platforms is validated', () {
+      Diagnostics load(String yaml) {
+        project.write('scenario_patrol.yaml', yaml);
+        final diags = Diagnostics();
+        ScenarioPatrolConfig.load(project.root, diags, messagesLocale: 'en');
+        return diags;
+      }
+
+      final ok = Diagnostics();
+      project.write('scenario_patrol.yaml', 'doctor:\n  platforms: [ios]\n');
+      final config = ScenarioPatrolConfig.load(project.root, ok);
+      expect(ok.all, isEmpty);
+      expect(config.doctorPlatforms, {model.Platform.ios});
+      expect(
+        ScenarioPatrolConfig.load(
+          project.root,
+          Diagnostics(),
+          messagesLocale: 'en',
+        ).doctorPlatforms,
+        {model.Platform.ios},
+      );
+
+      expect(
+        load('doctor:\n  platforms: [web]\n').all.single.message,
+        contains('android / ios'),
+      );
+      expect(
+        load('doctor:\n  platforms: android\n').all.single.message,
+        contains('doctor.platforms'),
+      );
+      expect(
+        load('doctor:\n  platform: [android]\n').all.single.message,
+        contains('"platform"'),
+      );
+      expect(load('doctor: []\n').hasErrors, isTrue);
+    });
+
+    test('Japanese messages', () async {
+      androidOnlyApp();
+      project.write(
+        'scenario_patrol.yaml',
+        'messages:\n  locale: ja\ndoctor:\n  platforms: [android]\n',
+      );
+      final report = await project.run(locale: 'ja');
+      expect(report, has(DoctorLevel.info, 'doctor.platforms に ios がない'));
+    });
+  });
+
   group('Android', () {
     test('a missing Gradle file is an error', () async {
       project.delete('android/app/build.gradle.kts');
@@ -656,6 +1050,203 @@ void main() {
         report,
         has(DoctorLevel.error, 'testInstrumentationRunner is not'),
       );
+    });
+
+    test('a setting inside a string does not count', () async {
+      project
+        ..delete('android/app/build.gradle.kts')
+        ..write('android/app/build.gradle', r"""
+android {
+    defaultConfig {
+        applicationId "com.example.shop"
+    }
+}
+def note = 'testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"'
+def more = '''
+  execution "ANDROIDX_TEST_ORCHESTRATOR"
+'''
+""");
+      final report = await project.run();
+      expect(
+        report,
+        has(DoctorLevel.error, 'testInstrumentationRunner is not'),
+      );
+      expect(report, has(DoctorLevel.warning, 'Orchestrator is not'));
+      // The real setting after a string is still read.
+      project
+        ..delete('android/app/build.gradle')
+        ..write(
+          'android/app/build.gradle.kts',
+          'val note = "testInstrumentationRunner = \\"x\\""\n$_gradle',
+        );
+      expect(problems(await project.run()), isEmpty);
+    });
+
+    group('flavors', () {
+      String gradle({
+        String defaultRunner = 'pl.leancode.patrol.PatrolJUnitRunner',
+        String devRunner = '',
+        String prodRunner = '',
+      }) {
+        String runner(String r) =>
+            r.isEmpty ? '' : '            testInstrumentationRunner = "$r"\n';
+        return _gradle
+            .replaceFirst('pl.leancode.patrol.PatrolJUnitRunner', defaultRunner)
+            .replaceFirst(
+              '    testOptions {',
+              '    productFlavors {\n'
+                  '        create("dev") {\n'
+                  '            dimension = "env"\n'
+                  '${runner(devRunner)}'
+                  '        }\n'
+                  '        create("prod") {\n'
+                  '${runner(prodRunner)}'
+                  '        }\n'
+                  '    }\n'
+                  '    testOptions {',
+            );
+      }
+
+      test('the runner of the selected flavor is checked', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write(
+            'android/app/build.gradle.kts',
+            gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
+          );
+        var report = await project.run();
+        // defaultConfig has the Patrol runner, which a --flavor option may
+        // still give: a warning.
+        expect(report.hasErrors, isFalse);
+        expect(report, has(DoctorLevel.warning, 'flavor dev'));
+
+        // With the Patrol runner nowhere, the selected flavor is an error.
+        project.write(
+          'android/app/build.gradle.kts',
+          gradle(
+            defaultRunner: 'androidx.test.runner.AndroidJUnitRunner',
+            devRunner: 'androidx.test.runner.AndroidJUnitRunner',
+          ),
+        );
+        expect(await project.run(), has(DoctorLevel.error, 'flavor dev'));
+        project.write(
+          'android/app/build.gradle.kts',
+          gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
+        );
+
+        // patrol.android.flavor wins over patrol.flavor.
+        final withProd = _pubspec.replaceFirst(
+          'package_name: com.example.shop\n',
+          'package_name: com.example.shop\n    flavor: prod\n',
+        );
+        project.write('pubspec.yaml', '$withProd  flavor: dev\n');
+        report = await project.run();
+        expect(problems(report), isEmpty);
+      });
+
+      test('a flavor that sets the Patrol runner passes', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write(
+            'android/app/build.gradle.kts',
+            gradle(
+              defaultRunner: 'androidx.test.runner.AndroidJUnitRunner',
+              devRunner: 'pl.leancode.patrol.PatrolJUnitRunner',
+            ),
+          );
+        final report = await project.run();
+        expect(problems(report), isEmpty);
+        expect(report, has(DoctorLevel.ok, 'flavor dev'));
+      });
+
+      test('a Groovy flavor block is read', () async {
+        project
+          ..delete('android/app/build.gradle.kts')
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write('android/app/build.gradle', '''
+android {
+    defaultConfig {
+        applicationId "com.example.shop"
+        testInstrumentationRunner "pl.leancode.patrol.PatrolJUnitRunner"
+        testInstrumentationRunnerArguments clearPackageData: "true"
+    }
+    productFlavors {
+        prod { }
+        dev {
+            testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        }
+    }
+    testOptions {
+        execution "ANDROIDX_TEST_ORCHESTRATOR"
+    }
+}
+dependencies {
+    androidTestUtil "androidx.test:orchestrator:1.5.1"
+}
+''');
+        expect(await project.run(), has(DoctorLevel.warning, 'flavor dev'));
+      });
+
+      test('a runner only in a flavor nobody selects is a warning', () async {
+        project.write(
+          'android/app/build.gradle.kts',
+          gradle(
+            defaultRunner: 'androidx.test.runner.AndroidJUnitRunner',
+            devRunner: 'pl.leancode.patrol.PatrolJUnitRunner',
+          ),
+        );
+        final report = await project.run();
+        expect(report.hasErrors, isFalse);
+        expect(report, has(DoctorLevel.warning, 'only somewhere else'));
+      });
+
+      test(
+        'a runner only in a flavor, with none in defaultConfig, is a warning',
+        () async {
+          final text = gradle(devRunner: 'pl.leancode.patrol.PatrolJUnitRunner')
+              .replaceFirst(
+                '        testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"\n',
+                '',
+              );
+          expect(text, contains('create("dev")'));
+          project.write('android/app/build.gradle.kts', text);
+          final report = await project.run();
+          expect(report.hasErrors, isFalse);
+          expect(report, has(DoctorLevel.warning, 'only somewhere else'));
+        },
+      );
+
+      test('a runner set outside defaultConfig and flavors counts', () async {
+        project.write(
+          'android/app/build.gradle.kts',
+          '${_gradle.replaceFirst('        testInstrumentationRunner = "pl.leancode.patrol.PatrolJUnitRunner"\n', '')}'
+              'android.defaultConfig.testInstrumentationRunner = '
+              '"pl.leancode.patrol.PatrolJUnitRunner"\n',
+        );
+        expect(problems(await project.run()), isEmpty);
+      });
+
+      test('the fix for a wrong flavor runner names the flavor', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: dev\n')
+          ..write(
+            'android/app/build.gradle.kts',
+            gradle(devRunner: 'androidx.test.runner.AndroidJUnitRunner'),
+          );
+        final report = await project.run();
+        final finding = report.findings.firstWhere(
+          (f) => f.message.contains('flavor dev'),
+        );
+        expect(finding.hint, contains('productFlavors'));
+        expect(finding.hint, contains('flavor dev'));
+      });
+
+      test('flavors that keep the default runner pass', () async {
+        project
+          ..write('pubspec.yaml', '$_pubspec  flavor: prod\n')
+          ..write('android/app/build.gradle.kts', gradle());
+        expect(problems(await project.run()), isEmpty);
+      });
     });
 
     test('another runner is an error', () async {
@@ -799,6 +1390,32 @@ dependencies {
       },
     );
 
+    test('a backslash in a Kotlin raw string is not an escape', () async {
+      project.write(
+        'android/app/build.gradle.kts',
+        'val note = """C:\\"""\n$_gradle',
+      );
+      expect(problems(await project.run()), isEmpty);
+    });
+
+    test('// inside a multi-line string is not a comment', () async {
+      project.write(
+        'android/app/build.gradle.kts',
+        'val note = """\ntext // example"""\n$_gradle',
+      );
+      expect(problems(await project.run()), isEmpty);
+      project
+        ..delete('android/app/build.gradle.kts')
+        ..write(
+          'android/app/build.gradle',
+          "def note = '''\ntext // example'''\n${_gradle.replaceAll(' = ', ' ')}",
+        );
+      expect(
+        await project.run(),
+        has(DoctorLevel.ok, 'testInstrumentationRunner is PatrolJUnitRunner'),
+      );
+    });
+
     test('// inside a string is not a comment', () async {
       project.write(
         'android/app/build.gradle.kts',
@@ -828,6 +1445,24 @@ dependencies {
         '$base#include "PatrolGeneratedTests.inc"\n',
       );
       expect(problems(await project.run()), isEmpty);
+    });
+
+    test('the #include before STATIC_BASE is a warning', () async {
+      project.write('pubspec.yaml', '$_pubspec  emit_test_manifest: true\n');
+      final base = _runnerUiTests.replaceFirst(
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER(',
+        'PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(',
+      );
+      project.write(
+        'ios/RunnerUITests/RunnerUITests.m',
+        base.replaceFirst(
+          '@import ObjectiveC.runtime;\n',
+          '@import ObjectiveC.runtime;\n#include "PatrolGeneratedTests.inc"\n',
+        ),
+      );
+      final report = await project.run();
+      expect(report.hasErrors, isFalse);
+      expect(report, has(DoctorLevel.warning, 'before PATROL_INTEGRATION'));
     });
 
     test('a missing runner file gets the whole static file as a fix', () async {
@@ -1103,6 +1738,116 @@ dependencies {
         ..write('.gitignore', '*.dart\n!lib/**\n/.scenario_patrol/\n');
       final report = await project.run();
       expect(report, has(DoctorLevel.warning, 'says to commit patrol_test'));
+    });
+  });
+
+  group('executables (--verbose)', () {
+    late Directory bin;
+    setUp(() => bin = Directory.systemTemp.createTempSync('sp_path_'));
+    tearDown(() => bin.deleteSync(recursive: true));
+
+    /// An empty file that may be run.
+    void executable(String path) {
+      File(path).writeAsStringSync('');
+      if (!Platform.isWindows) Process.runSync('chmod', ['755', path]);
+    }
+
+    final windows = Platform.isWindows;
+
+    test('findExecutable searches PATH in order', () {
+      final first = Directory(p.join(bin.path, 'a'))..createSync();
+      final second = Directory(p.join(bin.path, 'b'))..createSync();
+      executable(p.join(second.path, 'patrol'));
+      final path = [first.path, second.path].join(windows ? ';' : ':');
+      expect(
+        findExecutable('patrol', environment: {'PATH': path}, windows: windows),
+        p.join(second.path, 'patrol'),
+      );
+      // A file that cannot be run is skipped, as the shell does.
+      if (!windows) {
+        File(p.join(first.path, 'patrol')).writeAsStringSync('');
+        expect(
+          findExecutable('patrol', environment: {'PATH': path}, windows: false),
+          p.join(second.path, 'patrol'),
+        );
+      }
+      executable(p.join(first.path, 'patrol'));
+      expect(
+        findExecutable('patrol', environment: {'PATH': path}, windows: windows),
+        p.join(first.path, 'patrol'),
+      );
+      // A directory of that name is not the command.
+      expect(
+        findExecutable('a', environment: {'PATH': bin.path}, windows: windows),
+        isNull,
+      );
+      expect(
+        findExecutable('git', environment: {'PATH': path}, windows: windows),
+        isNull,
+      );
+    });
+
+    test('findExecutable uses PATHEXT on Windows', () {
+      File(p.join(bin.path, 'patrol.bat')).writeAsStringSync('');
+      expect(
+        findExecutable(
+          'patrol',
+          environment: {'Path': bin.path, 'PATHEXT': '.EXE;.BAT'},
+          windows: true,
+        ),
+        p.join(bin.path, 'patrol.bat'),
+      );
+    });
+
+    test('only --verbose names the executables', () async {
+      executable(p.join(bin.path, 'patrol'));
+      final env = {'PATH': bin.path};
+      Future<DoctorReport> run({required bool verbose}) => runDoctor(
+        project.root,
+        messagesLocale: 'en',
+        patrolCli: () async => const PatrolCliInfo.found('4.10.0'),
+        verbose: verbose,
+        environment: env,
+      );
+      final quiet = await run(verbose: false);
+      expect(quiet, isNot(has(DoctorLevel.info, 'patrol: first on PATH')));
+      final loud = await run(verbose: true);
+      expect(
+        loud,
+        has(
+          DoctorLevel.info,
+          'patrol: first on PATH is ${p.join(bin.path, 'patrol')}',
+        ),
+      );
+      // git is not on this PATH; the run itself used the real one (or none).
+      expect(
+        loud.findings.any(
+          (f) =>
+              f.level == DoctorLevel.info &&
+              (f.message.contains('git was not found on PATH') ||
+                  f.message.contains('git could not be used')),
+        ),
+        isTrue,
+      );
+      // Still a passing project.
+      expect(problems(loud), isEmpty);
+    });
+
+    test('doctor takes --verbose', () async {
+      final buffer = _Buffer();
+      final sink = IOSink(buffer);
+      final runner = CommandRunner<int>('scenario_patrol', '')
+        ..addCommand(
+          DoctorCommand(
+            project.root,
+            sink,
+            messagesLocale: 'en',
+            patrolCli: () async => const PatrolCliInfo.found('4.10.0'),
+          ),
+        );
+      expect(await runner.run(['doctor', '--verbose']), 0);
+      await sink.flush();
+      expect(buffer.text, contains('i info: patrol'));
     });
   });
 
