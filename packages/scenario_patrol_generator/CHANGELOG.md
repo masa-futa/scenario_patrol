@@ -1,3 +1,11 @@
+## Unreleased
+
+- `doctor` can skip the checks of a platform the project does not run Patrol on ([#76](https://github.com/masa-futa/scenario_patrol/issues/76)). The new optional `doctor: { platforms: [android, ios] }` in `scenario_patrol.yaml` names the platforms to check; a platform left out is skipped with a note. Without it, when there are scenarios and every one of them leaves `ios` (or `android`) out of its `platforms`, that platform's checks are skipped with a note too, so an app that has an `ios/` folder but runs Patrol on Android only no longer fails `doctor` in CI. Projects whose scenarios have no `platforms` are checked as before, and when those checks report errors, a note shows the `doctor.platforms` that skips them.
+- `doctor --verbose` (`-v`) also reports which `patrol` and `git` on the `PATH` were used.
+- `doctor` catches more setup problems, as warnings unless the setup is certainly wrong: the `testInstrumentationRunner` of the Android flavor selected with `patrol.android.flavor` or `patrol.flavor` (an error when that flavor sets another runner; the Patrol runner set only outside `defaultConfig` is a warning, where it used to be an error or pass depending on its place in the file); `#include "PatrolGeneratedTests.inc"` before `PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(...)`; Gradle settings written inside a string literal, which no longer count; a `pubspec.lock` that cannot be read; a scenario folder that cannot be listed, which is no longer taken as "no scenarios"; and a package config in a folder above that does not list the project, which never ran `pub get`.
+- The fix `doctor` suggests for a missing `android.package_name` or `ios.bundle_id` adds the key to the existing `android:` or `ios:` map under `patrol:` instead of a second map.
+- On Windows, a `patrol --version` that does not answer in time is killed with the processes it started (`taskkill /T`).
+
 ## 1.0.0
 
 The first stable release. From 1.0, the YAML spec, the CLI and `--format json` follow semantic versioning, as [What 1.0 freezes](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md#what-10-freezes) describes. Coming from 0.x, see [Upgrading](https://github.com/masa-futa/scenario_patrol/blob/main/docs/migration.md). Since 1.0.0-dev.1, the YAML, the CLI and the JSON output are unchanged; only `ids --check` reports more, as below.

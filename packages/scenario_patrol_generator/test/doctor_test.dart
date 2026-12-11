@@ -1118,14 +1118,11 @@ def more = '''
         expect(report, has(DoctorLevel.error, 'flavor dev'));
 
         // patrol.android.flavor wins over patrol.flavor.
-        project.write(
-          'pubspec.yaml',
-          _pubspec.replaceFirst(
-                'package_name: com.example.shop\n',
-                'package_name: com.example.shop\n    flavor: prod\n',
-              ) +
-              '  flavor: dev\n',
+        final withProd = _pubspec.replaceFirst(
+          'package_name: com.example.shop\n',
+          'package_name: com.example.shop\n    flavor: prod\n',
         );
+        project.write('pubspec.yaml', '$withProd  flavor: dev\n');
         report = await project.run();
         expect(problems(report), isEmpty);
       });
