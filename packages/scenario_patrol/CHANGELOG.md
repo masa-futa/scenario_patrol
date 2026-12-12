@@ -1,3 +1,8 @@
+## 1.1.0
+
+- Depend on `scenario_patrol_generator` 1.1.0, whose `doctor` can skip a platform the project does not run Patrol on (`doctor: { platforms: [...] }` in `scenario_patrol.yaml`) and catches more setup problems ([#76](https://github.com/masa-futa/scenario_patrol/issues/76)). The runtime helpers are unchanged.
+- The bundled skill describes 1.1.0.
+
 ## 1.0.0
 
 The first stable release. From 1.0, `package:scenario_patrol/scenario_patrol.dart` and `annotations.dart` follow semantic versioning, as [What 1.0 freezes](https://github.com/masa-futa/scenario_patrol/blob/main/docs/design.md#what-10-freezes) describes. Coming from 0.x, see [Upgrading](https://github.com/masa-futa/scenario_patrol/blob/main/docs/migration.md); there are no breaking changes since 1.0.0-dev.1.
