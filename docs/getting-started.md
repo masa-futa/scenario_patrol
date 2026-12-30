@@ -31,7 +31,7 @@ Add `patrol` and `scenario_patrol` to `dev_dependencies`:
 # pubspec.yaml
 dev_dependencies:
   patrol: ">=4.10.0 <6.0.0"
-  scenario_patrol: ^1.0.0
+  scenario_patrol: ^1.1.0
 ```
 
 Then run `flutter pub get`. `scenario_patrol` brings in the generator (`scenario_patrol_generator`) at the exact matching version; do not add it yourself.

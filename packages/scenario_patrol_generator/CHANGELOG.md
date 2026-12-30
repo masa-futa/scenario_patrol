@@ -1,4 +1,6 @@
-## Unreleased
+## 1.1.0
+
+`doctor` fits more projects: it can skip a platform the project does not run Patrol on, and it catches more setup problems ([#76](https://github.com/masa-futa/scenario_patrol/issues/76)). The YAML spec and the other commands are unchanged, and the generated code differs only in the version in its header.
 
 - `doctor` can skip the checks of a platform the project does not run Patrol on ([#76](https://github.com/masa-futa/scenario_patrol/issues/76)). The new optional `doctor: { platforms: [android, ios] }` in `scenario_patrol.yaml` names the platforms to check; a platform left out is skipped with a note. Without it, when there are scenarios and every one of them leaves `ios` (or `android`) out of its `platforms`, or out of its file's `platforms` when it has none of its own, that platform's checks are skipped with a note too, so an app that has an `ios/` folder but runs Patrol on Android only no longer fails `doctor` in CI. Scenarios with no `platforms` in the scenario or its file are checked as before, and only scenarios are looked at (tests passed to `patrol test` some other way are not); set `doctor.platforms` to be explicit. When those checks report errors, a note shows the `doctor.platforms` that skips them.
 - `doctor --verbose` (`-v`) also reports which `patrol` and `git` come first on the `PATH` (an executable file, as the shell would pick it).

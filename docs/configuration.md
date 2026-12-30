@@ -84,6 +84,8 @@ Patrol's waiting settings for every generated test, under the names of Patrol's 
 
 ## `doctor`
 
+Since 1.1.0.
+
 | Key | Default | What it is |
 | --- | --- | --- |
 | `platforms` | not set | The platforms whose Patrol setup `doctor` checks: a list of `android` and `ios`. A platform left out is skipped with a note, even if its folder exists. Without it, `doctor` checks each platform that has its folder (`android/`, `ios/`), except one that no scenario can run on: when every scenario's `platforms` (or its file's) leaves out `ios`, the iOS checks are skipped with a note |
