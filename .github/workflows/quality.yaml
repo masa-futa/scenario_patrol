@@ -27,4 +27,4 @@ jobs:
           fetch-depth: 2 # to compare with the base commit
       # Only Dart is needed: the code is parsed, not resolved.
       - uses: dart-lang/setup-dart@v1
-      - uses: masa-futa/dart_ratchet@v0.1.1
+      - uses: masa-futa/dart_ratchet@v0.2.0
