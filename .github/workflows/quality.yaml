@@ -1,0 +1,30 @@
+name: Quality
+
+# Fails a pull request only when it makes the code worse: a function goes over
+# a limit, or one that is already over gets worse. Existing problems are
+# recorded in quality_baseline.json. `dart analyze` and the tests run in
+# ci.yaml.
+
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write # to post the summary and the line comments
+
+# Keeps an older run from overwriting the comment of a newer push.
+concurrency:
+  group: quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # to compare with the base commit
+      # Only Dart is needed: the code is parsed, not resolved.
+      - uses: dart-lang/setup-dart@v1
+      - uses: masa-futa/dart_ratchet@v0.1.1

@@ -1,0 +1,12 @@
+# Settings for dart_ratchet (https://pub.dev/packages/dart_ratchet), which
+# checks that the code does not get worse.
+#
+#   dart pub global activate dart_ratchet
+#   dart_ratchet check      # the same verdict as CI
+#   dart_ratchet baseline   # after an improvement, lower the accepted values
+paths:
+  - packages/scenario_patrol/lib
+  - packages/scenario_patrol/bin
+  - packages/scenario_patrol_generator/lib
+  - packages/scenario_patrol_generator/bin
+  - example/lib
