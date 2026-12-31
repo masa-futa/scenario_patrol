@@ -28,4 +28,4 @@ jobs:
       # Only Dart is needed: the code is parsed, not resolved. Pinned to a
       # commit, since this job can write to pull requests.
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
-      - uses: masa-futa/dart_ratchet@5f1896741446f4016672deecfc5cb74a81a5ac30 # v0.2.0
+      - uses: masa-futa/dart_ratchet@c031327c8d59f33c5f09f63c0a15bc379f559104 # v0.3.0
