@@ -1071,6 +1071,25 @@ scenario_patrol/                       # a Dart pub workspace
 └── docs/                              # design docs and ADRs
 ```
 
+### Import direction
+
+In `packages/scenario_patrol_generator`, each directory and top-level file of `lib/src` belongs to one layer, and the public libraries in `lib` form the last one. A file may import, export or include only files in its own directory and in layers with a smaller number, never from a neighbour in the same row. This keeps the directories free of import cycles, so the parser can be changed without reading the CLI.
+
+| Layer | Directories and files | Role |
+| --- | --- | --- |
+| 1 | `generated_files.dart`, `model/`, `project_paths.dart`, `validator/`, `version.dart` | Models, error reporting and shared constants and helpers |
+| 2 | `parser/` | Reading YAML |
+| 3 | `config/` | The config file |
+| 4 | `resolver/` | What steps look up: project Dart code, flows, identifiers, Patrol's API |
+| 5 | `steps/` | The built-in steps |
+| 6 | `emitter/`, `schema/` | Output: test files and the JSON Schema |
+| 7 | `scenario_resolver.dart` | One scenario file, resolved and validated |
+| 8 | `generator.dart` | The pipeline |
+| 9 | `builder/`, `cli/` | Entry points |
+| 10 | `lib/*.dart` | Public libraries |
+
+`test/import_direction_test.dart` checks this, and that the table matches the layers in the test; it runs with the generator tests in CI. When it fails, first look for a layer with a smaller number where the shared code belongs. To add a directory or change the order, edit the table and the test together.
+
 ### Supported Patrol versions
 
 We support patrol >=4.10.0 <6.0.0 with patrol_cli >=4.8.0 ([ADR 0006](adr/0006-supported-patrol-versions.md)). 4.10.0 added failure screenshots on Android and the current build-time test discovery format, so using it as the floor gives one consistent baseline. In the week of 2026-11-29, versions 4.10–4.12 accounted for about 56% of patrol downloads.
@@ -1099,6 +1118,7 @@ The compatibility tests are the `.github/workflows/patrol-compat.yaml` workflow.
 
 - **Unit tests**: parser, variable expansion, selector resolution, code output per step
 - **Snapshot tests**: pairs of `fixtures/*.yaml` and expected Dart files, compared with generated output; every step is covered
+- **Import direction test**: the layers in [Import direction](#import-direction)
 - **Error message tests**: pairs of invalid YAML and expected error output (en and ja)
 - **Device tests**: run tests generated for `example/` with `patrol test` on an Android emulator and an iOS simulator in GitHub Actions (the `e2e-android` and `e2e-ios` jobs), on every pull request and push to `main`
 - **Compatibility tests**: device tests per supported Patrol version; the results feed the compatibility table
