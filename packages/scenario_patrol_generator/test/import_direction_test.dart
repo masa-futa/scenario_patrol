@@ -38,7 +38,7 @@ const _package = 'package:scenario_patrol_generator/';
 String unitOf(String path) {
   final parts = p.posix.split(path);
   if (parts.length == 1) return publicLibraries;
-  return parts.first == 'src' ? parts[1] : parts.first;
+  return parts.first == 'src' ? parts[1] : 'lib/${parts.first}';
 }
 
 /// What breaks the rule in [files] (path relative to `lib` → source).
@@ -122,17 +122,17 @@ void main() {
         .last
         .split('\n### ')
         .first;
-    final documented = [
+    final documented = {
       for (final row in RegExp(
-        r'^\| \d+ \| ([^|]*) \|',
+        r'^\| (\d+) \| ([^|]*) \|',
         multiLine: true,
       ).allMatches(section))
-        {
-          for (final name in RegExp('`([^`]*)`').allMatches(row[1]!))
+        int.parse(row[1]!): {
+          for (final name in RegExp('`([^`]*)`').allMatches(row[2]!))
             name[1]!.replaceFirst(RegExp(r'/$'), ''),
         },
-    ];
-    expect(documented, layers);
+    };
+    expect(documented, {for (final (i, layer) in layers.indexed) i + 1: layer});
   });
 
   group('reports', () {
@@ -200,9 +200,9 @@ void main() {
         'helpers is not in the layers',
       );
       expectViolation(
-        'helpers/x.dart',
+        'model/x.dart',
         "import '../src/cli/cli.dart';",
-        'helpers is not in the layers',
+        'lib/model is not in the layers',
       );
     });
   });
