@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
+import '../generated_files.dart';
 import '../schema/schema.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';

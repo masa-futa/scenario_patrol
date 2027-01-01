@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../generated_files.dart';
 import '../model/model.dart';
 import '../model/values.dart';
 import '../parser/yaml_source.dart';
 import '../resolver/values.dart';
-import '../schema/schema.dart' show schemaPath;
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 

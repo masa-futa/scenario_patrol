@@ -2,6 +2,7 @@ import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
 import '../emitter/emit_context.dart';
+import '../emitter/launch_context.dart';
 import '../model/model.dart';
 import 'step_definition.dart';
 
@@ -18,13 +19,15 @@ class LaunchDefinition extends StepDefinition {
 
   @override
   ResolvedStep? resolve(YamlNode? value, YamlNode stepNode, StepContext ctx) =>
-      LaunchStep();
+      LaunchStep(ctx.config);
 }
 
 class LaunchStep extends ResolvedStep {
+  LaunchStep(this.config);
+  final ScenarioPatrolConfig config;
+
   @override
   String emit(EmitContext ctx) {
-    final config = ctx.config;
     switch (config.launch) {
       case LaunchMode.function:
         final launch = ctx.launch!;
@@ -33,7 +36,7 @@ class LaunchStep extends ResolvedStep {
         // test's `launchContext()` (see emitTestFile).
         final fn = ctx.launchContextVar;
         if (fn == null) {
-          return 'await $prefix.${launch.function}(\$, ${ctx.newLaunchContext()});';
+          return 'await $prefix.${launch.function}(\$, ${newLaunchContext(ctx)});';
         }
         // The presets' wrappers are applied only if the launch function
         // calls ctx.wrap; say so instead of running without them.

@@ -6,6 +6,7 @@ import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
 import '../emitter/test_emitter.dart';
+import '../model/dart_functions.dart';
 import '../model/model.dart';
 import '../model/values.dart';
 import '../parser/yaml_source.dart';

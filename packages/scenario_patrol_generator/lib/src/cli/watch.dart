@@ -5,8 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:watcher/watcher.dart';
 
 import '../config/config.dart';
-import '../emitter/test_emitter.dart' show generatedMarker;
-import '../schema/schema.dart' show schemaPath;
+import '../generated_files.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 
