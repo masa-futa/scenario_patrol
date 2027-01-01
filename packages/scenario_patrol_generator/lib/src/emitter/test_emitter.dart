@@ -5,7 +5,10 @@ import 'package:pub_semver/pub_semver.dart';
 import '../config/config.dart';
 import '../generated_files.dart';
 import '../model/dart_functions.dart';
+import '../model/emit_context.dart';
+import '../model/launch_context.dart';
 import '../model/model.dart';
+import '../model/step_calls.dart';
 import '../model/values.dart';
 import '../resolver/id_catalog.dart';
 import '../resolver/widget_types.dart'
@@ -13,9 +16,6 @@ import '../resolver/widget_types.dart'
 import '../steps/include.dart';
 import '../steps/optional.dart';
 import '../version.dart';
-import 'emit_context.dart';
-import 'launch_context.dart';
-import 'step_calls.dart';
 
 /// Formatting is pinned to one language version so that the same YAML
 /// always yields the same code, whatever SDK runs the generator.

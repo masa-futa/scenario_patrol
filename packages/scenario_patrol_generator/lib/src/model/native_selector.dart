@@ -1,4 +1,4 @@
-import '../emitter/emit_context.dart';
+import 'emit_context.dart';
 import 'values.dart';
 
 /// Which Patrol selector type a native call takes.

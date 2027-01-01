@@ -1,6 +1,6 @@
 import 'package:yaml/yaml.dart';
 
-import '../emitter/emit_context.dart';
+import '../model/emit_context.dart';
 import '../model/model.dart';
 import 'step_definition.dart';
 

@@ -4,10 +4,10 @@ import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
+import '../parser/values.dart';
 import '../parser/yaml_source.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
-import 'values.dart';
 
 /// Identifier names: lowercase snake_case. Also decides whether a short
 /// selector string is an identifier (ADR 0003).

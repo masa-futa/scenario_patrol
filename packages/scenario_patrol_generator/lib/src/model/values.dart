@@ -1,4 +1,4 @@
-import '../emitter/emit_context.dart';
+import 'emit_context.dart';
 
 /// A value from YAML that becomes a Dart expression.
 abstract class DartValue {

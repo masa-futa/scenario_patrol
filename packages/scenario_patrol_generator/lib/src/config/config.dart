@@ -6,8 +6,8 @@ import 'package:yaml/yaml.dart';
 import '../generated_files.dart';
 import '../model/model.dart';
 import '../model/values.dart';
+import '../parser/values.dart';
 import '../parser/yaml_source.dart';
-import '../resolver/values.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 

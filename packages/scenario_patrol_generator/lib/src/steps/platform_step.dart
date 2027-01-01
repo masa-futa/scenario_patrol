@@ -1,10 +1,10 @@
 import 'package:yaml/yaml.dart';
 
-import '../emitter/emit_context.dart';
+import '../model/emit_context.dart';
 import '../model/model.dart';
 import '../model/values.dart';
+import '../parser/values.dart';
 import '../resolver/patrol_api.dart';
-import '../resolver/values.dart';
 import '../validator/diagnostic.dart';
 import 'step_definition.dart';
 

@@ -1,6 +1,6 @@
 import 'package:path/path.dart' as p;
 
-import '../model/dart_functions.dart';
+import 'dart_functions.dart';
 
 /// What step emitters need while writing one test file.
 class EmitContext {

@@ -1,9 +1,9 @@
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-import '../emitter/emit_context.dart';
-import '../emitter/step_calls.dart';
+import '../model/emit_context.dart';
 import '../model/model.dart';
+import '../model/step_calls.dart';
 import '../model/values.dart';
 import 'step_definition.dart';
 

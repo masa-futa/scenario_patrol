@@ -1,16 +1,16 @@
 import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
-import '../emitter/emit_context.dart';
+import '../model/emit_context.dart';
 import '../model/model.dart';
 import '../model/native_selector.dart';
 import '../model/selector.dart';
 import '../model/values.dart';
+import '../parser/values.dart';
 import '../resolver/dart_discovery.dart';
 import '../resolver/flows.dart';
 import '../resolver/id_catalog.dart';
 import '../resolver/patrol_api.dart';
-import '../resolver/values.dart';
 import '../resolver/widget_types.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';

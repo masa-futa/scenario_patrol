@@ -11,16 +11,16 @@ import 'package:scenario_patrol_generator/scenario_patrol_generator.dart'
     show runPipeline, runCli;
 import 'package:scenario_patrol_generator/src/cli/output.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
-import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
 import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
 import 'package:scenario_patrol_generator/src/generated_files.dart';
 import 'package:scenario_patrol_generator/src/generator.dart'
     show loadProjectSteps;
+import 'package:scenario_patrol_generator/src/model/emit_context.dart';
 import 'package:scenario_patrol_generator/src/model/values.dart';
+import 'package:scenario_patrol_generator/src/parser/values.dart';
 import 'package:scenario_patrol_generator/src/parser/yaml_source.dart';
 import 'package:scenario_patrol_generator/src/resolver/dart_discovery.dart';
 import 'package:scenario_patrol_generator/src/resolver/test_names.dart';
-import 'package:scenario_patrol_generator/src/resolver/values.dart';
 import 'package:scenario_patrol_generator/src/schema/schema.dart';
 import 'package:scenario_patrol_generator/src/steps/registry.dart';
 import 'package:scenario_patrol_generator/src/validator/diagnostic.dart';
