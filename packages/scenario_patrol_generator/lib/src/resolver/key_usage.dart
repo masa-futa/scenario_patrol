@@ -8,7 +8,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
-import '../emitter/test_emitter.dart' show generatedMarker;
+import '../generated_files.dart';
 import 'dart_discovery.dart' show parameterTypeOf;
 import 'id_catalog.dart';
 import 'widget_types.dart' show packageNameOf;

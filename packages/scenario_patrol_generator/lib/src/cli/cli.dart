@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
-import '../emitter/test_emitter.dart';
+import '../generated_files.dart';
 import '../generator.dart';
 import '../schema/schema.dart';
 import '../steps/registry.dart';

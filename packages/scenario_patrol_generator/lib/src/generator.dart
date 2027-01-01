@@ -6,6 +6,7 @@ import 'package:yaml/yaml.dart';
 import 'cli/output.dart' show isInsideProject;
 import 'config/config.dart';
 import 'emitter/test_emitter.dart';
+import 'generated_files.dart';
 import 'model/model.dart';
 import 'parser/yaml_source.dart';
 import 'resolver/dart_discovery.dart';

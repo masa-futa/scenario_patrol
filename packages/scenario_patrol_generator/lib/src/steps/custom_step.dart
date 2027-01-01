@@ -1,9 +1,9 @@
 import 'package:yaml/yaml.dart';
 
 import '../emitter/emit_context.dart';
+import '../model/dart_functions.dart';
 import '../model/model.dart';
 import '../model/values.dart';
-import '../resolver/dart_discovery.dart';
 import '../resolver/values.dart';
 import '../validator/diagnostic.dart';
 import 'step_definition.dart';

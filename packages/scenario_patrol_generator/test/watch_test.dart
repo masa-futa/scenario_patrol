@@ -6,8 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:scenario_patrol_generator/scenario_patrol_generator.dart';
 import 'package:scenario_patrol_generator/src/cli/watch.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
-import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart'
-    show generatedMarker;
+import 'package:scenario_patrol_generator/src/generated_files.dart';
 import 'package:test/test.dart';
 
 void main() {

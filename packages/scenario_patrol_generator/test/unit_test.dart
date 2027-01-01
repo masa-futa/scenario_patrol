@@ -13,6 +13,7 @@ import 'package:scenario_patrol_generator/src/cli/output.dart';
 import 'package:scenario_patrol_generator/src/config/config.dart';
 import 'package:scenario_patrol_generator/src/emitter/emit_context.dart';
 import 'package:scenario_patrol_generator/src/emitter/test_emitter.dart';
+import 'package:scenario_patrol_generator/src/generated_files.dart';
 import 'package:scenario_patrol_generator/src/generator.dart'
     show loadProjectSteps;
 import 'package:scenario_patrol_generator/src/model/values.dart';
@@ -30,7 +31,7 @@ import 'package:yaml/yaml.dart';
 
 void main() {
   final ctx = EmitContext(
-    config: ScenarioPatrolConfig(root: '/tmp'),
+    locale: null,
     launch: null,
     outputFile: 'patrol_test/generated/a_test.dart',
   );

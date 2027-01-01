@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "metrics": ["cyclomatic-complexity","explicit-dynamic","function-lines","max-nesting","null-assertion","parameter-count","type-cast"],
+  "metrics": ["circular-dependency","cyclomatic-complexity","explicit-dynamic","function-lines","max-nesting","null-assertion","parameter-count","type-cast"],
   "entries": [
     {"file":"example/lib/main.dart","symbol":"","metric":"null-assertion","value":1},
     {"file":"packages/scenario_patrol_generator/lib/src/builder/scenario_builder.dart","symbol":"","metric":"null-assertion","value":1},
@@ -64,6 +64,8 @@
     {"file":"packages/scenario_patrol_generator/lib/src/generator.dart","symbol":"ProjectSteps.new","metric":"parameter-count","value":7},
     {"file":"packages/scenario_patrol_generator/lib/src/generator.dart","symbol":"runPipeline","metric":"cyclomatic-complexity","value":25},
     {"file":"packages/scenario_patrol_generator/lib/src/generator.dart","symbol":"runPipeline","metric":"function-lines","value":160},
+    {"file":"packages/scenario_patrol_generator/lib/src/model/dart_functions.dart","symbol":"CustomStep.new","metric":"parameter-count","value":6},
+    {"file":"packages/scenario_patrol_generator/lib/src/model/dart_functions.dart","symbol":"PresetFunction.new","metric":"parameter-count","value":6},
     {"file":"packages/scenario_patrol_generator/lib/src/model/model.dart","symbol":"Scenario.new","metric":"parameter-count","value":9},
     {"file":"packages/scenario_patrol_generator/lib/src/model/model.dart","symbol":"ScenarioFile.new","metric":"parameter-count","value":10},
     {"file":"packages/scenario_patrol_generator/lib/src/model/model.dart","symbol":"StepCall.new","metric":"parameter-count","value":6},
@@ -74,8 +76,6 @@
     {"file":"packages/scenario_patrol_generator/lib/src/parser/yaml_source.dart","symbol":"_maskTextParts","metric":"cyclomatic-complexity","value":17},
     {"file":"packages/scenario_patrol_generator/lib/src/parser/yaml_source.dart","symbol":"parseYaml","metric":"parameter-count","value":6},
     {"file":"packages/scenario_patrol_generator/lib/src/resolver/dart_discovery.dart","symbol":"","metric":"null-assertion","value":3},
-    {"file":"packages/scenario_patrol_generator/lib/src/resolver/dart_discovery.dart","symbol":"CustomStep.new","metric":"parameter-count","value":6},
-    {"file":"packages/scenario_patrol_generator/lib/src/resolver/dart_discovery.dart","symbol":"PresetFunction.new","metric":"parameter-count","value":6},
     {"file":"packages/scenario_patrol_generator/lib/src/resolver/dart_discovery.dart","symbol":"_dartFiles","metric":"cyclomatic-complexity","value":24},
     {"file":"packages/scenario_patrol_generator/lib/src/resolver/dart_discovery.dart","symbol":"_dartFiles","metric":"function-lines","value":62},
     {"file":"packages/scenario_patrol_generator/lib/src/resolver/dart_discovery.dart","symbol":"_readPreset","metric":"parameter-count","value":6},

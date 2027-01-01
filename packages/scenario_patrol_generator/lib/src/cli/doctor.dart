@@ -9,6 +9,7 @@ import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
 import '../emitter/test_emitter.dart' show testPathFor;
+import '../generated_files.dart';
 import '../generator.dart' show scenarioFiles;
 import '../resolver/dart_discovery.dart';
 import '../schema/schema.dart';

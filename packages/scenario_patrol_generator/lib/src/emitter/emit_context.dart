@@ -1,18 +1,17 @@
 import 'package:path/path.dart' as p;
 
-import '../config/config.dart';
-import '../model/values.dart';
-import '../resolver/dart_discovery.dart';
+import '../model/dart_functions.dart';
 
 /// What step emitters need while writing one test file.
 class EmitContext {
   EmitContext({
-    required this.config,
+    required this.locale,
     required this.launch,
     required this.outputFile,
   });
 
-  final ScenarioPatrolConfig config;
+  /// The language tag tests launch with (`app.locale`), or null for none.
+  final String? locale;
 
   /// The launch function, when `app.launch` is `function`.
   final LaunchFunction? launch;
@@ -29,18 +28,6 @@ class EmitContext {
   /// its location before it runs, so that a failure names the step. Null
   /// elsewhere.
   String? optionalMarker;
-
-  /// A new `LaunchContext` with the configured locale and [args]
-  /// (`app.args`).
-  String newLaunchContext([Map<String, DartValue> args = const {}]) {
-    final locale = config.locale;
-    final named = [
-      if (locale != null) 'locale: ${dartString(locale)}',
-      if (args.isNotEmpty)
-        'args: {${[for (final MapEntry(:key, :value) in args.entries) '${dartString(key)}: ${value.toDart(this)}'].join(', ')}}',
-    ];
-    return 'LaunchContext(${named.join(', ')})';
-  }
 
   /// Imports as (URI, prefix) pairs, the prefix null for none. One URI can
   /// be imported more than once, with different prefixes: a project file

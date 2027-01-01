@@ -1,7 +1,7 @@
 import 'package:source_span/source_span.dart';
 
 import '../emitter/emit_context.dart';
-import '../resolver/dart_discovery.dart';
+import 'dart_functions.dart';
 import 'values.dart';
 
 /// Platforms a scenario can target.

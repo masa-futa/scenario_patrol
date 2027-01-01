@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../config/config.dart';
+import '../generated_files.dart';
 import '../model/model.dart';
 import '../resolver/dart_discovery.dart';
 import '../resolver/flows.dart';
@@ -8,11 +9,6 @@ import '../resolver/id_catalog.dart';
 import '../resolver/patrol_api.dart';
 import '../steps/registry.dart';
 import '../validator/messages.dart';
-
-/// Where `generate` and `schema` write the JSON Schema, relative to the
-/// project root. It depends on the project's catalog, custom steps and
-/// patrol version, so it is not committed.
-const schemaPath = '.scenario_patrol/schema.json';
 
 /// The schema's `title`, which marks a file at [schemaPath] as written by
 /// scenario_patrol (JSON has no comments for the marker tests carry).
