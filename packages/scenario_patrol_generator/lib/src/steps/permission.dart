@@ -1,8 +1,8 @@
 import 'package:yaml/yaml.dart';
 
-import '../emitter/emit_context.dart';
+import '../model/emit_context.dart';
 import '../model/model.dart';
-import '../resolver/values.dart';
+import '../parser/values.dart';
 import 'step_definition.dart';
 
 /// `permission: allow | allowOnce | deny`: answers an OS permission dialog

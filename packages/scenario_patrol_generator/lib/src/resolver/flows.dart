@@ -5,10 +5,10 @@ import 'package:yaml/yaml.dart';
 
 import '../config/config.dart';
 import '../model/model.dart';
+import '../parser/values.dart';
 import '../parser/yaml_source.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
-import 'values.dart';
 
 /// Flow names: lowercase snake_case, like preset names.
 final flowNamePattern = RegExp(r'^[a-z][a-z0-9_]*$');

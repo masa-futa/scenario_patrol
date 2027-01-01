@@ -1,10 +1,10 @@
 import 'package:yaml/yaml.dart';
 
-import '../emitter/emit_context.dart';
+import '../model/emit_context.dart';
 import '../model/model.dart';
 import '../model/selector.dart';
 import '../model/values.dart';
-import '../resolver/values.dart';
+import '../parser/values.dart';
 import 'step_definition.dart';
 
 /// `see: T`: waits until the element is visible, then asserts that it is.

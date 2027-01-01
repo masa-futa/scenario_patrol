@@ -1057,10 +1057,11 @@ scenario_patrol/                       # a Dart pub workspace
 │       └── lib/src/
 │           ├── cli/                   # commands (init, generate and --watch, validate)
 │           ├── generator.dart         # the pipeline: parse, resolve, validate, emit
+│           ├── scenario_resolver.dart # scenario files → the scenario model, for the generator
 │           ├── config/                # config file loading
-│           ├── parser/                # YAML → syntax tree with source spans
-│           ├── model/                 # scenario, step and selector models
-│           ├── resolver/              # variables, identifiers, custom steps, sub-flows
+│           ├── parser/                # YAML → syntax tree with source spans, typed values
+│           ├── model/                 # scenario, step and selector models, and what they need to emit code
+│           ├── resolver/              # identifiers, custom steps, sub-flows, Patrol's API
 │           ├── validator/             # validation and error formatting (en / ja)
 │           ├── steps/                 # code output per built-in step (one file each)
 │           ├── emitter/               # assembling and formatting Dart files

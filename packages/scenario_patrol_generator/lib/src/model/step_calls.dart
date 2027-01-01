@@ -1,6 +1,6 @@
-import '../model/model.dart';
-import '../model/values.dart';
 import 'emit_context.dart';
+import 'model.dart';
+import 'values.dart';
 
 /// [text] on one line, so that it cannot end a `//` comment early.
 String oneLine(String text) => text.replaceAll(RegExp(r'[\r\n]+'), ' ');

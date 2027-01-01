@@ -14,7 +14,7 @@ See the [scenario_patrol example](https://pub.dev/packages/scenario_patrol/examp
 ## Pipeline
 
 1. **Parse**: YAML to a syntax tree that keeps source spans (`lib/src/parser/`)
-2. **Resolve**: variables, identifiers, custom steps and the launch function (`lib/src/resolver/`, `lib/src/steps/`)
+2. **Resolve**: variables, identifiers, custom steps and the launch function (`lib/src/scenario_resolver.dart`, `lib/src/resolver/`, `lib/src/steps/`)
 3. **Validate**: report every problem at once (`lib/src/validator/`)
 4. **Emit**: Dart per step, formatted with `dart_style` (`lib/src/emitter/`)
 

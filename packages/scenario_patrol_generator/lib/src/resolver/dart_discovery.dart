@@ -6,10 +6,10 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
-import '../cli/output.dart' show isInsideProject;
 import '../config/config.dart';
 import '../generated_files.dart';
 import '../model/dart_functions.dart';
+import '../project_paths.dart';
 import '../validator/diagnostic.dart';
 import '../validator/messages.dart';
 import 'id_catalog.dart';
